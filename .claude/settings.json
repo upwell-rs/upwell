@@ -1,0 +1,9 @@
+{
+  "enabledPlugins": {
+    "rust-core@rustsmith": true,
+    "rust-ffi@rustsmith": true,
+    "rust-macros@rustsmith": true,
+    "rust-project@rustsmith": true,
+    "rust-serialization@rustsmith": true
+  }
+}

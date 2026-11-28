@@ -167,6 +167,8 @@ repository.workspace = true
 homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
+# Agent tooling is not part of the crate.
+exclude = ["/.claude/"]
 
 [lints]
 workspace = true

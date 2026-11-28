@@ -168,6 +168,18 @@ impl PhaseError {
         }
     }
 
+    /// Returns a `Result::map_err` adapter that tags a lifecycle error with `phase`.
+    ///
+    /// Generated hosts use this instead of a closure. For a callback that returns
+    /// `Infallible`, rustc reports the closure body as unreachable code in the caller's crate.
+    #[doc(hidden)]
+    pub fn tag<E>(phase: LifecyclePhase) -> impl FnOnce(E) -> Self
+    where
+        E: std::error::Error + Send + Sync + 'static,
+    {
+        move |source| Self::new(phase, source)
+    }
+
     /// The phase that failed.
     pub fn phase(&self) -> LifecyclePhase {
         self.phase
