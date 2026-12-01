@@ -10,6 +10,10 @@ use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, Trap};
 
 use super::{ComponentRenderer, RendererCommand};
 
+use self::locate::compiler_executable;
+
+mod locate;
+
 const RENDERER_ABI_VERSION: Version = Version::new(0, 1, 0);
 const EPOCH_TICK: Duration = Duration::from_millis(10);
 
@@ -556,32 +560,6 @@ fn compile_component(
     // directory using the same engine configuration, and no untrusted process can modify it.
     unsafe { Component::deserialize_file(engine, output) }
         .map_err(ComponentRenderError::InvalidComponent)
-}
-
-fn compiler_executable() -> Result<std::path::PathBuf, ComponentRenderError> {
-    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_cargo-upwell-renderer-compiler") {
-        return Ok(path.into());
-    }
-    let current = std::env::current_exe().map_err(ComponentRenderError::CompilerIo)?;
-    let name = if cfg!(windows) {
-        "cargo-upwell-renderer-compiler.exe"
-    } else {
-        "cargo-upwell-renderer-compiler"
-    };
-
-    let directory = current
-        .parent()
-        .ok_or(ComponentRenderError::CompilerMissing)?;
-
-    [
-        directory.join(name),
-        directory
-            .parent()
-            .map_or_else(|| directory.join(name), |parent| parent.join(name)),
-    ]
-    .into_iter()
-    .find(|path| path.is_file())
-    .ok_or(ComponentRenderError::CompilerMissing)
 }
 
 #[cfg(all(target_os = "macos", not(test)))]
