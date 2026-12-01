@@ -44,8 +44,11 @@ REST a `RequestSeeder` registered with `request_seed::<Identity, M>()` produces 
 request (or rejects it) before global middleware and fills the request scope of each
 controller route with it. A request no route matches and a WebSocket upgrade get no seed, so
 only handlers and what they inject may require it; an eager request-scoped component, one no
-handler reaches, and one DI-backed middleware reaches over a declared edge may not. Middleware
-that injects without a declared edge (a raw `from_fn` calling `Inject`) is not checked. Such a request opens its scope, when something injects from
+handler reaches, and one DI-backed global middleware reaches over a declared edge may not.
+DI-backed controller and route middleware (`#[controller(middleware = [M])]`,
+`#[get("/x", middleware = [M])]`) runs only on controller routes, after the seeders, so what it
+reaches may require a seed. Middleware that injects without a declared edge (a raw `from_fn`
+calling `Inject`) is not checked. Such a request opens its scope, when something injects from
 it, with only the eager set. Over
 WebSocket the protocol's `serve` receives a `PreparedConnection` and opens the connection scope
 itself, after its handshake: STOMP opens it after `CONNECT` authentication, seeded with the

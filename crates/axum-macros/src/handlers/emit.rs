@@ -129,6 +129,7 @@ fn emit_http(handlers: &AxumHandlers, cx: &super::HandlerContext, out: &mut Toke
         let method = route.verb.to_string().to_ascii_uppercase();
         let path = &route.path;
         let key_segment = &route.key_segment;
+        let middleware = crate::middleware::descriptors(&route.middleware, paths);
         let targets = route
             .inputs
             .iter()
@@ -203,6 +204,7 @@ fn emit_http(handlers: &AxumHandlers, cx: &super::HandlerContext, out: &mut Toke
                     #key_segment,
                 ),
                 targets: || ::std::vec![#(#targets),*],
+                middleware: #middleware,
             }
         }
     });

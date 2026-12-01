@@ -1178,12 +1178,19 @@ openers a scope has:
   only (`Opening::OnDemand`), not every slot. DI-backed middleware (`middleware::<M>()`,
   `parent_middleware::<M>()`) runs for both kinds of request, so both openers take it as roots
   (`OpenerSeeds::roots`): what it reaches over declared edges, `Current` accessors included,
-  is checked against both, even when a controller handler reaches it too. Middleware that
-  injects at run time without a declared edge, such as a raw `from_fn` layer calling `Inject`,
-  is not seen; such an injection fails when it resolves on a request without the seed.
-  Transient components are checked in every scope a consumer resolves them from, or in every
-  scope when none is known; scope validation already rejects a transient edge onto a scoped
-  seed.
+  is checked against both, even when a controller handler reaches it too. DI-backed
+  controller and route middleware (`#[controller(middleware = [M])]`,
+  `#[get("/x", middleware = [M])]`) runs only on controller routes, inside the seeder layer, so
+  only the controller-routes opener takes it as roots (#496 review, round 7); the macros record
+  it on `ControllerDescriptor::middleware` and `HttpRouteDescriptor::middleware`. Middleware
+  that injects at run time without a declared edge, such as a raw `from_fn` layer calling
+  `Inject`, is not seen; such an injection fails when it resolves on a request without the
+  seed. Transient components are checked in every scope a consumer resolves them from, or in
+  every scope when none is known; scope validation rejects a transient edge onto a scoped seed
+  except over an exempt edge such as `Dynamic<T>`. Reach is kept per placement, a component
+  and the scope it is built in (a transient's is its consumer's), so a transient an eager
+  component builds on every opening of one scope is not assumed built by every opener of
+  another scope that requests it (#496 review, round 7).
 - **A scope several openers share** (every WebSocket endpoint opens `WebsocketConnection` and
   `WebsocketMessage`) is covered per opener. Each endpoint declares itself with
   `AppRegistry::declare_opener(OpenerSeeds { opener, scope, seeds })` (`"<protocol> at <path>"`):

@@ -71,6 +71,7 @@ fn route(
         source: None,
         key: EntryKey::new(key).expect("contract entry keys are valid"),
         targets,
+        middleware: &[],
     }
 }
 
@@ -91,6 +92,7 @@ static HELLO_CONTROLLER: ControllerDescriptor = ControllerDescriptor {
     base: "",
     router: hello_router,
     routes: hello_routes,
+    middleware: &[],
 };
 
 /// Registered only with `Scoped<0>`, which its route injects.
@@ -101,6 +103,7 @@ static SCOPED_CONTROLLER: ControllerDescriptor = ControllerDescriptor {
     base: "",
     router: scoped_router,
     routes: scoped_routes,
+    middleware: &[],
 };
 
 /// The protocol's request timeout is off, so the only policy layer a request runs through

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use upwell_core::TypeDescriptor;
 
+use crate::controller::ControllerDescriptor;
 use crate::middleware::MiddlewareApplier;
 use crate::request_seed::SeedReader;
 
@@ -64,11 +65,12 @@ impl RequestSeeds {
 /// WebSocket upgrade), whose scope opens only when something injects from it, without the
 /// request seeds. The DI-backed middleware in `middleware` runs for both, so both take it as
 /// roots: what it reaches over declared edges must be seeded by both openers, and what only a
-/// controller handler reaches only by the first. Middleware that injects at run time without
-/// a declared edge is not seen.
+/// controller handler reaches only by the first. Controller and route middleware runs only on
+/// controller routes, inside the seeder layer, so only the first takes it as roots. Middleware
+/// that injects at run time without a declared edge is not seen.
 pub(super) fn request_openers(
     seeds: &RequestSeeds,
-    controllers: &[crate::controller::ControllerDescriptor],
+    controllers: &[ControllerDescriptor],
     middleware: &[TypeDescriptor],
 ) -> [upwell_app::OpenerSeeds; 2] {
     let request = <crate::scope::HttpRequest as upwell_core::Scope>::KEY;
@@ -85,7 +87,11 @@ pub(super) fn request_openers(
                 .chain(seeds.types.iter().copied())
                 .collect(),
             entries: Some(entries),
-            roots: middleware.to_vec(),
+            roots: middleware
+                .iter()
+                .copied()
+                .chain(controller_middleware(controllers))
+                .collect(),
         },
         upwell_app::OpenerSeeds {
             opener: String::from(OTHER_REQUESTS),
@@ -95,6 +101,20 @@ pub(super) fn request_openers(
             roots: middleware.to_vec(),
         },
     ]
+}
+
+/// The DI-backed middleware every controller layers around its routes, and each route around
+/// itself.
+fn controller_middleware(
+    controllers: &[ControllerDescriptor],
+) -> impl Iterator<Item = TypeDescriptor> + '_ {
+    controllers.iter().flat_map(|controller| {
+        let routes = (controller.routes)()
+            .into_iter()
+            .flat_map(|route| route.middleware.iter().copied());
+
+        controller.middleware.iter().copied().chain(routes)
+    })
 }
 
 /// The opener of the request scope of controller routes.

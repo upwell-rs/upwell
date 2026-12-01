@@ -1,5 +1,5 @@
-//! What reaches each component, so a requirement is checked only against the openers that can
-//! open an instance for it, and in the scopes a transient component is built in.
+//! What reaches each component placement, so a requirement is checked only against the openers
+//! that can open an instance for it, and in the scopes a transient component is built in.
 
 use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
@@ -19,22 +19,24 @@ pub(super) struct ComponentReach<'a> {
     pub(super) openers: HashSet<&'a str>,
 }
 
-/// What reaches each component placement, by component id, the placements every opening may
-/// build (the eager components and what they depend on), and the scopes each transient
-/// component is resolved from. Every walk follows dependency edges and trait providers to the
-/// placement a consumer's scope resolves, never to a placement of the same type in an
-/// unrelated scope.
+/// What reaches each component placement, the placements every opening of their scope may
+/// build (the eager components and what they depend on), and the scopes each component is built
+/// in. Every walk follows dependency edges and trait providers to the placement a consumer's
+/// scope resolves, never to a placement of the same type in an unrelated scope.
 pub(super) struct EntryReach<'a> {
-    components: HashMap<&'static str, ComponentReach<'a>>,
-    every_opening: HashSet<&'static str>,
-    transient_scopes: HashMap<&'static str, HashSet<ScopeId>>,
+    components: HashMap<Placement, ComponentReach<'a>>,
+    every_opening: HashSet<Placement>,
+    built_in: HashMap<&'static str, HashSet<ScopeId>>,
 }
 
-/// The placements one walk reaches, and the scopes it resolves transient ones from.
-#[derive(Default)]
-struct Walk {
-    reached: HashSet<&'static str>,
-    transient: Vec<(&'static str, ScopeId)>,
+/// One component built in one scope: a scoped component in its own scope, a transient one in
+/// the scope of the consumer requesting it. Reach is kept per placement, so a transient that
+/// every opening of one scope builds is not assumed built by every opening of another scope
+/// that requests it too.
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+struct Placement {
+    id: &'static str,
+    scope: ScopeId,
 }
 
 impl<'a> EntryReach<'a> {
@@ -51,69 +53,69 @@ impl<'a> EntryReach<'a> {
         let mut reach = Self {
             components: HashMap::new(),
             every_opening: HashSet::new(),
-            transient_scopes: HashMap::new(),
+            built_in: HashMap::new(),
         };
         let eager_roots = components
             .iter()
             .filter(|component| component.construction.is_eager())
             .map(|component| (component.ty.type_id, component.scope.id()));
-        let every_opening = graph.walk(eager_roots);
 
-        reach.every_opening.extend(&every_opening.reached);
-        reach.record_transient(every_opening.transient);
+        reach.every_opening = reach.record(graph.walk(eager_roots));
 
         for entry in entries {
             let scope = entry.scope.id();
             let targets = (entry.targets)()
                 .into_iter()
                 .map(|target| (target.ty.type_id, scope));
-            let walk = graph.walk(targets);
 
-            for id in walk.reached {
+            for placement in reach.record(graph.walk(targets)) {
                 reach
                     .components
-                    .entry(id)
+                    .entry(placement)
                     .or_default()
                     .entries
                     .insert(&entry.key);
             }
-
-            reach.record_transient(walk.transient);
         }
 
         for opener in openers {
             let scope = opener.scope.id();
-            let walk = graph.walk(opener.roots.iter().map(|root| (root.type_id, scope)));
+            let roots = opener.roots.iter().map(|root| (root.type_id, scope));
 
-            for id in walk.reached {
+            for placement in reach.record(graph.walk(roots)) {
                 reach
                     .components
-                    .entry(id)
+                    .entry(placement)
                     .or_default()
                     .openers
                     .insert(opener.opener.as_str());
             }
-
-            reach.record_transient(walk.transient);
         }
 
-        reach.record_transient(graph.transient_consumers(components));
+        reach.record(graph.transient_consumers(components));
 
         reach
     }
 
-    /// What reaches `component`, or `None` when every opener of its scope must be assumed to
-    /// reach it: an eager component and everything it depends on are built on every opening,
-    /// and a component nothing reaches may still be resolved by any instance.
-    pub(super) fn of_component(
+    /// What reaches `component` built in `scope`, or `None` when every opener of that scope
+    /// must be assumed to reach it: an eager component and everything it depends on are built
+    /// on every opening of the scope they are built in, and a placement nothing reaches may
+    /// still be resolved by any instance.
+    pub(super) fn of_placement(
         &self,
         component: &ComponentDescriptor,
+        scope: ScopeId,
     ) -> Option<&ComponentReach<'a>> {
-        if self.every_opening.contains(component.id) {
+        let placement = Placement {
+            id: component.id,
+            scope,
+        };
+
+        if self.every_opening.contains(&placement) {
             return None;
         }
 
-        self.components.get(component.id)
+        self.components.get(&placement)
     }
 
     /// The scopes the transient `component` is resolved from, or `None` when no consumer of
@@ -122,13 +124,19 @@ impl<'a> EntryReach<'a> {
         &self,
         component: &ComponentDescriptor,
     ) -> Option<&HashSet<ScopeId>> {
-        self.transient_scopes.get(component.id)
+        self.built_in.get(component.id)
     }
 
-    fn record_transient(&mut self, transient: Vec<(&'static str, ScopeId)>) {
-        for (id, scope) in transient {
-            self.transient_scopes.entry(id).or_default().insert(scope);
+    /// Records the scope each placement of `walk` is built in, and hands the walk back.
+    fn record(&mut self, walk: HashSet<Placement>) -> HashSet<Placement> {
+        for placement in &walk {
+            self.built_in
+                .entry(placement.id)
+                .or_default()
+                .insert(placement.scope);
         }
+
+        walk
     }
 }
 
@@ -181,9 +189,10 @@ impl<'c> Graph<'c> {
 
     /// Every component placement `roots` reach, each root a type resolved from a scope, over
     /// dependency edges and trait providers, the roots' own placements included. An edge
-    /// reaches only the placements its consumer's scope resolves; a `Current` edge resolves
-    /// from the root's scope, the invocation the walk starts in.
-    fn walk(&self, roots: impl Iterator<Item = (TypeId, ScopeId)>) -> Walk {
+    /// reaches only the placements its consumer's scope resolves, and builds a transient one in
+    /// that scope; a `Current` edge resolves from the root's scope, the invocation the walk
+    /// starts in.
+    fn walk(&self, roots: impl Iterator<Item = (TypeId, ScopeId)>) -> HashSet<Placement> {
         let mut pending: Vec<Step> = roots
             .map(|(ty, scope)| Step {
                 ty,
@@ -192,7 +201,7 @@ impl<'c> Graph<'c> {
             })
             .collect();
         let mut seen: HashSet<Step> = HashSet::new();
-        let mut walk = Walk::default();
+        let mut walk = HashSet::new();
 
         while let Some(step) = pending.pop() {
             if !seen.insert(step) {
@@ -208,16 +217,14 @@ impl<'c> Graph<'c> {
 
             for component in self.resolved(step.ty, step.consumer) {
                 let scope = match component.scope.is_transient() {
-                    true => {
-                        walk.transient.push((component.id, step.consumer));
-
-                        step.consumer
-                    }
-
+                    true => step.consumer,
                     false => component.scope.id(),
                 };
 
-                walk.reached.insert(component.id);
+                walk.insert(Placement {
+                    id: component.id,
+                    scope,
+                });
                 pending.extend(component.dependencies().into_iter().map(|dependency| {
                     let consumer = match dependency.resolution {
                         ResolutionMode::Current => step.invocation,
@@ -236,12 +243,10 @@ impl<'c> Graph<'c> {
         walk
     }
 
-    /// The scopes every transient component is resolved from by a component that depends on
-    /// it, directly or through other transient components.
-    fn transient_consumers(
-        &self,
-        components: &[ComponentDescriptor],
-    ) -> Vec<(&'static str, ScopeId)> {
+    /// The placements the dependencies of every scoped component reach where one of them has
+    /// a transient placement, so every transient component is built in the scopes of the
+    /// components that depend on it, directly or through other transient components.
+    fn transient_consumers(&self, components: &[ComponentDescriptor]) -> HashSet<Placement> {
         let roots = components
             .iter()
             .filter(|component| !component.scope.is_transient())
@@ -255,7 +260,7 @@ impl<'c> Graph<'c> {
             })
             .filter(|(ty, _)| self.has_transient_placement(*ty));
 
-        self.walk(roots).transient
+        self.walk(roots)
     }
 
     fn has_transient_placement(&self, ty: TypeId) -> bool {

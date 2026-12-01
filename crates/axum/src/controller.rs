@@ -47,6 +47,9 @@ pub struct HttpRouteDescriptor {
     pub key: EntryKey,
     /// The dependency edges of the route's injected inputs, in parameter order.
     pub targets: fn() -> Vec<DependencyDescriptor>,
+    /// The DI-backed middleware the route's `middleware = [..]` layers around it, in
+    /// declaration order.
+    pub middleware: &'static [TypeDescriptor],
 }
 
 /// One named placeholder in an HTTP route template.
@@ -163,6 +166,9 @@ pub struct ControllerDescriptor {
     pub router: fn(&AppRuntime) -> axum::Router,
     /// Returns every static HTTP route declaration for this controller.
     pub routes: fn() -> Vec<HttpRouteDescriptor>,
+    /// The DI-backed middleware the controller's `middleware = [..]` layers around every one
+    /// of its routes, in declaration order.
+    pub middleware: &'static [TypeDescriptor],
 }
 
 /// The link-time slice every `#[controller]` registers into, mirroring the RPC `SERVICES`

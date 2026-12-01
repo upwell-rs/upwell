@@ -66,6 +66,7 @@ fn prepared_axum_projects_static_http_routes_without_building_runtime() {
                 source: Some(upwell_core::item_source!("ToolingController::health")),
                 key: upwell_core::namespaced_id!(upwell_core::EntryKey, "http/tooling.health"),
                 targets: Vec::new,
+                middleware: &[],
             },
             crate::HttpRouteDescriptor {
                 handler: "ready",
@@ -82,6 +83,7 @@ fn prepared_axum_projects_static_http_routes_without_building_runtime() {
                 source: None,
                 key: upwell_core::namespaced_id!(upwell_core::EntryKey, "http/tooling.ready"),
                 targets: Vec::new,
+                middleware: &[],
             },
         ]
     }
@@ -93,6 +95,7 @@ fn prepared_axum_projects_static_http_routes_without_building_runtime() {
         base: "/api",
         router: |_| panic!("tooling must not build controller router"),
         routes,
+        middleware: &[],
     };
     use super::AxumAppBuilder as _;
 

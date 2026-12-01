@@ -187,9 +187,6 @@ impl AppRegistry {
                 id: component.id,
                 name: component.name,
             };
-            let reached = reach
-                .of_component(component)
-                .map_or(Reached::Any, Reached::Component);
             let scopes = match component.scope.is_transient() {
                 true => reach
                     .transient_scopes(component)
@@ -200,20 +197,21 @@ impl AppRegistry {
                 false => vec![component.scope.id()],
             };
 
-            for (scope, dependency) in scopes.iter().flat_map(|scope| {
-                component
-                    .dependencies()
-                    .into_iter()
-                    .map(move |dependency| (*scope, dependency))
-            }) {
-                let required = Requirement {
-                    dependency: &dependency,
-                    scope,
-                    consumer,
-                    reached,
-                };
+            for scope in scopes {
+                let reached = reach
+                    .of_placement(component, scope)
+                    .map_or(Reached::Any, Reached::Component);
 
-                seeds.check(&required, &provided, topology)?;
+                for dependency in component.dependencies() {
+                    let required = Requirement {
+                        dependency: &dependency,
+                        scope,
+                        consumer,
+                        reached,
+                    };
+
+                    seeds.check(&required, &provided, topology)?;
+                }
             }
         }
 

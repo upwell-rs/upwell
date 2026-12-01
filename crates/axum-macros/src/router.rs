@@ -238,6 +238,7 @@ impl<T: ComponentExt> AxumRouter<T> {
                 ));
             }
         });
+        let middleware_descriptors = crate::middleware::descriptors(&self.middleware, paths);
 
         // The controller's route base lives on the *client* too (ungated), so a generated client
         // method builds its URI from `Self::BASE` without depending on the server `Controller` trait
@@ -321,6 +322,7 @@ impl<T: ComponentExt> AxumRouter<T> {
                                 .flat_map(|group| group.routes.iter().copied())
                                 .collect()
                         },
+                        middleware: #middleware_descriptors,
                     };
 
                 impl #descriptor_trait<#controller_descriptor> for #ident {

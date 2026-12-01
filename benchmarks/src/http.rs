@@ -50,6 +50,7 @@ static CONTROLLER: ControllerDescriptor = ControllerDescriptor {
     base: "",
     router: bench_routes,
     routes: Vec::new,
+    middleware: &[],
 };
 
 /// The raw axum baseline: the same [`HELLO`] route with no Upwell layer at all.
