@@ -11,8 +11,9 @@ error[E0277]: `{closure@$DIR/tests/ui/scopes/run_with_result.rs:10:14: 10:16}` i
 note: required by a bound in `upwell_app::runtime::opener::run::<impl ScopeBuilder<'a, S, P>>::run`
   --> crates/app/src/runtime/opener/run.rs
    |
+   | impl<'a, S: OpensUnder<P>, P: Scope> ScopeBuilder<'a, S, P> {
+...
    |     pub fn run<W, Targets>(
-   |            --- required by a bound in this associated function
 ...
    |         W: ScopeWork<Targets>,
    |            ^^^^^^^^^^^^^^^^^^ required by this bound in `upwell_app::runtime::opener::run::<impl ScopeBuilder<'a, S, P>>::run`
@@ -31,8 +32,9 @@ error[E0277]: `{closure@$DIR/tests/ui/scopes/run_with_result.rs:10:14: 10:16}` i
 note: required by a bound in `upwell_app::runtime::opener::run::<impl ScopeBuilder<'a, S, P>>::run`
   --> crates/app/src/runtime/opener/run.rs
    |
+   | impl<'a, S: OpensUnder<P>, P: Scope> ScopeBuilder<'a, S, P> {
+...
    |     pub fn run<W, Targets>(
-   |            --- required by a bound in this associated function
 ...
    |         W: ScopeWork<Targets>,
    |            ^^^^^^^^^^^^^^^^^^ required by this bound in `upwell_app::runtime::opener::run::<impl ScopeBuilder<'a, S, P>>::run`
@@ -48,8 +50,9 @@ error[E0277]: `{closure@$DIR/tests/ui/scopes/run_with_result.rs:10:14: 10:16}` i
 note: required by a bound in `upwell_app::runtime::opener::run::<impl ScopeBuilder<'a, S, P>>::run`
   --> crates/app/src/runtime/opener/run.rs
    |
+   | impl<'a, S: OpensUnder<P>, P: Scope> ScopeBuilder<'a, S, P> {
+...
    |     pub fn run<W, Targets>(
-   |            --- required by a bound in this associated function
 ...
    |         W: ScopeWork<Targets>,
    |            ^^^^^^^^^^^^^^^^^^ required by this bound in `upwell_app::runtime::opener::run::<impl ScopeBuilder<'a, S, P>>::run`
