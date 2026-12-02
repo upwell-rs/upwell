@@ -5,12 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use upwell::daemon::App;
-use upwell::{AppError, EntryKey, ScopeOpener};
+use upwell::{AppError, Deferred, EntryKey, ScopeOpener};
 
 use upwell_test_utils::ok;
 
 use super::{
-    Batch, BatchStep, CustomerClient, CustomerSync, Syncer, UNUSED_BUILDS, Unused, app, opener,
+    Batch, BatchStep, CustomerClient, CustomerSync, SyncAudit, Syncer, UNUSED_BUILDS, Unused, app,
+    opener,
 };
 
 #[tokio::test]
@@ -205,6 +206,19 @@ async fn a_run_declares_its_targets_under_deny_unplanned() {
         .expect("the run's parameters declare what it builds");
 
     assert_eq!(customer, 2);
+}
+
+#[tokio::test]
+async fn a_run_taking_only_a_deferred_handle_builds_its_target() {
+    let app = app("user-scopes-deferred").await;
+
+    let customer = opener(&app)
+        .builder(CustomerSync { customer: 5 })
+        .try_run(|audit: Deferred<SyncAudit>| async move { ok(audit.get().client.customer()) })
+        .await
+        .expect("the run builds the deferred target before hydrating its handle");
+
+    assert_eq!(customer, 5);
 }
 
 #[tokio::test]

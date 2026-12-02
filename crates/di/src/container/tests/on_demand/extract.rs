@@ -101,3 +101,24 @@ async fn extracting_a_trait_selects_its_provider_over_a_built_one() {
         Arc::as_ptr(&primary)
     ));
 }
+
+#[tokio::test]
+async fn extracting_a_deferred_target_left_out_of_the_opening_builds_it_first() {
+    let layout = super::layout();
+    let plan = entry_plan(
+        &layout,
+        &[<crate::Deferred<Branch> as FromContainer>::dependency()],
+    );
+    let scope = open(&layout, Some(&plan)).await;
+
+    let deferred = scope
+        .extract_planned::<crate::Deferred<Branch>>(Some(&plan))
+        .await
+        .expect("the deferred target builds before its handle hydrates");
+    let branch = scope
+        .get::<Branch>()
+        .expect("extracting the handle built its target");
+
+    assert_eq!(builds(), [1, 1, 0], "the branch and the leaf it reads");
+    assert!(Arc::ptr_eq(&deferred.get(), &branch));
+}
