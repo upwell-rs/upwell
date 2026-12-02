@@ -112,6 +112,7 @@ impl ScopeContainer {
             dependency.ty.type_id,
             dependency.qualifier,
             dependency.cardinality,
+            dependency.resolution,
             |target| layout.include(&selector, target, &mut reached),
         );
 

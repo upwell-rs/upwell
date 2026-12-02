@@ -20,7 +20,7 @@
 use upwell_core::{ResolutionMode, ScopeId};
 
 use super::SlotLayout;
-use super::entry_plan::EagerSelection;
+use super::slot_selection::EagerSelection;
 use crate::registry::ProviderSelectionModel;
 use crate::registry::scopes::scope_allows_with;
 
@@ -51,6 +51,7 @@ impl SlotLayout {
                 dependency.ty.type_id,
                 dependency.qualifier,
                 dependency.cardinality,
+                dependency.resolution,
                 |slot| self.include(&selector, slot, &mut accessed),
             );
         }

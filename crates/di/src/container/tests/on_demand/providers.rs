@@ -179,3 +179,97 @@ async fn resolving_one_provider_builds_only_the_selected_one() {
         "the unselected provider stays unbuilt"
     );
 }
+
+/// A trait a transient primary and a scope-held component both provide.
+trait Beacon: Send + Sync {
+    fn name(&self) -> &'static str;
+}
+
+/// The primary [`Beacon`], built afresh for every resolution.
+struct Passing;
+
+/// The [`Beacon`] the scope holds, which a deferred edge selects over the transient primary.
+struct Kept;
+
+/// A scope component reaching the scope's [`Beacon`] once its scope hydrates it.
+struct Watcher {
+    beacon: crate::Deferred<dyn Beacon>,
+}
+
+impl Beacon for Passing {
+    fn name(&self) -> &'static str {
+        "passing"
+    }
+}
+
+impl Beacon for Kept {
+    fn name(&self) -> &'static str {
+        "kept"
+    }
+}
+
+test_component!(Passing, "passing", provides dyn Beacon);
+test_component!(Kept, "kept", provides dyn Beacon);
+test_component!(Watcher, "watcher");
+
+async fn passing() -> Passing {
+    Passing
+}
+
+async fn kept() -> Kept {
+    Kept
+}
+
+async fn watcher(beacon: crate::Deferred<dyn Beacon>) -> Watcher {
+    Watcher { beacon }
+}
+
+scoped!(passing_descriptor, Passing, "passing", passing);
+scoped!(kept_descriptor, Kept, "kept", kept);
+scoped!(watcher_descriptor, Watcher, "watcher", watcher);
+
+#[tokio::test]
+async fn a_deferred_edge_hydrates_from_the_scoped_provider_beside_a_transient_primary() {
+    let mut passing = passing_descriptor();
+
+    passing.scope = Transient::KEY;
+
+    let order = [kept_descriptor(), watcher_descriptor()];
+    let selection = crate::registry::ProviderSelectionModel::new(
+        &[passing, kept_descriptor(), watcher_descriptor()],
+        vec![
+            ProviderDescriptor::of::<Passing, dyn Beacon>("dyn Beacon").primary(),
+            ProviderDescriptor::of::<Kept, dyn Beacon>("dyn Beacon"),
+        ],
+        HashMap::new(),
+    )
+    .expect("the providers name registered components");
+    let layout = Arc::new(
+        crate::SlotLayout::plan(
+            TestScope::KEY,
+            &[],
+            &order,
+            &HashMap::new(),
+            &selection,
+            |_, _| true,
+        )
+        .expect("the scope plans"),
+    );
+    let plan = layout.plan_entry(
+        &[<Arc<Watcher> as FromContainer>::dependency()],
+        &selection,
+        |_, _| true,
+        UnplannedConstruction::Deny,
+    );
+
+    let scope = open_under(root().await, registry(), &layout, Some(&plan))
+        .await
+        .expect("the opening hydrates the watcher's deferred beacon");
+    let watcher = scope.get::<Watcher>().expect("the entry builds its target");
+
+    assert!(
+        scope.get::<Kept>().is_some(),
+        "the scoped provider is built with its deferred consumer"
+    );
+    assert_eq!(watcher.beacon.get().name(), "kept");
+}

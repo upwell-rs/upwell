@@ -1,7 +1,7 @@
 use std::any::TypeId;
 use std::sync::Arc;
 
-use upwell_core::Cardinality;
+use upwell_core::{Cardinality, ResolutionMode};
 
 use super::{SlotIdx, SlotLayout};
 use crate::descriptors::{ComponentFactoryDescriptor, ProviderDescriptor};
@@ -73,11 +73,15 @@ pub(crate) struct TransientPlan {
 
 /// One dependency edge of a factory, at its declared position, and the source it resolves
 /// to.
+///
+/// `resolution` is the edge's declared mode, kept so an edge resolved through its own handle
+/// reaches the slots selection picks for that mode.
 #[derive(Clone, Debug)]
 pub(crate) struct PlannedDependency {
     pub(crate) target: TypeId,
     pub(crate) qualifier: Option<&'static str>,
     pub(crate) cardinality: Cardinality,
+    pub(crate) resolution: ResolutionMode,
     pub(crate) source: DepRef,
 }
 
