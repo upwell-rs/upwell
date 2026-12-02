@@ -23,7 +23,9 @@ pub(in crate::tooling) fn di_failure(
             phase,
             Vec::new(),
             Vec::new(),
-            Some("Break the component dependency cycle."),
+            Some(
+                "Break the component dependency cycle with a `Deferred<T>` dependency; an `Option<T>` dependency orders construction and does not break it.",
+            ),
         ),
         upwell_di::Error::AmbiguousProvider {
             component_id,

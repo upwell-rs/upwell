@@ -18,8 +18,12 @@ type ComponentIndex<'a> = HashMap<TypeId, &'a ComponentDescriptor>;
 /// validation and runtime resolution.
 ///
 /// Every `TypeId` in `prebuilt` is already available from seeded instances or a
-/// parent scope. `can_reach` describes scope ancestry. Config, dynamic, optional,
-/// and non-eager edges impose no construction constraint.
+/// parent scope. `can_reach` describes scope ancestry. Config, dynamic and non-eager
+/// edges impose no construction constraint. An optional eager edge waits for its target
+/// exactly like a required one when a reachable provider is selected, and imposes no wait
+/// when none is, so it resolves to `None` only when nothing provides the target. A cycle
+/// through an optional edge is therefore a [`DependencyCycle`](Error::DependencyCycle);
+/// `Deferred<T>` breaks construction cycles.
 pub fn topological_sort<'a>(
     components: &'a [ComponentDescriptor],
     prebuilt: &HashSet<TypeId>,
@@ -130,7 +134,7 @@ impl WaitExpansion<'_> {
 
         for dependency in descriptor.dependencies() {
             let reason = construction_edge_reason(&dependency);
-            let accepted = reason == "required-eager";
+            let accepted = orders_construction(&dependency);
 
             crate::observability::construction_edge(&descriptor, &dependency, accepted, reason);
 
@@ -178,12 +182,11 @@ impl WaitExpansion<'_> {
             return;
         }
 
-        for dependency in descriptor.dependencies().into_iter().filter(|dependency| {
-            !dependency.optional
-                && !dependency.dynamic
-                && !dependency.config
-                && dependency.resolution == ResolutionMode::Eager
-        }) {
+        for dependency in descriptor
+            .dependencies()
+            .into_iter()
+            .filter(orders_construction)
+        {
             self.expand_dependency(descriptor.scope, &dependency, waits);
         }
 
@@ -202,7 +205,7 @@ impl WaitExpansion<'_> {
         {
             if (self.can_access)(consumer, component.scope) {
                 waits.extend(self.provider_waits(component.ty.type_id));
-            } else {
+            } else if !dependency.optional {
                 waits.insert(component.ty.type_id);
             }
 
@@ -222,11 +225,13 @@ impl WaitExpansion<'_> {
     }
 }
 
-fn construction_edge_reason(dependency: &upwell_core::DependencyDescriptor) -> &'static str {
-    if dependency.optional {
-        return "optional";
-    }
+/// Whether `dependency` makes its consumer wait for the target it selects: an eager edge
+/// that is neither runtime-provided nor config, required and optional alike.
+fn orders_construction(dependency: &upwell_core::DependencyDescriptor) -> bool {
+    !dependency.dynamic && !dependency.config && dependency.resolution == ResolutionMode::Eager
+}
 
+fn construction_edge_reason(dependency: &upwell_core::DependencyDescriptor) -> &'static str {
     if dependency.dynamic {
         return "dynamic";
     }
@@ -236,6 +241,7 @@ fn construction_edge_reason(dependency: &upwell_core::DependencyDescriptor) -> &
     }
 
     match dependency.resolution {
+        ResolutionMode::Eager if dependency.optional => "optional-eager",
         ResolutionMode::Eager => "required-eager",
         ResolutionMode::Lazy => "lazy",
         ResolutionMode::Deferred => "deferred-cycle-break",

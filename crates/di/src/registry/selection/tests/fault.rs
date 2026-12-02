@@ -67,7 +67,7 @@ fn concrete_targets_resolve_only_from_scopes_that_reach_them() {
 }
 
 #[test]
-fn unprovided_traits_fail_only_required_single_and_qualified_edges() {
+fn unprovided_traits_fail_only_required_single_edges() {
     let model = model(vec![provider::<Near>(SELECTED_TRAIT, "near", false)]);
     let optional = DependencyDescriptor {
         optional: true,
@@ -90,7 +90,8 @@ fn unprovided_traits_fail_only_required_single_and_qualified_edges() {
     assert_eq!(missing, Some(DependencyFault::Missing));
     assert_eq!(
         fault(&model, &optional, NearScope::KEY, reaches),
-        Some(DependencyFault::Missing)
+        None,
+        "an optional edge whose qualifier names no provider resolves to `None`"
     );
     assert_eq!(collection, None);
 }

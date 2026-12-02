@@ -68,8 +68,8 @@ impl Router {
     }
 }
 
-/// A component whose constructor takes an optional qualified provider. An optional edge does
-/// not order construction, so the required `_built` edge builds the provider first.
+/// A component whose constructor takes an optional qualified provider, which orders
+/// construction like a required edge.
 #[component]
 struct Fallback {
     #[default]
@@ -79,10 +79,25 @@ struct Fallback {
 #[methods]
 impl Fallback {
     #[init]
-    fn build(
-        #[qualifier = "secondary"] backend: Option<Arc<dyn Backend>>,
-        _built: Arc<SecondaryBackend>,
-    ) -> Self {
+    fn build(#[qualifier = "secondary"] backend: Option<Arc<dyn Backend>>) -> Self {
+        Self {
+            backend: backend.map(|backend| backend.name()),
+        }
+    }
+}
+
+/// A component whose constructor takes an optional provider under a qualifier no provider
+/// carries.
+#[component]
+struct Unbacked {
+    #[default]
+    backend: Option<&'static str>,
+}
+
+#[methods]
+impl Unbacked {
+    #[init]
+    fn build(#[qualifier = "absent"] backend: Option<Arc<dyn Backend>>) -> Self {
         Self {
             backend: backend.map(|backend| backend.name()),
         }
@@ -151,11 +166,10 @@ fn a_qualified_optional_parameter_reports_an_optional_qualified_edge() {
         .expect("the init is registered");
     let dependencies = (factory.dependencies)();
 
-    assert_eq!(dependencies.len(), 2);
+    assert_eq!(dependencies.len(), 1);
     assert!(dependencies[0].optional, "the `Option` edge is optional");
     assert!(!dependencies[0].config);
     assert_eq!(dependencies[0].qualifier, Some("secondary"));
-    assert!(!dependencies[1].optional, "the ordering edge is required");
 }
 
 #[tokio::test]
@@ -171,5 +185,20 @@ async fn a_qualified_optional_parameter_receives_the_qualified_provider() {
         fallback.backend,
         Some("secondary"),
         "the qualifier selects the provider passed in as `Some`"
+    );
+}
+
+#[tokio::test]
+async fn a_qualified_optional_parameter_naming_no_provider_receives_none() {
+    let app = app().await;
+
+    let unbacked = app
+        .container()
+        .get::<Unbacked>()
+        .expect("the unbacked component builds");
+
+    assert_eq!(
+        unbacked.backend, None,
+        "a qualifier no provider carries resolves the optional parameter to `None`"
     );
 }
