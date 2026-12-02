@@ -8,8 +8,8 @@ Part of the [Upwell](../../README.md) framework — the HTTP protocol layer over
 
 `upwell-axum` provides the `Axum -> PreparedAxum -> AxumRuntime` protocol states and builds a real [`axum::Router`] from
 `#[controller]` components and serves them over HTTP. It bridges the framework's dependency
-injection into axum via the [`Inject`] extractor — a per-request scope layer threads an
-`Arc<ScopeContainer>` through the request extensions, and `Inject<T>` resolves components from it, so
+injection into axum via the [`Inject`] extractor — a per-request scope layer opens the request's
+`ScopeContainer` on first use and keeps it for the request, and `Inject<T>` resolves components from it, so
 route handlers freely mix native axum extractors with DI. The bridge is deliberately thin and
 one-directional: nothing in `upwell-di` or `upwell-core` knows axum exists.
 
@@ -20,6 +20,54 @@ for example `#[component(scope = HttpRequest)]` or
 `#[component(scope = WebsocketMessage)]`. `RequestMeta` is seeded only into `HttpRequest`;
 WebSocket connection components use `WebsocketUpgradeMeta` for the upgrade request and
 `WsConnectionMeta` for negotiated connection state.
+
+A request opens its `HttpRequest` scope the first time something injects from it, so a route that
+injects nothing pays for no scope. An eager component (`#[component(scope = HttpRequest, eager)]`)
+changes that: it runs for every request a controller route serves, before any middleware, as
+RPC opens a call's scope before its middleware. So it also runs for a request global
+middleware rejects, and reads the request head as the client sent it, before middleware
+rewrites it. A request no route matches (a 404) and a WebSocket upgrade open no scope up front;
+if middleware injects from one, its scope opens then, with only its eager components built,
+and without request seeds.
+
+A request's scope opens under the application root unless the application picks a parent: an
+application scope that lists `HttpRequest` among its `children`, such as a cached per-user
+`Session`. A parent layer (`AxumAppBuilder::parent_layer` for a raw `tower::Layer`, or
+`parent_middleware::<M>()` for a DI-backed `AxumMiddleware`) inserts a `RequestParent` into the
+request's extensions. Parent layers run before global middleware and before the eager opening,
+so every opening sees the parent, and only for requests a route matches. Without a parent layer,
+nothing reads `RequestParent`.
+
+An application value such as an authenticated identity, declared once with
+`#[context(scopes = [WebsocketConnection, HttpRequest])]`, reaches both paths as a seed. Over
+REST a `RequestSeeder` registered with `request_seed::<Identity, M>()` produces it from the
+request (or rejects it) before global middleware and fills the request scope of each
+controller route with it. A request no route matches and a WebSocket upgrade get no seed, so
+only handlers and what they inject may require it; an eager request-scoped component, one no
+handler reaches, and one DI-backed global middleware reaches over a declared edge may not.
+DI-backed controller and route middleware (`#[controller(middleware = [M])]`,
+`#[get("/x", middleware = [M])]`) runs only on controller routes, after the seeders, so what it
+reaches may require a seed. Middleware that injects without a declared edge (a raw `from_fn`
+calling `Inject`) is not checked. Such a request opens its scope, when something injects from
+it, with only the eager set. Over
+WebSocket the protocol's `serve` receives a `PreparedConnection` and opens the connection scope
+itself, after its handshake: STOMP opens it after `CONNECT` authentication, seeded with the
+`StompPrincipal` and whatever the authenticator returns in `StompAuthenticated::seed`, and
+`StompConfig::provides_seed::<Identity>()` claims it. Every WebSocket endpoint is declared an
+opener of the connection and message scopes with the seeds it fills, so preparation rejects a
+required context value that no one claims for its scope (`UnprovidedSeed`), or that one
+endpoint opening the scope does not seed (`OpenerWithoutSeed`).
+
+`RequestMeta` copies the request's method, URI and headers, so it is captured only when something
+reads it, once per request: when the scope opens if the route reads it (directly or through a
+component it builds or reaches lazily), otherwise at the first `Inject` that reads it. A route
+that never reads it copies no headers. Each reader of one request sees the same capture, so a
+read the route declares sees the head as it was when the scope opened, while a read that only
+middleware makes sees it as it was at that read. `ScopeHandle` is the exception: a handle can
+resolve anything later, after axum has consumed the head, so handing one out (`ScopeHandle` as
+an extractor or `ScopeHandle::of`) costs one header-map clone even if nothing reads
+`RequestMeta`. Prefer `Inject<T>` where the type is known. `ScopeHandle` is not a request
+extension: reach the scope through the extractor or `ScopeHandle::of`.
 
 Beyond plain REST it owns the HTTP-side extras that mirror the RPC protocol for the web: WebSocket
 controllers ([`WebsocketController`], `#[controller(ws = ..)]`), a STOMP 1.2 pub/sub [`Broker`] with

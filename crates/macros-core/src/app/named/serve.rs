@@ -29,7 +29,7 @@ pub(super) fn expand(
             ) -> ::core::result::Result<(), #phase_error> {
                 #path(context, app)
                     .await
-                    .map_err(|source| #phase_error::new(#lifecycle_phase::Serve, source))
+                    .map_err(#phase_error::tag(#lifecycle_phase::Serve))
             }
         },
         PhaseInput::Inline { arguments, body } => {
@@ -56,7 +56,7 @@ pub(super) fn expand(
 
                     (async move #body)
                         .await
-                        .map_err(|source| #phase_error::new(#lifecycle_phase::Serve, source))
+                        .map_err(#phase_error::tag(#lifecycle_phase::Serve))
                 }
             }
         }

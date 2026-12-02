@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use upwell_app::AppRuntime;
-use upwell_core::{ItemSource, TypeDescriptor, UpwellDescriptor};
+use upwell_core::{DependencyDescriptor, EntryKey, ItemSource, TypeDescriptor, UpwellDescriptor};
 
 /// One `#[handlers]` block's route-group builder, tagged with its controller type `C`.
 ///
@@ -43,6 +43,13 @@ pub struct HttpRouteDescriptor {
     pub output: HttpOutputDescriptor,
     /// The handler method's declaration, when the registering macro recorded it.
     pub source: Option<ItemSource>,
+    /// The route's stable entry identity: `http/<controller ID>.<handler>`.
+    pub key: EntryKey,
+    /// The dependency edges of the route's injected inputs, in parameter order.
+    pub targets: fn() -> Vec<DependencyDescriptor>,
+    /// The DI-backed middleware the route's `middleware = [..]` layers around it, in
+    /// declaration order.
+    pub middleware: &'static [TypeDescriptor],
 }
 
 /// One named placeholder in an HTTP route template.
@@ -159,6 +166,9 @@ pub struct ControllerDescriptor {
     pub router: fn(&AppRuntime) -> axum::Router,
     /// Returns every static HTTP route declaration for this controller.
     pub routes: fn() -> Vec<HttpRouteDescriptor>,
+    /// The DI-backed middleware the controller's `middleware = [..]` layers around every one
+    /// of its routes, in declaration order.
+    pub middleware: &'static [TypeDescriptor],
 }
 
 /// The link-time slice every `#[controller]` registers into, mirroring the RPC `SERVICES`

@@ -16,7 +16,7 @@ pub(super) fn call(
         Some(PhaseInput::Path(path)) => quote! {
             #path(#(#values),*)
                 .await
-                .map_err(|source| #phase_error::new(#lifecycle_phase, source))?
+                .map_err(#phase_error::tag(#lifecycle_phase))?
         },
         Some(PhaseInput::Inline { arguments, body }) => {
             let arguments = arguments.iter().map(|argument| &argument.ident);
@@ -27,7 +27,7 @@ pub(super) fn call(
 
                     (async move #body)
                         .await
-                        .map_err(|source| #phase_error::new(#lifecycle_phase, source))?
+                        .map_err(#phase_error::tag(#lifecycle_phase))?
                 }
             }
         }
@@ -47,7 +47,7 @@ pub(super) fn result(
         Some(PhaseInput::Path(path)) => quote! {
             #path(#(#values),*)
                 .await
-                .map_err(|source| #phase_error::new(#lifecycle_phase, source))
+                .map_err(#phase_error::tag(#lifecycle_phase))
         },
         Some(PhaseInput::Inline { arguments, body }) => {
             let arguments = arguments.iter().map(|argument| &argument.ident);
@@ -58,7 +58,7 @@ pub(super) fn result(
 
                     (async move #body)
                         .await
-                        .map_err(|source| #phase_error::new(#lifecycle_phase, source))
+                        .map_err(#phase_error::tag(#lifecycle_phase))
                 }
             }
         }

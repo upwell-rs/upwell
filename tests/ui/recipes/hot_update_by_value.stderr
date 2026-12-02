@@ -14,7 +14,6 @@ note: required by a bound in `dispatch_hot_update`
   --> crates/di/src/construct/hot_update.rs
    |
    | pub fn dispatch_hot_update<'a, F, Args>(
-   |        ------------------- required by a bound in this function
 ...
    |     F: HotUpdateFactory<Args> + 'a,
    |        ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `dispatch_hot_update`
