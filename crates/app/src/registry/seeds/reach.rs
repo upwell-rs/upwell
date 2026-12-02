@@ -3,9 +3,10 @@
 
 use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
+use std::iter;
 
-use upwell_core::{EntryKey, ResolutionMode, ScopeId};
-use upwell_di::{ComponentDescriptor, ProviderDescriptor};
+use upwell_core::{DependencyDescriptor, EntryKey, ResolutionMode, ScopeId, ScopeKey};
+use upwell_di::{ComponentDescriptor, ProviderDescriptor, ProviderSelectionModel};
 
 use super::OpenerSeeds;
 use crate::entry::EntryDescriptor;
@@ -21,8 +22,9 @@ pub(super) struct ComponentReach<'a> {
 
 /// What reaches each component placement, the placements every opening of their scope may
 /// build (the eager components and what they depend on), and the scopes each component is built
-/// in. Every walk follows dependency edges and trait providers to the placement a consumer's
-/// scope resolves, never to a placement of the same type in an unrelated scope.
+/// in. Every walk follows dependency edges, and the trait providers each edge selects by its
+/// qualifier and cardinality, to the placement a consumer's scope resolves, never to a
+/// placement of the same type in an unrelated scope.
 pub(super) struct EntryReach<'a> {
     components: HashMap<Placement, ComponentReach<'a>>,
     every_opening: HashSet<Placement>,
@@ -45,11 +47,12 @@ impl<'a> EntryReach<'a> {
     pub(super) fn of(
         components: &[ComponentDescriptor],
         providers: &[ProviderDescriptor],
+        selection: &ProviderSelectionModel,
         entries: &'a [EntryDescriptor],
         openers: &'a [OpenerSeeds],
         topology: &PreparedScopeTopology,
     ) -> Self {
-        let graph = Graph::of(components, providers, topology);
+        let graph = Graph::of(components, providers, selection, topology);
         let mut reach = Self {
             components: HashMap::new(),
             every_opening: HashSet::new(),
@@ -58,15 +61,15 @@ impl<'a> EntryReach<'a> {
         let eager_roots = components
             .iter()
             .filter(|component| component.construction.is_eager())
-            .map(|component| (component.ty.type_id, component.scope.id()));
+            .flat_map(|component| graph.every(component.ty.type_id, component.scope));
 
         reach.every_opening = reach.record(graph.walk(eager_roots));
 
         for entry in entries {
-            let scope = entry.scope.id();
             let targets = (entry.targets)()
-                .into_iter()
-                .map(|target| (target.ty.type_id, scope));
+                .iter()
+                .flat_map(|target| graph.edge(target, entry.scope, entry.scope))
+                .collect::<Vec<_>>();
 
             for placement in reach.record(graph.walk(targets)) {
                 reach
@@ -79,8 +82,10 @@ impl<'a> EntryReach<'a> {
         }
 
         for opener in openers {
-            let scope = opener.scope.id();
-            let roots = opener.roots.iter().map(|root| (root.type_id, scope));
+            let roots = opener
+                .roots
+                .iter()
+                .flat_map(|root| graph.every(root.type_id, opener.scope));
 
             for placement in reach.record(graph.walk(roots)) {
                 reach
@@ -140,11 +145,13 @@ impl<'a> EntryReach<'a> {
     }
 }
 
-/// The components by type, the concrete types providing each trait, and the topology that
-/// decides which placement a consumer's scope resolves.
+/// The components by type, the concrete types providing each trait, the provider selection
+/// that decides which of them an edge resolves, and the topology that decides which placement
+/// a consumer's scope resolves.
 struct Graph<'c> {
     by_type: HashMap<TypeId, Vec<&'c ComponentDescriptor>>,
     providers: HashMap<TypeId, Vec<TypeId>>,
+    selection: &'c ProviderSelectionModel,
     topology: &'c PreparedScopeTopology,
 }
 
@@ -153,14 +160,15 @@ struct Graph<'c> {
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 struct Step {
     ty: TypeId,
-    consumer: ScopeId,
-    invocation: ScopeId,
+    consumer: ScopeKey,
+    invocation: ScopeKey,
 }
 
 impl<'c> Graph<'c> {
     fn of(
         components: &'c [ComponentDescriptor],
         providers: &[ProviderDescriptor],
+        selection: &'c ProviderSelectionModel,
         topology: &'c PreparedScopeTopology,
     ) -> Self {
         let mut by_type: HashMap<TypeId, Vec<&ComponentDescriptor>> = HashMap::new();
@@ -183,23 +191,17 @@ impl<'c> Graph<'c> {
         Self {
             by_type,
             providers: provided,
+            selection,
             topology,
         }
     }
 
-    /// Every component placement `roots` reach, each root a type resolved from a scope, over
-    /// dependency edges and trait providers, the roots' own placements included. An edge
-    /// reaches only the placements its consumer's scope resolves, and builds a transient one in
-    /// that scope; a `Current` edge resolves from the root's scope, the invocation the walk
-    /// starts in.
-    fn walk(&self, roots: impl Iterator<Item = (TypeId, ScopeId)>) -> HashSet<Placement> {
-        let mut pending: Vec<Step> = roots
-            .map(|(ty, scope)| Step {
-                ty,
-                consumer: scope,
-                invocation: scope,
-            })
-            .collect();
+    /// Every component placement the `roots` steps reach over dependency edges and the trait
+    /// providers each edge selects, the roots' own placements included. An edge reaches only
+    /// the placements its consumer's scope resolves, and builds a transient one in that scope;
+    /// a `Current` edge resolves from the roots' scope, the invocation the walk starts in.
+    fn walk(&self, roots: impl IntoIterator<Item = Step>) -> HashSet<Placement> {
+        let mut pending: Vec<Step> = roots.into_iter().collect();
         let mut seen: HashSet<Step> = HashSet::new();
         let mut walk = HashSet::new();
 
@@ -208,57 +210,96 @@ impl<'c> Graph<'c> {
                 continue;
             }
 
-            let provided = self.providers.get(&step.ty).into_iter().flatten();
-
-            pending.extend(provided.map(|concrete| Step {
-                ty: *concrete,
-                ..step
-            }));
-
-            for component in self.resolved(step.ty, step.consumer) {
+            for component in self.resolved(step.ty, step.consumer.id()) {
                 let scope = match component.scope.is_transient() {
                     true => step.consumer,
-                    false => component.scope.id(),
+                    false => component.scope,
                 };
 
                 walk.insert(Placement {
                     id: component.id,
-                    scope,
+                    scope: scope.id(),
                 });
-                pending.extend(component.dependencies().into_iter().map(|dependency| {
-                    let consumer = match dependency.resolution {
-                        ResolutionMode::Current => step.invocation,
-                        _ => scope,
-                    };
 
-                    Step {
-                        ty: dependency.ty.type_id,
-                        consumer,
-                        invocation: step.invocation,
-                    }
-                }));
+                for dependency in component.dependencies() {
+                    pending.extend(self.edge(&dependency, scope, step.invocation));
+                }
             }
         }
 
         walk
     }
 
-    /// The placements the dependencies of every scoped component reach where one of them has
-    /// a transient placement, so every transient component is built in the scopes of the
-    /// components that depend on it, directly or through other transient components.
+    /// The steps `dependency` takes from a consumer in `consumer`, during an invocation of
+    /// `invocation`: to its own type, and to each trait provider it selects by its qualifier
+    /// and cardinality, as runtime resolution selects them. A `Current` edge resolves from
+    /// `invocation`. A dynamic edge, whose providers are registered at runtime, may reach every
+    /// provider of its trait.
+    fn edge(
+        &self,
+        dependency: &DependencyDescriptor,
+        consumer: ScopeKey,
+        invocation: ScopeKey,
+    ) -> Vec<Step> {
+        let ty = dependency.ty.type_id;
+        let consumer = match dependency.resolution {
+            ResolutionMode::Current => invocation,
+            _ => consumer,
+        };
+        let selected: Vec<TypeId> = match dependency.dynamic {
+            true => self.every_provider(ty).collect(),
+            false => self
+                .selection
+                .selected_providers_with_scope_reachability(dependency, consumer, |from, to| {
+                    self.topology.is_reachable(&from, &to)
+                })
+                .iter()
+                .map(|provider| provider.concrete_ty.type_id)
+                .collect(),
+        };
+
+        iter::once(ty)
+            .chain(selected)
+            .map(|ty| Step {
+                ty,
+                consumer,
+                invocation,
+            })
+            .collect()
+    }
+
+    /// The steps a root of type `ty` resolved in `scope` takes when no edge says which provider
+    /// it selects: to the type itself and to every provider of it.
+    fn every(&self, ty: TypeId, scope: ScopeKey) -> impl Iterator<Item = Step> + '_ {
+        iter::once(ty)
+            .chain(self.every_provider(ty))
+            .map(move |ty| Step {
+                ty,
+                consumer: scope,
+                invocation: scope,
+            })
+    }
+
+    fn every_provider(&self, ty: TypeId) -> impl Iterator<Item = TypeId> + '_ {
+        self.providers.get(&ty).into_iter().flatten().copied()
+    }
+
+    /// The placements the dependencies of every scoped component reach where one of them, or a
+    /// provider it selects, has a transient placement, so every transient component is built in
+    /// the scopes of the components that depend on it, directly or through other transient
+    /// components.
     fn transient_consumers(&self, components: &[ComponentDescriptor]) -> HashSet<Placement> {
         let roots = components
             .iter()
             .filter(|component| !component.scope.is_transient())
             .flat_map(|component| {
-                let scope = component.scope.id();
-
                 component
                     .dependencies()
-                    .into_iter()
-                    .map(move |dependency| (dependency.ty.type_id, scope))
+                    .iter()
+                    .flat_map(|dependency| self.edge(dependency, component.scope, component.scope))
+                    .collect::<Vec<_>>()
             })
-            .filter(|(ty, _)| self.has_transient_placement(*ty));
+            .filter(|step| self.has_transient_placement(step.ty));
 
         self.walk(roots)
     }

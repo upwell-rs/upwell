@@ -27,6 +27,30 @@ impl ProviderSelectionModel {
         })
     }
 
+    /// Returns the trait providers `dependency` selects from scope `consumer`, by its
+    /// qualifier and cardinality, exactly as runtime resolution selects them: the winner of a
+    /// single value, every provider a collection gathers, the winner per qualifier of a keyed
+    /// map. A `Current` edge selects as a constructed one from the invocation's scope.
+    ///
+    /// Unlike [`selected_dependencies_with_scope_reachability`](Self::selected_dependencies_with_scope_reachability),
+    /// it emits no selection trace events, needs no consumer component, and never selects the
+    /// dependency type itself as a concrete component. Scope reachability has the same meaning.
+    pub fn selected_providers_with_scope_reachability(
+        &self,
+        dependency: &DependencyDescriptor,
+        consumer: ScopeKey,
+        can_reach: impl Fn(ScopeId, ScopeId) -> bool,
+    ) -> Vec<ProviderDescriptor> {
+        let can_access = |consumer, dependency| {
+            crate::registry::scopes::scope_allows_with(consumer, dependency, &can_reach)
+        };
+
+        self.select_dependency(dependency, consumer, &can_access)
+            .into_iter()
+            .map(|selection| selection.provider)
+            .collect()
+    }
+
     #[cfg(test)]
     pub(crate) fn select_global(
         &self,

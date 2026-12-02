@@ -202,7 +202,12 @@ impl AppRegistry {
             .validate_placement_overlap(&components, |outer, inner| {
                 topology.encloses(&outer, &inner)
             })?;
-        self.validate_seed_claims(&components, topology)?;
+
+        let selection = self
+            .component_registry()
+            .provider_selection_model(&components)?;
+
+        self.validate_seed_claims(&components, &selection, topology)?;
         self.validate_configs(&components)?;
 
         Ok(())
@@ -225,7 +230,7 @@ impl AppRegistry {
             .validate_placement_overlap(components, |outer, inner| {
                 topology.encloses(&outer, &inner)
             })?;
-        self.validate_seed_claims(components, topology)?;
+        self.validate_seed_claims(components, selection, topology)?;
         self.validate_configs(components)?;
 
         Ok(())
