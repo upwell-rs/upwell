@@ -5,6 +5,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{Attribute, Expr, ExprLit, Lit, LitStr, Meta, PatType, Type};
 
+use crate::attr;
 use crate::paths::Paths;
 
 /// How an `#[init]` parameter is bound beyond its type.
@@ -71,28 +72,14 @@ impl InitParam {
         let construction_context = paths.core("ComponentConstructionContext");
         let dependency_descriptor = paths.core("DependencyDescriptor");
         let result = paths.core("DiResult");
-        let error = paths.core("DiError");
         let ty = &self.ty;
-        let label = quote!(::core::stringify!(#ty));
 
         let (qualifier, resolve) = match &self.binding {
             ParamBinding::Plain => return quote!(),
-            ParamBinding::Config(path) => {
-                let config_store = paths.core("ConfigStore");
-                let resolver_ctx_ext = paths.core("ResolverCtxExt");
-
-                (
-                    path,
-                    quote! {
-                        #resolver_ctx_ext::get_resolver::<#config_store>(cx)
-                            .and_then(|store| store.resolve_path::<#ty>(#path))
-                    },
-                )
+            ParamBinding::Config(path) => (path, self.config_resolve(path, paths)),
+            ParamBinding::Qualifier(qualifier) => {
+                (qualifier, self.qualified_resolve(qualifier, paths))
             }
-            ParamBinding::Qualifier(qualifier) => (
-                qualifier,
-                quote!(cx.resolve_qualified::<#ty>(#qualifier).await?),
-            ),
         };
 
         quote! {
@@ -109,11 +96,52 @@ impl InitParam {
 
                 async fn from_container(cx: &#construction_context) -> #result<Self> {
                     #resolve
-                        .map(Self)
-                        .ok_or(#error::MissingComponent(#label))
                 }
             }
         }
+    }
+
+    /// The body reading a `Cfg<T>` parameter bound at `path` from the config store.
+    fn config_resolve(&self, path: &LitStr, paths: &Paths) -> TokenStream {
+        let config_store = paths.core("ConfigStore");
+        let resolver_ctx_ext = paths.core("ResolverCtxExt");
+        let ty = &self.ty;
+        let missing = self.missing(paths);
+
+        quote! {
+            #resolver_ctx_ext::get_resolver::<#config_store>(cx)
+                .and_then(|store| store.resolve_path::<#ty>(#path))
+                .map(Self)
+                .ok_or(#missing)
+        }
+    }
+
+    /// The body resolving the provider selected by `qualifier`. An `Option<H>` parameter
+    /// resolves its handle `H` and keeps a missing provider as `None`; any other parameter
+    /// is the handle itself and a missing provider is an error.
+    fn qualified_resolve(&self, qualifier: &LitStr, paths: &Paths) -> TokenStream {
+        let ty = &self.ty;
+
+        if let Some(handle) = attr::option_inner(ty) {
+            return quote!(cx.resolve_qualified::<#handle>(#qualifier).await.map(Self));
+        }
+
+        let missing = self.missing(paths);
+
+        quote! {
+            cx.resolve_qualified::<#ty>(#qualifier)
+                .await?
+                .map(Self)
+                .ok_or(#missing)
+        }
+    }
+
+    /// The error a required parameter reports when nothing resolves it.
+    fn missing(&self, paths: &Paths) -> TokenStream {
+        let error = paths.core("DiError");
+        let ty = &self.ty;
+
+        quote!(#error::MissingComponent(::core::stringify!(#ty)))
     }
 }
 
