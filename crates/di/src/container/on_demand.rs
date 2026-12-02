@@ -7,23 +7,30 @@ use tracing::debug;
 use upwell_core::{Cardinality, DependencyDescriptor, ResolutionMode, ScopeId, ScopeKey};
 
 use super::{ScopeContainer, ScopeResolverSlot};
-use crate::descriptors::component::{ComponentConstructionContext, HandleStorage, Running};
+use crate::descriptors::component::{
+    ComponentConstructionContext, HandleStorage, Running, SlotStore,
+};
 use crate::descriptors::{BoxedComponent, ComponentFactoryDescriptor};
 use crate::layout::{DepRef, EagerSelection, PlannedDependency, SlotIdx, SlotLayout};
 
 /// The deferred dependencies one group of on-demand builds captures, hydrated against
-/// `container` when the group finishes or, if it is cancelled, when it is dropped.
+/// `container` when the group finishes or, if it is cancelled, when it is dropped. `store`
+/// counts the group as building from its start until it is dropped.
 struct Hydration<'a> {
     group: ScopeResolverSlot,
     container: &'a Arc<ScopeContainer>,
+    store: &'a SlotStore,
     finished: bool,
 }
 
 impl<'a> Hydration<'a> {
-    fn new(container: &'a Arc<ScopeContainer>) -> Self {
+    fn new(container: &'a Arc<ScopeContainer>, store: &'a SlotStore) -> Self {
+        store.begin_group();
+
         Self {
             group: ScopeResolverSlot::default(),
             container,
+            store,
             finished: false,
         }
     }
@@ -43,6 +50,8 @@ impl Drop for Hydration<'_> {
             // on first access instead.
             let _ = self.group.attach(self.container);
         }
+
+        self.store.end_group();
     }
 }
 
@@ -211,6 +220,10 @@ impl ScopeContainer {
 
     /// The layout of this scope and the slots to build so every slot `slots` visits is built,
     /// or `None` when they all are.
+    ///
+    /// While a group of on-demand builds is building slots of this scope, a built slot counts
+    /// as built only with every slot it reads, so a slot whose group still builds what its
+    /// deferred dependencies read waits for that group to build them.
     fn missing(
         &self,
         slots: impl FnOnce(&SlotLayout, &mut dyn FnMut(SlotIdx)),
@@ -225,14 +238,19 @@ impl ScopeContainer {
         let mut needed: Option<Vec<bool>> = None;
 
         slots(layout, &mut |slot| {
-            if layout.spec(slot).factory.is_some() && !store.is_built(slot) {
+            if layout.spec(slot).factory.is_some() && !(store.is_built(slot) && store.is_settled())
+            {
                 let needed = needed.get_or_insert_with(|| vec![false; layout.len()]);
 
                 layout.include(&selector, slot, needed);
             }
         });
 
-        Some((Arc::clone(layout), needed?))
+        let needed = needed?;
+
+        store
+            .builds_any(&needed)
+            .then(|| (Arc::clone(layout), needed))
     }
 
     /// Builds the slots in `needed` that are still empty, in layout order, so each reads
@@ -247,26 +265,28 @@ impl ScopeContainer {
         layout: &SlotLayout,
         needed: &[bool],
     ) -> crate::Result<()> {
-        let mut hydration = Hydration::new(self);
-        let built = self.build_group(layout, needed, &hydration.group).await;
+        let store = self
+            .store
+            .slots()
+            .expect("a scope building left-out slots was opened from a layout");
+        let mut hydration = Hydration::new(self, store);
+        let built = self
+            .build_group(store, layout, needed, &hydration.group)
+            .await;
         let hydrated = hydration.finish();
 
         built.and(hydrated)
     }
 
-    /// Builds the slots in `needed` that are still empty, registering their deferred
-    /// dependencies with `group`.
+    /// Builds the slots in `needed` that are still empty in `store`, registering their
+    /// deferred dependencies with `group`.
     async fn build_group(
         self: &Arc<Self>,
+        store: &SlotStore,
         layout: &SlotLayout,
         needed: &[bool],
         group: &ScopeResolverSlot,
     ) -> crate::Result<()> {
-        let store = self
-            .store
-            .slots()
-            .expect("a scope building left-out slots was opened from a layout");
-
         for (index, spec) in layout.slots().iter().enumerate() {
             let slot = SlotIdx::new(index);
 
@@ -327,6 +347,29 @@ impl ScopeContainer {
         cx.hydrate_with(group);
 
         factory.build(&mut cx).await
+    }
+
+    /// Whether no group of on-demand builds is building slots of this scope or the scopes it
+    /// opens under.
+    pub(crate) fn is_settled(&self) -> bool {
+        let mut current = Some(self);
+
+        while let Some(container) = current {
+            if !container.store.slots().is_none_or(SlotStore::is_settled) {
+                return false;
+            }
+
+            current = container.parent.as_deref();
+        }
+
+        true
+    }
+
+    /// What `read` reads from this scope's built slots without building any, kept only when
+    /// no group of on-demand builds on this chain may still build what it reads: a built slot
+    /// whose group is still building can capture deferred dependencies on slots not built yet.
+    pub(crate) fn read_settled<H>(&self, read: impl FnOnce(&Self) -> Option<H>) -> Option<H> {
+        read(self).filter(|_| self.is_settled())
     }
 
     /// The container of `scope` among this scope and the scopes it was opened under.

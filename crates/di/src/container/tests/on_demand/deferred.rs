@@ -259,3 +259,81 @@ async fn extracting_a_deferred_handle_to_a_cycle_left_out_of_the_opening_builds_
 
     assert_one_cycle(&scope, &forth);
 }
+
+static WHEEL_GATE: Gate = Gate::new();
+
+/// Half of a cycle, reaching [`Wheel`] once its scope hydrates it.
+struct Axle {
+    wheel: Deferred<Wheel>,
+}
+
+/// The other half of the cycle, built once [`WHEEL_GATE`] releases it.
+struct Wheel {
+    axle: Arc<Axle>,
+}
+
+test_component!(Axle, "axle");
+test_component!(Wheel, "wheel");
+
+async fn axle(wheel: Deferred<Wheel>) -> Axle {
+    Axle { wheel }
+}
+
+async fn wheel(axle: Arc<Axle>) -> Wheel {
+    WHEEL_GATE.pass().await;
+
+    Wheel { axle }
+}
+
+scoped!(axle_descriptor, Axle, "axle", axle);
+scoped!(wheel_descriptor, Wheel, "wheel", wheel);
+
+/// Whether `axle` reaches its wheel through its deferred dependency as soon as it is returned.
+fn reaches_its_wheel(axle: &crate::Result<Option<Arc<Axle>>>) -> bool {
+    axle.as_ref().is_ok_and(|axle| {
+        axle.as_ref()
+            .is_some_and(|axle| axle.wheel.try_get().is_some())
+    })
+}
+
+#[tokio::test]
+async fn a_cycle_member_built_while_its_group_still_builds_the_other_half_waits_for_it() {
+    let layout = Arc::new(plan(&[axle_descriptor(), wheel_descriptor()]));
+    let scope = open(&layout, Some(&entry_plan(&layout, &[]))).await;
+    let building = tokio::spawn({
+        let scope = Arc::clone(&scope);
+
+        async move {
+            scope
+                .resolve::<Arc<Axle>>()
+                .await
+                .map(|axle| axle.is_some())
+        }
+    });
+
+    WHEEL_GATE.started.notified().await;
+
+    let built_half = scope.get::<Axle>();
+    let (resolved_reaches, extracted_reaches, ()) = tokio::join!(
+        async { reaches_its_wheel(&scope.resolve::<Arc<Axle>>().await) },
+        async { reaches_its_wheel(&scope.extract::<Arc<Axle>>().await.map(Some)) },
+        async { WHEEL_GATE.release.notify_one() },
+    );
+    let built = building.await.expect("the building task finishes");
+
+    assert!(built_half.is_some(), "the axle is built before its wheel");
+    assert!(
+        resolved_reaches,
+        "a resolution returns the axle only once its wheel is built"
+    );
+    assert!(
+        extracted_reaches,
+        "an extraction returns the axle only once its wheel is built"
+    );
+    assert!(built.is_ok_and(|built| built));
+
+    let axle = scope.get::<Axle>().expect("the axle is built");
+    let wheel = scope.get::<Wheel>().expect("the wheel is built");
+
+    assert!(Arc::ptr_eq(&wheel.axle, &axle));
+}
