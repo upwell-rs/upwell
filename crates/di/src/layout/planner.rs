@@ -256,6 +256,7 @@ impl<R: Fn(ScopeId, ScopeId) -> bool> Planner<'_, R> {
                 target: dependency.ty.type_id,
                 qualifier: dependency.qualifier,
                 cardinality: dependency.cardinality,
+                resolution: dependency.resolution,
                 source,
             });
         }

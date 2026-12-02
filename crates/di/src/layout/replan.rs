@@ -92,6 +92,7 @@ fn edges_plan_alike(left: &PlannedDependency, right: &PlannedDependency) -> bool
     left.target == right.target
         && left.qualifier == right.qualifier
         && left.cardinality == right.cardinality
+        && left.resolution == right.resolution
         && sources_plan_alike(&left.source, &right.source)
 }
 
