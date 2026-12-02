@@ -70,7 +70,7 @@ impl ScopeContainer {
         H: FromContainer,
         T: Any + Send + Sync,
     {
-        if let Some(value) = H::read_built(self) {
+        if let Some(value) = self.read_settled(H::read_built) {
             return Ok(value);
         }
 

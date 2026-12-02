@@ -214,7 +214,7 @@ impl<S: Scope> EntryScope<S> {
     /// entry's targets and is built. Opens nothing: before the container opens, only targets
     /// outside the instance's own scope are read.
     pub fn read_planned<H: FromContainer>(&self) -> Option<H> {
-        H::read_planned(self.current(), self.plan()?)
+        self.current().read_planned::<H>(self.plan()?)
     }
 }
 

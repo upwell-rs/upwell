@@ -1,6 +1,7 @@
 use std::any::TypeId;
 use std::future::Future;
 use std::ptr;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use super::super::{Injectable, ProviderDescriptor};
@@ -15,7 +16,8 @@ use crate::layout::{
 /// The layout's type and trait indexes are shared by every instance of the scope, so an
 /// open scope allocates only its values, in one block laid out by the layout's
 /// [`ContainerKind`]. Each slot is set once. `declares`, when set, lists the only slots that
-/// may be built on demand.
+/// may be built on demand. `groups` counts the groups of on-demand builds still building its
+/// slots.
 ///
 /// A slot holds only its concrete instance. A read through one of its provider aliases erases
 /// the instance under that trait with the provider's [`erase`](ProviderDescriptor::erase), so
@@ -24,6 +26,7 @@ pub(crate) struct SlotStore {
     layout: Arc<SlotLayout>,
     slots: Slots,
     declares: Option<Arc<[bool]>>,
+    groups: AtomicUsize,
 }
 
 /// The slots of a [`SlotStore`], in the layout of its [`ContainerKind`].
@@ -73,6 +76,7 @@ impl SlotStore {
             layout,
             slots,
             declares: plan.and_then(EntryPlan::declares).cloned(),
+            groups: AtomicUsize::new(0),
         }
     }
 
@@ -114,6 +118,37 @@ impl SlotStore {
             },
             Slots::Durable(cells) => cells[index].get(),
         }
+    }
+
+    /// Notes that a group of on-demand builds starts building slots of this store, before it
+    /// stores any of them.
+    pub(crate) fn begin_group(&self) {
+        self.groups.fetch_add(1, Ordering::Release);
+    }
+
+    /// Notes that a group [`begin_group`](Self::begin_group) announced built its slots or
+    /// stopped.
+    pub(crate) fn end_group(&self) {
+        self.groups.fetch_sub(1, Ordering::Release);
+    }
+
+    /// Whether no group of on-demand builds is building slots of this store.
+    ///
+    /// A slot read as built before this returns `true` was built by the opening or by a group
+    /// that has ended, so the slots its deferred dependencies read were built with it unless
+    /// that group failed or was cancelled. While it returns `false`, a built slot may still
+    /// wait for its group to build them.
+    pub(crate) fn is_settled(&self) -> bool {
+        self.groups.load(Ordering::Acquire) == 0
+    }
+
+    /// Whether a slot marked in `needed` is still empty and has a factory to build it.
+    pub(crate) fn builds_any(&self, needed: &[bool]) -> bool {
+        needed.iter().enumerate().any(|(index, needed)| {
+            let slot = SlotIdx::new(index);
+
+            *needed && self.layout.spec(slot).factory.is_some() && !self.is_built(slot)
+        })
     }
 
     /// Stores a built or seeded instance in its slot.
