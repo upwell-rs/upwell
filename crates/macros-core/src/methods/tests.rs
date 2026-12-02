@@ -182,6 +182,48 @@ fn bound_init_parameters_are_wrapped_and_stripped() {
 }
 
 #[test]
+fn a_qualified_optional_init_parameter_resolves_its_inner_handle() {
+    let expanded = expansion(syn::parse_quote! {
+        impl Store {
+            #[init]
+            fn build(#[qualifier = "main"] backend: Option<Arc<dyn Backend>>) -> Self { Self }
+        }
+    });
+
+    assert!(
+        expanded.contains("resolve_qualified :: < Arc < dyn Backend > >"),
+        "the wrapper resolves the handle inside the `Option`: {expanded}"
+    );
+    assert!(
+        !expanded.contains("resolve_qualified :: < Option"),
+        "the `Option` itself is never resolved as a handle: {expanded}"
+    );
+    assert!(
+        !expanded.contains("MissingComponent"),
+        "a missing optional provider is `None`, not an error: {expanded}"
+    );
+}
+
+#[test]
+fn a_qualified_required_init_parameter_reports_a_missing_provider() {
+    let expanded = expansion(syn::parse_quote! {
+        impl Store {
+            #[init]
+            fn build(#[qualifier = "main"] backend: Arc<dyn Backend>) -> Self { Self }
+        }
+    });
+
+    assert!(
+        expanded.contains("resolve_qualified :: < Arc < dyn Backend > >"),
+        "the wrapper resolves the handle itself: {expanded}"
+    );
+    assert!(
+        expanded.contains("MissingComponent"),
+        "a missing required provider is an error: {expanded}"
+    );
+}
+
+#[test]
 fn an_unknown_init_argument_is_rejected_at_the_argument() {
     let expanded = expansion(syn::parse_quote! {
         impl Store {
