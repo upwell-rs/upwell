@@ -138,7 +138,10 @@ pub enum Error {
         candidates: Vec<String>,
     },
 
-    #[error("dependency cycle: no construction order for components: {0}")]
+    /// Eager edges, required or optional, form a cycle no construction order satisfies.
+    #[error(
+        "dependency cycle: no construction order for components: {0}; break it with a `Deferred<T>` dependency"
+    )]
     DependencyCycle(String),
 
     /// An eager component lives in the root or the transient scope, which build no scope

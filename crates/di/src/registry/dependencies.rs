@@ -101,6 +101,9 @@ impl ComponentRegistry {
 
 /// Requires one eager dependency edge of `consumer` to resolve to exactly the providers its
 /// cardinality allows. `is_component` reports whether a type is a registered component.
+///
+/// An optional edge nothing visible provides, including one whose qualifier names no
+/// provider, is valid and resolves to `None`.
 pub(super) fn check_dependency(
     model: &selection::ProviderSelectionModel,
     is_component: &impl Fn(TypeId) -> bool,
@@ -128,7 +131,7 @@ pub(super) fn check_dependency(
     }
 
     if let Some(qualifier) = dep.qualifier {
-        let found = dep.dynamic || visible;
+        let found = dep.dynamic || dep.optional || visible;
 
         if !found {
             return Err(Error::MissingDependency {

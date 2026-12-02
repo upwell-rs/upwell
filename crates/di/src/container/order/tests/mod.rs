@@ -6,6 +6,8 @@ use super::*;
 use crate::test_support::{component, unbuilt_factories};
 use crate::{ComponentFactoryDescriptor, ComponentRegistry};
 
+mod optional;
+
 fn dependency<T: 'static>(resolution: ResolutionMode) -> DependencyDescriptor {
     let name = std::any::type_name::<T>();
 
