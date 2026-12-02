@@ -254,15 +254,25 @@ impl ComponentConstructionContext {
         self.captured.take()
     }
 
-    /// The shared handle to this context's store, for transient construction. A
-    /// context that has stored nothing hands out none: a transient only reads it while it
-    /// is built, so it observes the same empty state. An owned store belongs to a scope
-    /// whose layout plans no dynamic edge, so a transient built against it sees none of it
-    /// either.
-    pub(crate) fn store_handle(&self) -> Option<SharedStore> {
+    /// The scope a transient built for this context resolves through, and the in-progress
+    /// store it reads before that scope.
+    ///
+    /// A slot built on demand hands out the open scope itself, whose store holds what the
+    /// scope was seeded with and has built, ahead of the scopes it was opened under.
+    /// Otherwise the transient reads this context's parent and its shared store. A context
+    /// that has stored nothing hands out no store: a transient only reads it while it is
+    /// built, so it observes the same empty state. An owned store belongs to a scope whose
+    /// layout plans no dynamic edge, so a transient built against it sees none of it either.
+    pub(crate) fn transient_scope(
+        &self,
+    ) -> (
+        Option<Arc<crate::container::ScopeContainer>>,
+        Option<SharedStore>,
+    ) {
         match &self.store {
-            BuildStore::Shared(store) => Some(Arc::clone(store)),
-            BuildStore::Empty | BuildStore::Owned(_) | BuildStore::Opened(_) => None,
+            BuildStore::Opened(container) => (Some(Arc::clone(container)), None),
+            BuildStore::Shared(store) => (self.parent.clone(), Some(Arc::clone(store))),
+            BuildStore::Empty | BuildStore::Owned(_) => (self.parent.clone(), None),
         }
     }
 

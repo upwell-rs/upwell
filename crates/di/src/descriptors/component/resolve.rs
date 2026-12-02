@@ -153,11 +153,13 @@ impl ComponentConstructionContext {
             return Ok(Some(handle));
         }
 
+        let (parent, store) = self.transient_scope();
+
         crate::container::construct_transient::<H>(
             &self.registry,
-            self.parent.clone(),
+            parent,
             self.resolver_slot(),
-            self.store_handle(),
+            store,
         )
         .await
     }
@@ -247,11 +249,13 @@ impl ComponentConstructionContext {
             .transient(provider.concrete_ty.type_id)
             .is_some()
         {
+            let (parent, store) = self.transient_scope();
+
             return crate::container::construct_transient_provider::<H>(
                 &self.registry,
-                self.parent.clone(),
+                parent,
                 self.resolver_slot(),
-                self.store_handle(),
+                store,
                 provider,
             )
             .await;
