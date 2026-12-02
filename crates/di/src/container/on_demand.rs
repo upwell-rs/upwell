@@ -4,7 +4,7 @@ use std::any::TypeId;
 use std::sync::Arc;
 
 use tracing::debug;
-use upwell_core::{Cardinality, ResolutionMode, ScopeId, ScopeKey};
+use upwell_core::{Cardinality, DependencyDescriptor, ResolutionMode, ScopeId, ScopeKey};
 
 use super::{ScopeContainer, ScopeResolverSlot};
 use crate::descriptors::component::{ComponentConstructionContext, HandleStorage, Running};
@@ -99,6 +99,36 @@ impl ScopeContainer {
             .map_or(target, |provider| provider.concrete_ty.type_id);
 
         self.ensure_component(component).await
+    }
+
+    /// Builds, where the openings on this scope's chain left them out, what the eager and
+    /// deferred edges in `dependencies` resolve to, so a factory run outside the scope's slots,
+    /// such as a [`Fresh`](crate::Fresh) rebuild, or a handle extracted against the open scope
+    /// reads them built. A deferred handle hydrates against the open scope at once, so its
+    /// target must be built first. Lazy, fresh, current and config edges build nothing up
+    /// front.
+    pub(crate) async fn ensure_dependencies(
+        self: &Arc<Self>,
+        dependencies: &[DependencyDescriptor],
+    ) -> crate::Result<()> {
+        for dependency in dependencies {
+            let builds_target = matches!(
+                dependency.resolution,
+                ResolutionMode::Eager | ResolutionMode::Deferred
+            );
+
+            if !dependency.config && builds_target {
+                self.ensure_for(
+                    dependency.ty.type_id,
+                    dependency.qualifier,
+                    dependency.cardinality,
+                    dependency.resolution,
+                )
+                .await?;
+            }
+        }
+
+        Ok(())
     }
 
     /// Builds the component of type `component` and the slots it reads, where its scope's

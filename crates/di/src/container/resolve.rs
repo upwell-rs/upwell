@@ -165,21 +165,7 @@ impl ScopeContainer {
     pub(super) async fn extract_selected<H: crate::construct::FromContainer>(
         self: &Arc<Self>,
     ) -> crate::Result<H> {
-        let dependency = H::dependency();
-        let builds_target = matches!(
-            dependency.resolution,
-            ResolutionMode::Eager | ResolutionMode::Deferred
-        );
-
-        if !dependency.config && builds_target {
-            self.ensure_for(
-                dependency.ty.type_id,
-                dependency.qualifier,
-                dependency.cardinality,
-                dependency.resolution,
-            )
-            .await?;
-        }
+        self.ensure_dependencies(&[H::dependency()]).await?;
 
         let cx = ComponentConstructionContext::new_with_slot(
             Transient::KEY,
