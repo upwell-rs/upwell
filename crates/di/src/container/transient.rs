@@ -83,6 +83,12 @@ pub(crate) async fn construct_planned_transient(
     Ok((boxed, cx.take_captured()))
 }
 
+/// Rebuilds `descriptor` from its factory for [`Fresh`](crate::Fresh), on behalf of `owner`,
+/// without reading or replacing a cached instance. A scoped component is rebuilt against the
+/// container of its own scope on `owner`'s chain, a transient against `owner` itself. The
+/// dependencies its factory reads eagerly are built first where their scopes' openings left
+/// them out. Its own cached slot stays as it is, unless one of those dependencies defers to
+/// it and so needs it built.
 pub(crate) async fn construct_fresh_boxed(
     registry: &Arc<ScopeRegistry>,
     owner: Arc<ScopeContainer>,
@@ -106,6 +112,10 @@ pub(crate) async fn construct_fresh_boxed(
             .container_for_scope(descriptor.scope)
             .ok_or(Error::MissingComponent(descriptor.name))?
     };
+    target_scope
+        .ensure_dependencies(&(factory.dependencies)())
+        .await?;
+
     let externals = target_scope.inherited_resolvers();
     let slot = owner.slot.clone();
     let mut cx = ComponentConstructionContext::new_with_slot(

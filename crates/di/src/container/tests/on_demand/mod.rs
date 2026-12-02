@@ -291,5 +291,6 @@ mod declared;
 mod deferred;
 mod eager;
 mod extract;
+mod fresh;
 mod providers;
 mod seeds;
