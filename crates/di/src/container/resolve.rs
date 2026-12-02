@@ -158,16 +158,25 @@ impl ScopeContainer {
 
     /// Extracts `H` through runtime provider selection and a construction context, building
     /// what it resolves to where its scope's opening left it out.
+    ///
+    /// A deferred handle is built against a scope that is already open, so it hydrates as
+    /// soon as it is registered: its target is built first, as the unit an on-demand build
+    /// makes of a deferred cycle.
     pub(super) async fn extract_selected<H: crate::construct::FromContainer>(
         self: &Arc<Self>,
     ) -> crate::Result<H> {
         let dependency = H::dependency();
+        let builds_target = matches!(
+            dependency.resolution,
+            ResolutionMode::Eager | ResolutionMode::Deferred
+        );
 
-        if !dependency.config && dependency.resolution == ResolutionMode::Eager {
+        if !dependency.config && builds_target {
             self.ensure_for(
                 dependency.ty.type_id,
                 dependency.qualifier,
                 dependency.cardinality,
+                dependency.resolution,
             )
             .await?;
         }

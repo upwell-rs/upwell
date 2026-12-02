@@ -244,3 +244,18 @@ async fn a_cycle_member_returned_while_another_group_still_builds_reads_its_othe
     assert!(Arc::ptr_eq(&spoke.hub, &hub));
     assert!(built.is_ok_and(|built| built));
 }
+
+#[tokio::test]
+async fn extracting_a_deferred_handle_to_a_cycle_left_out_of_the_opening_builds_it_as_a_unit() {
+    let layout = cycle_layout();
+    let plan = entry_plan(&layout, &[<Deferred<Forth> as FromContainer>::dependency()]);
+    let scope = open(&layout, Some(&plan)).await;
+
+    let deferred = scope
+        .extract_planned::<Deferred<Forth>>(Some(&plan))
+        .await
+        .expect("the cycle builds before the handle hydrates");
+    let forth = deferred.get();
+
+    assert_one_cycle(&scope, &forth);
+}

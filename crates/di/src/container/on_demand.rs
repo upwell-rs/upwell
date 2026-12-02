@@ -64,27 +64,27 @@ impl ScopeContainer {
         Ok(())
     }
 
-    /// Builds, where its scope's opening left it out, what resolving `target` reads: for one
-    /// value, the component `target` names or the provider runtime selection picks for it and
-    /// `qualifier`; for a keyed map, the provider winning each qualifier; for a collection,
-    /// every provider of the trait.
+    /// Builds, where its scope's opening left it out, what resolving `target` with
+    /// `resolution` reads: for one value, the component `target` names or the provider runtime
+    /// selection picks for it and `qualifier`; for a keyed map, the provider winning each
+    /// qualifier; for a collection, every provider of the trait.
     pub(crate) async fn ensure_for(
         self: &Arc<Self>,
         target: TypeId,
         qualifier: Option<&str>,
         cardinality: Cardinality,
+        resolution: ResolutionMode,
     ) -> crate::Result<()> {
+        let can_access = |scope| self.can_access(scope);
+
         if cardinality == Cardinality::Collection {
             return self.ensure(target).await;
         }
 
         if cardinality == Cardinality::Keyed {
-            let winners = self.registry.selected_runtime_keyed(
-                target,
-                ResolutionMode::Eager,
-                self.scope,
-                &|scope| self.can_access(scope),
-            );
+            let winners =
+                self.registry
+                    .selected_runtime_keyed(target, resolution, self.scope, &can_access);
 
             for provider in winners {
                 self.ensure_component(provider.concrete_ty.type_id).await?;
@@ -95,13 +95,7 @@ impl ScopeContainer {
 
         let component = self
             .registry
-            .selected_runtime_provider(
-                target,
-                qualifier,
-                ResolutionMode::Eager,
-                self.scope,
-                &|scope| self.can_access(scope),
-            )
+            .selected_runtime_provider(target, qualifier, resolution, self.scope, &can_access)
             .map_or(target, |provider| provider.concrete_ty.type_id);
 
         self.ensure_component(component).await
