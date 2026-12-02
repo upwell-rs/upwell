@@ -16,7 +16,7 @@ use std::collections::{HashMap, HashSet};
 use upwell_core::{
     DependencyDescriptor, EntryKey, ResolutionMode, Scope, ScopeId, ScopeKey, TypeDescriptor,
 };
-use upwell_di::ComponentDescriptor;
+use upwell_di::{ComponentDescriptor, ProviderSelectionModel};
 
 use super::AppRegistry;
 use crate::scope::PreparedScopeTopology;
@@ -160,6 +160,7 @@ impl AppRegistry {
     pub(crate) fn validate_seed_claims(
         &self,
         components: &[ComponentDescriptor],
+        selection: &ProviderSelectionModel,
         topology: &PreparedScopeTopology,
     ) -> Result<(), SeedClaimError> {
         let provided = self.provided(components)?;
@@ -172,6 +173,7 @@ impl AppRegistry {
         let reach = EntryReach::of(
             components,
             &self.providers,
+            selection,
             &self.entries,
             &self.scope_openers,
             topology,
