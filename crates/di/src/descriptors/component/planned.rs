@@ -204,11 +204,12 @@ impl ComponentConstructionContext {
         &self,
         plan: &Arc<TransientPlan>,
     ) -> crate::Result<Option<H>> {
+        let (parent, store) = self.transient_scope();
         let (boxed, captured) = crate::container::construct_planned_transient(
             &self.registry,
-            self.parent.clone(),
+            parent,
             self.inherited_slot(),
-            self.store_handle(),
+            store,
             Arc::clone(plan),
         )
         .await?;
