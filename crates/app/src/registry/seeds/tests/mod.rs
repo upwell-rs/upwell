@@ -151,3 +151,4 @@ fn an_opener_that_serves_other_entries_is_not_checked_for_an_entry() {
 }
 
 mod reach;
+mod scoped;
