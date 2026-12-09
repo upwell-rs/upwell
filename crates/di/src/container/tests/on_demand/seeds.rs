@@ -8,7 +8,7 @@ use upwell_core::TypeDescriptor;
 
 /// A by-value seed.
 #[derive(Clone, Debug, PartialEq)]
-struct Stamp(u8);
+pub(super) struct Stamp(pub(super) u8);
 
 impl Injectable for Stamp {
     type Target = Self;
@@ -50,7 +50,7 @@ scoped!(
     lazy_reader
 );
 
-fn stamp_descriptor() -> ComponentDescriptor {
+pub(super) fn stamp_descriptor() -> ComponentDescriptor {
     ComponentDescriptor::manual(
         "stamp",
         "Stamp",
