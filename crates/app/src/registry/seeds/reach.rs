@@ -5,12 +5,14 @@ use std::any::TypeId;
 use std::collections::{HashMap, HashSet};
 use std::iter;
 
-use upwell_core::{DependencyDescriptor, EntryKey, ResolutionMode, ScopeId, ScopeKey};
+use upwell_core::{
+    DependencyDescriptor, EntryKey, ResolutionMode, Scope, ScopeId, ScopeKey, Singleton,
+};
 use upwell_di::{ComponentDescriptor, ProviderDescriptor, ProviderSelectionModel};
 
 use super::OpenerSeeds;
 use crate::entry::EntryDescriptor;
-use crate::scope::PreparedScopeTopology;
+use crate::scope::{PreparedScopeTopology, ScopeBoundary};
 
 /// What reaches one component placement: the entries whose targets lead to it, and the
 /// openers whose roots, such as global middleware, do.
@@ -146,17 +148,20 @@ impl<'a> EntryReach<'a> {
 }
 
 /// The components by type, the concrete types providing each trait, the provider selection
-/// that decides which of them an edge resolves, and the topology that decides which placement
-/// a consumer's scope resolves.
+/// that decides which of them an edge resolves, the topology that decides which placement a
+/// consumer's scope resolves, and the scopes a `Current` edge may read from during an
+/// invocation of each scope.
 struct Graph<'c> {
     by_type: HashMap<TypeId, Vec<&'c ComponentDescriptor>>,
     providers: HashMap<TypeId, Vec<TypeId>>,
     selection: &'c ProviderSelectionModel,
     topology: &'c PreparedScopeTopology,
+    readable: HashMap<ScopeId, Vec<ScopeKey>>,
 }
 
-/// One type to resolve, from the scope of the component that depends on it, during an
-/// invocation of the scope a `Current` edge resolves from.
+/// One type to resolve from `consumer`, during an invocation of the scope a `Current` edge
+/// resolves from: the scope of the component that depends on it, or, over a `Current` edge,
+/// the invocation or a scope enclosing it.
 #[derive(Clone, Copy, Eq, Hash, PartialEq)]
 struct Step {
     ty: TypeId,
@@ -193,13 +198,15 @@ impl<'c> Graph<'c> {
             providers: provided,
             selection,
             topology,
+            readable: readable_scopes(topology),
         }
     }
 
     /// Every component placement the `roots` steps reach over dependency edges and the trait
     /// providers each edge selects, the roots' own placements included. An edge reaches only
     /// the placements its consumer's scope resolves, and builds a transient one in that scope;
-    /// a `Current` edge resolves from the roots' scope, the invocation the walk starts in.
+    /// a `Current` edge resolves from the roots' scope, the invocation the walk starts in, and
+    /// from every scope enclosing it.
     fn walk(&self, roots: impl IntoIterator<Item = Step>) -> HashSet<Placement> {
         let mut pending: Vec<Step> = roots.into_iter().collect();
         let mut seen: HashSet<Step> = HashSet::new();
@@ -233,19 +240,45 @@ impl<'c> Graph<'c> {
     /// The steps `dependency` takes from a consumer in `consumer`, during an invocation of
     /// `invocation`: to its own type unless it is qualified, since a qualified edge selects only
     /// providers, and to each trait provider it selects by its qualifier and cardinality, as
-    /// runtime resolution selects them. A `Current` edge resolves from `invocation`. A dynamic
-    /// edge, whose providers are registered at runtime, may reach every provider of its trait.
+    /// runtime resolution selects them. A dynamic edge, whose providers are registered at
+    /// runtime, may reach every provider of its trait.
+    ///
+    /// A `Current` edge resolves from the invocation, and is kept conservative: its descriptor
+    /// is also the one a `Scoped<S, T>` accessor reports, which resolves from the invocation
+    /// chain's instance of `S` without naming `S`. It therefore takes the steps it would take
+    /// from `invocation` and from every scope enclosing it on any chain, the root included, so
+    /// a provider closer to the invocation never hides one an accessor reads farther out.
     fn edge(
         &self,
         dependency: &DependencyDescriptor,
         consumer: ScopeKey,
         invocation: ScopeKey,
     ) -> Vec<Step> {
+        if dependency.resolution != ResolutionMode::Current {
+            return self.selected(dependency, consumer, invocation);
+        }
+
+        let only_invocation = [invocation];
+        let readable = self
+            .readable
+            .get(&invocation.id())
+            .map_or(&only_invocation[..], Vec::as_slice);
+
+        readable
+            .iter()
+            .flat_map(|scope| self.selected(dependency, *scope, invocation))
+            .collect()
+    }
+
+    /// The steps `dependency` takes when resolved from `consumer`: to its own type unless it is
+    /// qualified, and to each trait provider selection picks from there.
+    fn selected(
+        &self,
+        dependency: &DependencyDescriptor,
+        consumer: ScopeKey,
+        invocation: ScopeKey,
+    ) -> Vec<Step> {
         let ty = dependency.ty.type_id;
-        let consumer = match dependency.resolution {
-            ResolutionMode::Current => invocation,
-            _ => consumer,
-        };
         let selected: Vec<TypeId> = match dependency.dynamic {
             true => self.every_provider(ty).collect(),
             false => self
@@ -333,4 +366,26 @@ impl<'c> Graph<'c> {
                     || self.topology.is_reachable(&consumer, &component.scope.id())
             })
     }
+}
+
+/// The scopes a `Current` edge may read from during an invocation of each boundary: the
+/// boundary itself, every boundary enclosing it on any chain, and the root.
+fn readable_scopes(topology: &PreparedScopeTopology) -> HashMap<ScopeId, Vec<ScopeKey>> {
+    let boundaries = topology.boundaries();
+
+    boundaries
+        .iter()
+        .map(|invocation| {
+            let enclosing = boundaries
+                .iter()
+                .filter(|boundary| topology.encloses(&boundary.id(), &invocation.id()))
+                .map(ScopeBoundary::scope);
+            let readable = iter::once(invocation.scope())
+                .chain(enclosing)
+                .chain(iter::once(Singleton::KEY))
+                .collect();
+
+            (invocation.id(), readable)
+        })
+        .collect()
 }
