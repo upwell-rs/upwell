@@ -7,6 +7,7 @@ use upwell_core::{Cardinality, ResolutionMode, ScopeKey};
 
 use super::{DepRef, SlotIdx, SlotLayout};
 use crate::registry::ProviderSelectionModel;
+use crate::registry::selection::selects_direct_component;
 
 /// The runtime provider selection slots are planned with: selection from the layout's scope,
 /// over the scopes `can_access` lets a consumer reach. Each edge is selected with its own
@@ -31,9 +32,9 @@ impl SlotLayout {
     }
 
     /// Calls `visit` with each slot of this scope a `resolution` dependency on `target`
-    /// resolves to: its concrete slot; the providers `selector` picks that live in this scope,
-    /// one for a single value or the winner of each qualifier for a keyed map; or every
-    /// provider of a collection.
+    /// resolves to: its concrete slot, unless `qualifier` is set; the providers `selector`
+    /// picks that live in this scope, one for a single value or the winner of each qualifier
+    /// for a keyed map; or every provider of a collection.
     ///
     /// `resolution` is the edge's own mode, so a deferred edge reaches the scoped provider
     /// validation selected for it rather than a transient primary an eager edge would take.
@@ -46,7 +47,9 @@ impl SlotLayout {
         resolution: ResolutionMode,
         mut visit: impl FnMut(SlotIdx),
     ) {
-        if let Some(slot) = self.slot_of(target) {
+        if selects_direct_component(qualifier)
+            && let Some(slot) = self.slot_of(target)
+        {
             return visit(slot);
         }
 

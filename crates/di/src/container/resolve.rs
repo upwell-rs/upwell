@@ -9,6 +9,7 @@ use super::{ScopeContainer, construct_transient, construct_transient_provider};
 use crate::descriptors::component::ComponentConstructionContext;
 use crate::descriptors::{Component, Injectable, ProviderDescriptor};
 use crate::layout::{DepRef, RootTarget, SlotLayout, SlotRef};
+use crate::registry::selection::selects_direct_component;
 
 impl ScopeContainer {
     /// Returns the registered component of type `T` as its handle (`Arc<T>` by
@@ -137,14 +138,15 @@ impl ScopeContainer {
     }
 
     /// Whether a component or provider of `target` with `qualifier` is placed in a scope this
-    /// scope's chain reaches, built or not.
+    /// scope's chain reaches, built or not. A qualified `target` counts only its providers.
     pub(crate) fn reaches_provider(&self, target: TypeId, qualifier: Option<&str>) -> bool {
         let selection = &self.registry.selection;
         let can_access = |_: ScopeKey, dependency: ScopeKey| self.can_access(dependency);
-        let placed = selection
-            .placements(target)
-            .iter()
-            .any(|placement| self.can_access(placement.scope));
+        let placed = selects_direct_component(qualifier)
+            && selection
+                .placements(target)
+                .iter()
+                .any(|placement| self.can_access(placement.scope));
 
         placed
             || selection

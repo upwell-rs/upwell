@@ -120,8 +120,7 @@ impl ProviderSelectionModel {
             return Vec::new();
         }
 
-        if let Some(component) =
-            self.component_from(dependency.ty.type_id, consumer.scope, can_access)
+        if let Some(component) = self.direct_component(dependency, consumer.scope, can_access)
             && direct_component_is_selectable(component, dependency, consumer.scope, can_access)
         {
             crate::observability::direct_selection(consumer, dependency, component);

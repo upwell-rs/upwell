@@ -1,7 +1,7 @@
 use std::any::TypeId;
 use std::collections::HashMap;
 
-use upwell_core::{ResolutionMode, ScopeId, ScopeKey};
+use upwell_core::{DependencyDescriptor, ResolutionMode, ScopeId, ScopeKey};
 
 use crate::descriptors::{ComponentDescriptor, ProviderDescriptor};
 
@@ -12,7 +12,10 @@ pub(crate) mod rules;
 mod runtime;
 
 pub use fault::{DependencyConsumer, DependencyFault};
-pub(crate) use rules::{provider_matches, select, select_single_by, validate_provider_components};
+pub(crate) use rules::{
+    provider_matches, select, select_single_by, selects_direct_component,
+    validate_provider_components,
+};
 
 /// Producer-authoritative target selected for one validated dependency edge.
 #[derive(Clone, Copy, Debug)]
@@ -213,6 +216,22 @@ impl ProviderSelectionModel {
             .find(|placement| can_access(consumer, placement.scope))
             .or_else(|| placements.first())
             .copied()
+    }
+
+    /// The component `dependency` names directly, by the placement `consumer` can access (see
+    /// [`component_from`](Self::component_from)). `None` for a qualified edge, which selects
+    /// only providers matching its qualifier (see [`selects_direct_component`]).
+    pub(crate) fn direct_component(
+        &self,
+        dependency: &DependencyDescriptor,
+        consumer: ScopeKey,
+        can_access: &(impl Fn(ScopeKey, ScopeKey) -> bool + ?Sized),
+    ) -> Option<ComponentDescriptor> {
+        if !selects_direct_component(dependency.qualifier) {
+            return None;
+        }
+
+        self.component_from(dependency.ty.type_id, consumer, can_access)
     }
 
     /// Every placement of `type_id`.

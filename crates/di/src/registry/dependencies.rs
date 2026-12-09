@@ -103,7 +103,8 @@ impl ComponentRegistry {
 /// cardinality allows. `is_component` reports whether a type is a registered component.
 ///
 /// An optional edge nothing visible provides, including one whose qualifier names no
-/// provider, is valid and resolves to `None`.
+/// provider, is valid and resolves to `None`. A qualified edge is satisfied only by providers
+/// matching its qualifier, never by a component its type names directly.
 pub(super) fn check_dependency(
     model: &selection::ProviderSelectionModel,
     is_component: &impl Fn(TypeId) -> bool,
@@ -124,7 +125,7 @@ pub(super) fn check_dependency(
     let matching = model.has_matching_provider(dep_id, dep.qualifier);
     let visible = model.has_visible_provider(dep_id, dep.qualifier, consumer.scope, can_access);
     let must_exist = dep.cardinality.requires_provider() && !dep.optional && !dep.dynamic;
-    let registered = is_component(dep_id);
+    let registered = selection::selects_direct_component(dep.qualifier) && is_component(dep_id);
 
     if must_exist && matching && !visible && !registered {
         return Err(scope_unreachable_dependency(model, consumer, dep));

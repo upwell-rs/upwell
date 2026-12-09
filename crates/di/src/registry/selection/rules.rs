@@ -140,6 +140,15 @@ pub(crate) fn keyed_results(
         .collect()
 }
 
+/// Whether an edge with `qualifier` may select the component its type names directly.
+///
+/// Components carry no qualifier; only providers do. A qualified edge therefore selects only
+/// the providers matching its qualifier, never a direct component, so an optional one whose
+/// qualifier names no provider resolves to `None` even when its type is a registered component.
+pub(crate) const fn selects_direct_component(qualifier: Option<&str>) -> bool {
+    qualifier.is_none()
+}
+
 pub(crate) fn direct_component_is_selectable(
     component: ComponentDescriptor,
     dependency: &DependencyDescriptor,

@@ -1,4 +1,5 @@
-//! Optional edges order construction like required edges when their target exists.
+//! Optional edges order construction like required edges when their target exists. A
+//! qualified edge's target exists only as a provider matching its qualifier.
 
 use upwell_core::{Scope, ScopeId, Transient, TypeDescriptor};
 
@@ -46,6 +47,17 @@ fn a_optional_store_dependencies() -> Vec<DependencyDescriptor> {
 
 fn a_optional_absent_dependencies() -> Vec<DependencyDescriptor> {
     vec![optional::<Unregistered>(), optional_store("absent")]
+}
+
+fn a_qualified_b_dependencies() -> Vec<DependencyDescriptor> {
+    vec![DependencyDescriptor {
+        qualifier: Some("absent"),
+        ..optional::<B>()
+    }]
+}
+
+fn a_qualified_b_factory() -> &'static [ComponentFactoryDescriptor] {
+    unbuilt_factories!("static", a_qualified_b_dependencies, Default)()
 }
 
 fn a_optional_b_factory() -> &'static [ComponentFactoryDescriptor] {
@@ -145,6 +157,21 @@ fn an_optional_edge_without_a_target_imposes_no_wait() {
     let selection = selection_with(&components, vec![provider::<B>(STORE, "b", false)]);
 
     assert_eq!(sorted_ids(&components, &selection), ["a", "b"]);
+}
+
+#[test]
+fn an_optional_qualified_edge_on_a_component_no_provider_names_imposes_no_wait() {
+    let components = [
+        component::<A>("a", a_qualified_b_factory),
+        component::<B>("b", b_eager_factory),
+    ];
+    let selection = selection(&components);
+
+    assert_eq!(
+        sorted_ids(&components, &selection),
+        ["a", "b"],
+        "a qualified edge never selects the component its type names, so A and B form no cycle"
+    );
 }
 
 #[test]

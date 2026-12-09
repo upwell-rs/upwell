@@ -201,7 +201,7 @@ impl WaitExpansion<'_> {
     ) {
         if let Some(component) =
             self.selection
-                .component_from(dependency.ty.type_id, consumer, self.can_access)
+                .direct_component(dependency, consumer, self.can_access)
         {
             if (self.can_access)(consumer, component.scope) {
                 waits.extend(self.provider_waits(component.ty.type_id));
