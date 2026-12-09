@@ -251,6 +251,7 @@ mod kinds;
 mod on_demand;
 mod placements;
 mod providers;
+mod qualified;
 mod ready;
 mod resolver_slots;
 mod selected;

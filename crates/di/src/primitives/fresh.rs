@@ -10,6 +10,7 @@ use crate::{
     container::{ScopeResolverSlot, construct_fresh_boxed},
     descriptors::component::from_boxed,
     error::Error,
+    registry::selection::selects_direct_component,
 };
 
 /// A dependency handle that always re-runs factory-backed targets.
@@ -247,8 +248,9 @@ where
     let registry = scope.registry();
     let target = std::any::TypeId::of::<T>();
 
-    if let Some(descriptor) =
-        registry.factory_backed(target, |scope_key| scope.can_access(scope_key))
+    if selects_direct_component(qualifier)
+        && let Some(descriptor) =
+            registry.factory_backed(target, |scope_key| scope.can_access(scope_key))
     {
         if !scope.can_access(descriptor.scope) {
             return Ok(None);

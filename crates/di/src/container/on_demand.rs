@@ -12,6 +12,7 @@ use crate::descriptors::component::{
 };
 use crate::descriptors::{BoxedComponent, ComponentFactoryDescriptor};
 use crate::layout::{DepRef, EagerSelection, PlannedDependency, SlotIdx, SlotLayout};
+use crate::registry::selection::selects_direct_component;
 
 /// The deferred dependencies one group of on-demand builds captures, hydrated against
 /// `container` when the group finishes or, if it is cancelled, when it is dropped. `store`
@@ -74,9 +75,9 @@ impl ScopeContainer {
     }
 
     /// Builds, where its scope's opening left it out, what resolving `target` with
-    /// `resolution` reads: for one value, the component `target` names or the provider runtime
-    /// selection picks for it and `qualifier`; for a keyed map, the provider winning each
-    /// qualifier; for a collection, every provider of the trait.
+    /// `resolution` reads: for one value, the provider runtime selection picks for it and
+    /// `qualifier`, or else, unqualified, the component `target` names; for a keyed map, the
+    /// provider winning each qualifier; for a collection, every provider of the trait.
     pub(crate) async fn ensure_for(
         self: &Arc<Self>,
         target: TypeId,
@@ -102,12 +103,19 @@ impl ScopeContainer {
             return Ok(());
         }
 
-        let component = self
-            .registry
-            .selected_runtime_provider(target, qualifier, resolution, self.scope, &can_access)
-            .map_or(target, |provider| provider.concrete_ty.type_id);
+        let selected = self.registry.selected_runtime_provider(
+            target,
+            qualifier,
+            resolution,
+            self.scope,
+            &can_access,
+        );
 
-        self.ensure_component(component).await
+        match selected {
+            Some(provider) => self.ensure_component(provider.concrete_ty.type_id).await,
+            None if selects_direct_component(qualifier) => self.ensure_component(target).await,
+            None => Ok(()),
+        }
     }
 
     /// Builds, where the openings on this scope's chain left them out, what the eager and

@@ -231,10 +231,10 @@ impl<'c> Graph<'c> {
     }
 
     /// The steps `dependency` takes from a consumer in `consumer`, during an invocation of
-    /// `invocation`: to its own type, and to each trait provider it selects by its qualifier
-    /// and cardinality, as runtime resolution selects them. A `Current` edge resolves from
-    /// `invocation`. A dynamic edge, whose providers are registered at runtime, may reach every
-    /// provider of its trait.
+    /// `invocation`: to its own type unless it is qualified, since a qualified edge selects only
+    /// providers, and to each trait provider it selects by its qualifier and cardinality, as
+    /// runtime resolution selects them. A `Current` edge resolves from `invocation`. A dynamic
+    /// edge, whose providers are registered at runtime, may reach every provider of its trait.
     fn edge(
         &self,
         dependency: &DependencyDescriptor,
@@ -258,7 +258,11 @@ impl<'c> Graph<'c> {
                 .collect(),
         };
 
-        iter::once(ty)
+        dependency
+            .qualifier
+            .is_none()
+            .then_some(ty)
+            .into_iter()
             .chain(selected)
             .map(|ty| Step {
                 ty,

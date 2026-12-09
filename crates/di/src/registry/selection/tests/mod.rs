@@ -71,3 +71,4 @@ mod diff;
 mod eager;
 mod fault;
 mod fresh;
+mod qualified;

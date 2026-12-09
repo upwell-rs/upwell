@@ -78,7 +78,7 @@ pub(super) fn check_deferred(
         return Ok(());
     }
 
-    let target = match model.component_from(dependency.ty.type_id, consumer.scope, can_access) {
+    let target = match model.direct_component(dependency, consumer.scope, can_access) {
         Some(target) => Some(target),
         None => {
             let selected = model.select_runtime_one(
@@ -199,7 +199,7 @@ fn check_fresh_target_dependencies(
         .filter(|edge| edge.resolution == ResolutionMode::Eager && !edge.dynamic && !edge.config)
     {
         let dependency_scopes =
-            match model.component_from(target_dependency.ty.type_id, consumer.scope, can_access) {
+            match model.direct_component(&target_dependency, consumer.scope, can_access) {
                 Some(component) => vec![component.scope],
                 None => selected_dependency_scopes(model, target, &target_dependency, can_access)
                     .into_iter()
@@ -237,8 +237,7 @@ fn fresh_targets(
     dependency: &DependencyDescriptor,
     can_access: &impl Fn(ScopeKey, ScopeKey) -> bool,
 ) -> Vec<ComponentDescriptor> {
-    if let Some(component) = model.component_from(dependency.ty.type_id, consumer.scope, can_access)
-    {
+    if let Some(component) = model.direct_component(dependency, consumer.scope, can_access) {
         return vec![component];
     }
 

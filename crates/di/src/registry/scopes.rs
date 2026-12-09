@@ -66,7 +66,7 @@ pub(super) fn check_scope(
         return Ok(());
     }
 
-    let dep_scopes = match selection.component_from(dep.ty.type_id, consumer.scope, can_access) {
+    let dep_scopes = match selection.direct_component(dep, consumer.scope, can_access) {
         Some(component) => vec![(component.scope, (dep.ty.type_name)(), dep.ty.type_id)],
         None => selected_dependency_targets(selection, consumer, dep, can_access),
     };
