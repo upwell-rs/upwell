@@ -7,7 +7,8 @@
 //! A dependency field's type is its [`Injectable`] *handle*; the wrapper around
 //! that handle selects the edge shape:
 //! - `H` — a required single dependency (`Arc<T>`, or a by-value `Injectable`);
-//! - `Option<H>` — an optional dependency (resolves to `None` if absent);
+//! - `Option<H>` — an optional dependency: built before its consumer like a required one
+//!   when provided, `None` when nothing (or no provider under its qualifier) provides it;
 //! - `Dynamic<H>` — a runtime-provided dependency (exempt from static validation);
 //! - `Option<Dynamic<H>>` — both.
 //!
