@@ -15,6 +15,7 @@ mod positions;
 mod replan;
 mod selected;
 mod slot_layout;
+mod slot_selection;
 #[cfg(test)]
 mod tests;
 
@@ -22,10 +23,10 @@ pub(crate) use dep_ref::{
     DepRef, PlannedDependency, ProvidedRef, RootTarget, SlotRef, TransientPlan,
 };
 pub(crate) use entry_params::EntryParam;
-pub(crate) use entry_plan::EagerSelection;
 pub use entry_plan::{EntryPlan, UnplannedConstruction};
 pub(crate) use kind::ContainerKind;
 pub(crate) use positions::SlotPositions;
 pub(crate) use selected::{SelectedMany, SelectedSource, SelectedSources};
 pub use slot_layout::SlotLayout;
 pub(crate) use slot_layout::{ProviderSlot, SlotIdx, SlotSpec};
+pub(crate) use slot_selection::EagerSelection;
