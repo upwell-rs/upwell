@@ -10,6 +10,9 @@ homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
 
+[lints]
+workspace = true
+
 [features]
 default = []
 # Compile the generated HTTP client SDK: the body/response envelopes and the codec, protocol
@@ -106,9 +109,6 @@ serde_urlencoded = { workspace = true, optional = true }
 # Unified native/wasm WebSocket client transport.
 tokio-tungstenite-wasm = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
-# Serializes decoded STOMP messages to JS for the wasm subscription callback (wasm-only in practice;
-# pulled by `tungstenite`, harmless on native where the wasm bridge is not compiled).
-serde-wasm-bindgen = { workspace = true, optional = true }
 
 # Native (non-wasm): the full server stack — axum, the DI/app/config crates, tokio, and the
 # streaming/ws/hyper client backends that need a real runtime and sockets.
@@ -151,10 +151,14 @@ tokio = { version = "1", default-features = false, features = ["sync", "macros"]
 wasm-bindgen = { version = "0.2", optional = true }
 wasm-bindgen-futures = { workspace = true, optional = true }
 js-sys = { version = "0.3", optional = true }
+# Serializes decoded STOMP messages to JS for the wasm subscription callback.
+serde-wasm-bindgen = { workspace = true, optional = true }
 # `File`/`Blob` bindings for the reqwest wasm client's `Multipart` upload builder.
 web-sys = { workspace = true, optional = true, features = ["Blob", "File"] }
 
 [dev-dependencies]
+# Inspect the invocation contexts requests and messages run in.
+upwell-di = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]

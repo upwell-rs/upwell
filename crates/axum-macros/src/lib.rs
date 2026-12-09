@@ -19,6 +19,7 @@ mod client;
 mod dto;
 mod handlers;
 mod http_analysis;
+mod middleware;
 mod openapi;
 mod route;
 mod router;

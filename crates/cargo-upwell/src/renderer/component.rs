@@ -10,6 +10,10 @@ use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, Trap};
 
 use super::{ComponentRenderer, RendererCommand};
 
+use self::locate::compiler_executable;
+
+mod locate;
+
 const RENDERER_ABI_VERSION: Version = Version::new(0, 1, 0);
 const EPOCH_TICK: Duration = Duration::from_millis(10);
 
@@ -271,6 +275,7 @@ fn constrain_compiler_process(
 }
 
 #[cfg(windows)]
+#[allow(unsafe_code)]
 fn constrain_compiler_process(
     child: &std::process::Child,
     memory_bytes: usize,
@@ -316,9 +321,11 @@ fn constrain_compiler_process(
             std::io::Error::last_os_error(),
         ));
     }
-    // SAFETY: snapshot is closed below and entry is initialized with its required size.
+    // SAFETY: flags request a snapshot of every thread, and the returned handle is closed on every
+    // path below.
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
     if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        // SAFETY: job was created above, is still open, and this error path closes it exactly once.
         unsafe { CloseHandle(job) };
         return Err(ComponentRenderError::CompilerIo(
             std::io::Error::last_os_error(),
@@ -336,6 +343,7 @@ fn constrain_compiler_process(
             if !thread.is_null() {
                 // SAFETY: thread is a valid suspended thread handle.
                 found = unsafe { ResumeThread(thread) } != u32::MAX;
+                // SAFETY: thread was opened above and is closed exactly once.
                 unsafe { CloseHandle(thread) };
                 break;
             }
@@ -346,6 +354,7 @@ fn constrain_compiler_process(
     // SAFETY: snapshot is no longer needed.
     unsafe { CloseHandle(snapshot) };
     if !found {
+        // SAFETY: job was created above, is still open, and this error path closes it exactly once.
         unsafe { CloseHandle(job) };
         return Err(ComponentRenderError::CompilerIo(
             std::io::Error::last_os_error(),
@@ -362,7 +371,10 @@ struct CompilerProcessGuard(windows_sys::Win32::Foundation::HANDLE);
 impl Drop for CompilerProcessGuard {
     fn drop(&mut self) {
         // SAFETY: this guard uniquely owns the valid job handle.
-        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+        #[allow(unsafe_code)]
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(self.0)
+        };
     }
 }
 
@@ -379,6 +391,7 @@ fn configure_compiler_limits(
 }
 
 #[cfg(unix)]
+#[allow(unsafe_code)]
 fn apply_worker_memory_limit() -> Result<(), ComponentRenderError> {
     #[cfg(test)]
     return Ok(());
@@ -430,6 +443,7 @@ type RlimitResource = libc::__rlimit_resource_t;
 type RlimitResource = libc::c_int;
 
 #[cfg(all(unix, not(test)))]
+#[allow(unsafe_code)]
 fn clamped_limit(
     resource: RlimitResource,
     requested: libc::rlim_t,
@@ -472,6 +486,7 @@ fn worker_memory_limit() -> Result<usize, ComponentRenderError> {
         })
 }
 
+#[allow(unsafe_code)]
 fn compile_component(
     engine: &Engine,
     bytes: &[u8],
@@ -547,33 +562,8 @@ fn compile_component(
         .map_err(ComponentRenderError::InvalidComponent)
 }
 
-fn compiler_executable() -> Result<std::path::PathBuf, ComponentRenderError> {
-    if let Some(path) = std::env::var_os("CARGO_BIN_EXE_cargo-upwell-renderer-compiler") {
-        return Ok(path.into());
-    }
-    let current = std::env::current_exe().map_err(ComponentRenderError::CompilerIo)?;
-    let name = if cfg!(windows) {
-        "cargo-upwell-renderer-compiler.exe"
-    } else {
-        "cargo-upwell-renderer-compiler"
-    };
-
-    let directory = current
-        .parent()
-        .ok_or(ComponentRenderError::CompilerMissing)?;
-
-    [
-        directory.join(name),
-        directory
-            .parent()
-            .map_or_else(|| directory.join(name), |parent| parent.join(name)),
-    ]
-    .into_iter()
-    .find(|path| path.is_file())
-    .ok_or(ComponentRenderError::CompilerMissing)
-}
-
 #[cfg(all(target_os = "macos", not(test)))]
+#[allow(unsafe_code)]
 fn macos_process_virtual_bytes() -> Result<u64, ComponentRenderError> {
     let mut info = std::mem::MaybeUninit::<libc::proc_taskinfo>::uninit();
     // SAFETY: info is correctly sized writable storage and getpid identifies this worker.
@@ -592,6 +582,7 @@ fn macos_process_virtual_bytes() -> Result<u64, ComponentRenderError> {
         ));
     }
 
+    // SAFETY: proc_pidinfo reported writing a full proc_taskinfo, which is checked above.
     Ok(unsafe { info.assume_init() }.pti_virtual_size)
 }
 
