@@ -68,6 +68,43 @@ impl Router {
     }
 }
 
+/// A component whose constructor takes an optional qualified provider. An optional edge does
+/// not order construction, so the required `_built` edge builds the provider first.
+#[component]
+struct Fallback {
+    #[default]
+    backend: Option<&'static str>,
+}
+
+#[methods]
+impl Fallback {
+    #[init]
+    fn build(
+        #[qualifier = "secondary"] backend: Option<Arc<dyn Backend>>,
+        _built: Arc<SecondaryBackend>,
+    ) -> Self {
+        Self {
+            backend: backend.map(|backend| backend.name()),
+        }
+    }
+}
+
+async fn app() -> App<()> {
+    let config = upwell::ConfigManager::<upwell::config::Toml>::from_str(
+        "[replicas.eu]\nhost = \"eu-host\"\n[replicas.us]\nhost = \"us-host\"\n",
+    )
+    .expect("the config parses");
+
+    App::<()>::builder("init-bindings")
+        .auto_discover()
+        .config::<Replica>("replicas.eu")
+        .config::<Replica>("replicas.us")
+        .config_source(config)
+        .build()
+        .await
+        .expect("the application builds")
+}
+
 #[test]
 fn bound_parameters_report_their_path_and_qualifier() {
     let factory = Router::factories()
@@ -88,18 +125,7 @@ fn bound_parameters_report_their_path_and_qualifier() {
 
 #[tokio::test]
 async fn bound_parameters_select_the_config_path_and_the_qualified_provider() {
-    let config = upwell::ConfigManager::<upwell::config::Toml>::from_str(
-        "[replicas.eu]\nhost = \"eu-host\"\n[replicas.us]\nhost = \"us-host\"\n",
-    )
-    .expect("the config parses");
-    let app = App::<()>::builder("init-bindings")
-        .auto_discover()
-        .config::<Replica>("replicas.eu")
-        .config::<Replica>("replicas.us")
-        .config_source(config)
-        .build()
-        .await
-        .expect("the application builds");
+    let app = app().await;
 
     let router = app.container().get::<Router>().expect("the router builds");
 
@@ -114,5 +140,36 @@ async fn bound_parameters_select_the_config_path_and_the_qualified_provider() {
     assert_eq!(
         router.backend, "secondary",
         "the qualifier selects the provider"
+    );
+}
+
+#[test]
+fn a_qualified_optional_parameter_reports_an_optional_qualified_edge() {
+    let factory = Fallback::factories()
+        .iter()
+        .find(|factory| factory.id == "init:build")
+        .expect("the init is registered");
+    let dependencies = (factory.dependencies)();
+
+    assert_eq!(dependencies.len(), 2);
+    assert!(dependencies[0].optional, "the `Option` edge is optional");
+    assert!(!dependencies[0].config);
+    assert_eq!(dependencies[0].qualifier, Some("secondary"));
+    assert!(!dependencies[1].optional, "the ordering edge is required");
+}
+
+#[tokio::test]
+async fn a_qualified_optional_parameter_receives_the_qualified_provider() {
+    let app = app().await;
+
+    let fallback = app
+        .container()
+        .get::<Fallback>()
+        .expect("the fallback builds");
+
+    assert_eq!(
+        fallback.backend,
+        Some("secondary"),
+        "the qualifier selects the provider passed in as `Some`"
     );
 }
