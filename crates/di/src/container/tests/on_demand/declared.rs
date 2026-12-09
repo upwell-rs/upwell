@@ -69,3 +69,23 @@ async fn a_scope_opened_without_an_entry_builds_on_demand_under_either_policy() 
     assert!(other.is_some());
     assert!(everything.get::<Other>().is_some());
 }
+
+#[tokio::test]
+async fn a_deferred_target_declares_its_slots_and_builds_them_when_extracted() {
+    let layout = layout();
+    let scope = open_denying(
+        &layout,
+        &[<crate::Deferred<Branch> as FromContainer>::dependency()],
+    )
+    .await;
+
+    let deferred = scope
+        .extract::<crate::Deferred<Branch>>()
+        .await
+        .expect("the declared deferred target builds on demand");
+    let other = scope.resolve::<Arc<Other>>().await;
+
+    assert_eq!(builds(), [1, 1, 0], "the branch and the leaf it reads");
+    assert!(deferred.try_get().is_some());
+    assert!(matches!(other, Err(Error::UndeclaredConstruction { .. })));
+}

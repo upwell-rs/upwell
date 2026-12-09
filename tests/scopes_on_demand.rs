@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use upwell::daemon::{App, Inject, handlers, service};
-use upwell::{CallResult, Lazy, MemoryConnectionHandle, component};
+use upwell::{CallResult, Deferred, Lazy, MemoryConnectionHandle, component};
 
 use common::{MemoryServer, deadline};
 
@@ -87,6 +87,15 @@ impl OnDemandSvc {
 
         Ok(builds())
     }
+
+    /// Injects the request-scoped component through a deferred handle alone, reporting no
+    /// builds when the handle reads nothing.
+    #[rpc]
+    async fn deferred_request(
+        Inject(state): Inject<Deferred<ReqState>>,
+    ) -> upwell::daemon::Result<(u64, u64)> {
+        Ok(state.try_get().map_or((0, 0), |_| builds()))
+    }
 }
 
 /// The (connection, request) build counts so far.
@@ -146,6 +155,18 @@ async fn a_call_planning_nothing_opens_its_scope_when_its_handler_resolves_from_
 
     assert_eq!(first, (0, 1));
     assert_eq!(second, (0, 2), "each call opens its own request scope");
+
+    server.shutdown([conn]).await;
+}
+
+#[tokio::test]
+async fn a_call_injecting_only_a_deferred_handle_builds_its_target() {
+    let server = start().await;
+    let conn = server.connect().await;
+
+    let first = call(&conn, "OnDemandSvc.deferred_request").await;
+
+    assert_eq!(first, (0, 1), "the handle's target is built for the call");
 
     server.shutdown([conn]).await;
 }
