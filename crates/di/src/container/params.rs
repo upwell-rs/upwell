@@ -27,11 +27,22 @@ impl ScopeContainer {
         self: &Arc<Self>,
         plan: Option<&EntryPlan>,
     ) -> crate::Result<H> {
-        if let Some(value) = plan.and_then(|plan| H::read_planned(self, plan)) {
+        if let Some(value) = plan.and_then(|plan| self.read_planned::<H>(plan)) {
             return Ok(value);
         }
 
         self.extract::<H>().await
+    }
+
+    /// `H` read from the source `plan` pre-resolved for it, when `H` is one of the plan's
+    /// targets and is built, without building anything.
+    ///
+    /// `None` when [`extract_planned`](Self::extract_planned) would extract it instead: the
+    /// plan holds no parameter for `H`, its source is not built, or a group of on-demand
+    /// builds on this scope's chain is still building, so a slot it built may still wait for
+    /// what its deferred dependencies read.
+    pub fn read_planned<H: FromContainer>(&self, plan: &EntryPlan) -> Option<H> {
+        self.read_settled(|scope| H::read_planned(scope, plan))
     }
 
     /// The single target `H::Target` read from the source `plan` pre-resolved for it:

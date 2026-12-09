@@ -23,7 +23,7 @@ impl ScopeContainer {
     pub async fn resolve<H: Injectable>(self: &Arc<Self>) -> crate::Result<Option<H>> {
         let target = TypeId::of::<H::Target>();
 
-        if let Some(handle) = self.selected_built::<H>(target, None) {
+        if let Some(handle) = self.read_settled(|scope| scope.selected_built::<H>(target, None)) {
             return Ok(Some(handle));
         }
 
@@ -77,7 +77,9 @@ impl ScopeContainer {
     ) -> crate::Result<Option<H>> {
         let target = TypeId::of::<H::Target>();
 
-        if let Some(handle) = self.selected_built::<H>(target, Some(qualifier)) {
+        if let Some(handle) =
+            self.read_settled(|scope| scope.selected_built::<H>(target, Some(qualifier)))
+        {
             return Ok(Some(handle));
         }
 
@@ -123,11 +125,11 @@ impl ScopeContainer {
     /// `Injectable` subset that [`resolve`](Self::resolve) covers.
     ///
     /// A single component already built in this scope or the scopes it opens under is read
-    /// directly, without selecting providers or creating a construction context. A trait
-    /// is read from the provider its scope's layout selected when the generation was
-    /// prepared.
+    /// directly, without selecting providers or creating a construction context, unless a
+    /// group of on-demand builds on this chain is still building. A trait is read from the
+    /// provider its scope's layout selected when the generation was prepared.
     pub async fn extract<H: crate::construct::FromContainer>(self: &Arc<Self>) -> crate::Result<H> {
-        if let Some(value) = H::read_built(self) {
+        if let Some(value) = self.read_settled(H::read_built) {
             return Ok(value);
         }
 
