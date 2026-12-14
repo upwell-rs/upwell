@@ -1,11 +1,13 @@
-use std::{
-    any::{Any, TypeId},
-    sync::{Arc, Weak},
-};
+//! Scope containers: the built instances of one scope over those of the scopes enclosing it, and
+//! how they are opened, resolved from and built.
+
+use std::any::{Any, TypeId};
+use std::sync::{Arc, Weak};
 
 use upwell_core::{Resolver, ResolverCtx, ResolverSet, ScopeKey};
 
-use crate::descriptors::{Component, Injectable, component::ScopeStore};
+use crate::descriptors::component::ScopeStore;
+use crate::descriptors::{Component, Injectable};
 
 mod candidate;
 mod hot_update;

@@ -24,7 +24,7 @@ use std::future::Future;
 use std::sync::{Mutex, MutexGuard};
 
 use super::nesting::names_within;
-use crate::error::Error;
+use crate::error::{ConstructionCycle, Error};
 
 tokio::task_local! {
     /// The innermost construction the task is running.
@@ -175,9 +175,9 @@ impl Waits {
         let key = (wait.from.id, self.next);
 
         if let Some(names) = self.names_to(wait.to, wait.from.id, &mut BTreeSet::new()) {
-            return Err(Error::ConstructionCycle {
+            return Err(Error::ConstructionCycle(Box::new(ConstructionCycle {
                 components: cycle_names(&wait, names),
-            });
+            })));
         }
 
         self.next += 1;

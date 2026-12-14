@@ -1,3 +1,5 @@
+//! The error every fallible operation of the DI engine returns.
+
 use thiserror::Error;
 
 use upwell_core::ScopeId;
@@ -8,10 +10,10 @@ mod details;
 mod scope_lists;
 
 pub use details::{
-    AmbiguousEnclosingPlacement, DeferredTransientDependency, InvalidFreshDependency,
-    ProviderComponentMissing, ProviderOrderCycle, ProviderOrderSourceTraitMismatch,
-    ProviderOrderTargetTraitMismatch, ScopeUnreachableDependency, ScopeUnreachableProvider,
-    ScopeViolation,
+    AmbiguousEnclosingPlacement, ConstructionCycle, DeferredTransientDependency,
+    InvalidFreshDependency, ProviderComponentMissing, ProviderOrderCycle,
+    ProviderOrderSourceTraitMismatch, ProviderOrderTargetTraitMismatch, ScopeUnreachableDependency,
+    ScopeUnreachableProvider, ScopeViolation,
 };
 pub use scope_lists::{DeclaredScopeMismatch, RepeatedScope};
 
@@ -241,17 +243,8 @@ pub enum Error {
     /// error after a few repeats. A
     /// [`Deferred`](crate::Deferred) dependency, read once construction is over, breaks such a
     /// cycle.
-    #[error(
-        "component construction waits for itself: {} -> {}; break the cycle with a `Deferred<T>` dependency read after construction",
-        .components.join(" -> "),
-        .components.first().copied().unwrap_or_default()
-    )]
-    ConstructionCycle {
-        /// What waits for what, starting with the component whose factory was refused; the last
-        /// one needs the first. A component reached only through the declared dependencies of a
-        /// listed one may be left out.
-        components: Vec<&'static str>,
-    },
+    #[error("{0}")]
+    ConstructionCycle(Box<ConstructionCycle>),
 
     /// A scope was opened with a seed for a component one of its factories builds.
     #[error(

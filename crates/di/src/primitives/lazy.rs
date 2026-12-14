@@ -1,17 +1,17 @@
 //! `Lazy<H>`: a dependency resolved on first use from the scope that captured it.
 
-use std::{future::Future, pin::Pin, sync::Arc};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 
 use arc_swap::ArcSwapOption;
 use tokio::sync::Mutex as AsyncMutex;
 use upwell_core::{DependencyDescriptor, ResolutionMode};
 
-use crate::{
-    ComponentConstructionContext, FromContainer, ScopeContainer,
-    construct::short_name,
-    container::{Construction, ScopeResolverSlot},
-    error::Error,
-};
+use crate::construct::short_name;
+use crate::container::{Construction, ScopeResolverSlot};
+use crate::error::Error;
+use crate::{ComponentConstructionContext, FromContainer, ScopeContainer};
 
 /// A cloneable, strongly cached dependency resolved from the consumer's scope.
 ///

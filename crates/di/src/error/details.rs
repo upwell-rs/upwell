@@ -225,3 +225,23 @@ pub struct AmbiguousEnclosingPlacement {
     /// The identities of the enclosing placements' scopes, in the order of `scopes`.
     pub scope_ids: Vec<ScopeId>,
 }
+
+/// The components of a construction that waits for itself.
+#[derive(Debug)]
+pub struct ConstructionCycle {
+    /// What waits for what, starting with the component whose factory was refused; the last one
+    /// needs the first. A component reached only through the declared dependencies of a listed
+    /// one may be left out.
+    pub components: Vec<&'static str>,
+}
+
+impl fmt::Display for ConstructionCycle {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "component construction waits for itself: {} -> {}; break the cycle with a `Deferred<T>` dependency read after construction",
+            self.components.join(" -> "),
+            self.components.first().copied().unwrap_or_default()
+        )
+    }
+}

@@ -36,10 +36,10 @@ impl<'a> Hydration<'a> {
 }
 
 impl Drop for Hydration<'_> {
+    // The attach error is ignored because a cancelled group reports to no one; a dependency left
+    // unhydrated here is read on first access instead.
     fn drop(&mut self) {
         if !self.finished {
-            // A cancelled group reports to no one; a dependency left unhydrated here is read
-            // on first access instead.
             let _ = self.group.attach(self.container);
         }
 

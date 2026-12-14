@@ -16,31 +16,26 @@ pub(super) async fn finishes<F: Future>(resolution: F) -> F::Output {
 /// factory adds.
 pub(super) fn cycle(error: &Error) -> Option<&[&'static str]> {
     match error {
-        Error::ConstructionCycle { components } => Some(components),
+        Error::ConstructionCycle(cycle) => Some(&cycle.components),
         Error::Other(inner) => cycle(inner.downcast_ref()?),
         _ => None,
     }
 }
 
-/// The components of the construction cycle resolving `T` from `scope` fails with.
-pub(super) async fn cycle_resolving<T: crate::Component<Handle = Arc<T>>>(
-    scope: &Arc<ScopeContainer>,
-) -> Vec<&'static str> {
-    let error = finishes(scope.resolve::<Arc<T>>())
-        .await
-        .err()
-        .expect("the cycle cannot be built");
+/// The components of the construction cycle `resolved` failed with.
+fn refused_cycle<H>(resolved: crate::Result<Option<H>>) -> Vec<&'static str> {
+    let error = resolved.err().expect("the cycle cannot be built");
 
     cycle(&error)
         .unwrap_or_else(|| panic!("a construction cycle is reported, not `{error}`"))
         .to_vec()
 }
 
-/// A scope of `components` whose opening built none of them.
-async fn unbuilt(components: &[ComponentDescriptor]) -> Arc<ScopeContainer> {
-    let layout = Arc::new(plan(components));
-
-    open(&layout, Some(&entry_plan(&layout, &[]))).await
+/// The components of the construction cycle resolving `T` from `scope` fails with.
+pub(super) async fn cycle_resolving<T: crate::Component<Handle = Arc<T>>>(
+    scope: &Arc<ScopeContainer>,
+) -> Vec<&'static str> {
+    refused_cycle(finishes(scope.resolve::<Arc<T>>()).await)
 }
 
 /// A signal that stays set, so a factory run again passes it at once.
@@ -138,20 +133,14 @@ scoped!(west_descriptor, West, "west", west, no_dependencies);
 #[tokio::test]
 async fn two_tasks_each_building_one_half_of_a_cycle_fail() {
     let scope = unbuilt(&[east_descriptor(), west_descriptor()]).await;
-    let building_east = tokio::spawn({
-        let scope = Arc::clone(&scope);
+    let building_east = resolving::<Arc<East>>(&scope);
+    let building_west = resolving::<Arc<West>>(&scope);
+    let (east, west) = finishes(async { tokio::join!(building_east, building_west) }).await;
 
-        async move { cycle_resolving::<East>(&scope).await }
-    });
-    let building_west = tokio::spawn({
-        let scope = Arc::clone(&scope);
-
-        async move { cycle_resolving::<West>(&scope).await }
-    });
-
-    for building in [building_east, building_west] {
-        let mut components = building.await.expect("the building task finishes");
-
+    for mut components in [
+        refused_cycle(east.expect("the first task finishes")),
+        refused_cycle(west.expect("the second task finishes")),
+    ] {
         components.sort_unstable();
 
         assert_eq!(components, ["east", "west"]);
@@ -327,24 +316,14 @@ scoped!(second_descriptor, Second, "second", second);
 #[tokio::test]
 async fn factories_awaiting_a_component_another_task_builds_share_its_build() {
     let scope = unbuilt(&[first_descriptor(), second_descriptor(), well_descriptor()]).await;
-    let building_first = tokio::spawn({
-        let scope = Arc::clone(&scope);
-
-        async move { finishes(scope.resolve::<Arc<First>>()).await }
-    });
-    let building_second = tokio::spawn({
-        let scope = Arc::clone(&scope);
-
-        async move { finishes(scope.resolve::<Arc<Second>>()).await }
-    });
-
-    let first = building_first
-        .await
+    let building_first = resolving::<Arc<First>>(&scope);
+    let building_second = resolving::<Arc<Second>>(&scope);
+    let (first, second) = finishes(async { tokio::join!(building_first, building_second) }).await;
+    let first = first
         .expect("the first task finishes")
         .expect("the first component resolves")
         .expect("the first component is built");
-    let second = building_second
-        .await
+    let second = second
         .expect("the second task finishes")
         .expect("the second component resolves")
         .expect("the second component is built");

@@ -1,16 +1,19 @@
 //! `Fresh<H>`: a dependency constructed anew on every request.
 
-use std::{collections::HashMap, future::Future, marker::PhantomData, sync::Arc};
+use std::collections::HashMap;
+use std::future::Future;
+use std::marker::PhantomData;
+use std::sync::Arc;
 
 use upwell_core::{Cardinality, DependencyDescriptor, ResolutionMode};
 
+use crate::construct::{dependency_of, short_name};
+use crate::container::{ScopeResolverSlot, construct_fresh_boxed};
+use crate::descriptors::component::from_boxed;
+use crate::error::Error;
+use crate::registry::selection::selects_direct_component;
 use crate::{
     ComponentConstructionContext, FromContainer, Injectable, ProviderDescriptor, ScopeContainer,
-    construct::{dependency_of, short_name},
-    container::{ScopeResolverSlot, construct_fresh_boxed},
-    descriptors::component::from_boxed,
-    error::Error,
-    registry::selection::selects_direct_component,
 };
 
 /// A dependency handle that always re-runs factory-backed targets.

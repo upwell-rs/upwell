@@ -1,3 +1,5 @@
+//! The dense per-slot store of a scope opened from a prepared layout.
+
 use std::any::TypeId;
 use std::future::Future;
 use std::ptr;

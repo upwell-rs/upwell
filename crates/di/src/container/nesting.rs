@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use super::waits::ConstructionId;
 use crate::descriptors::ComponentDescriptor;
-use crate::error::Error;
+use crate::error::{ConstructionCycle, Error};
 
 /// How many builds inside each other may repeat a component built further out.
 ///
@@ -115,7 +115,7 @@ impl Nested {
         components.push(name);
         components[1..].reverse();
 
-        Error::ConstructionCycle { components }
+        Error::ConstructionCycle(Box::new(ConstructionCycle { components }))
     }
 
     /// This build and the ones it runs inside of, innermost first.

@@ -1,11 +1,24 @@
+//! Which requests complete a cycle of waits, and the components such a cycle names.
+
 use super::*;
 
 /// The components of the cycle `waiting` was refused for, if it was.
 fn refused(waiting: crate::Result<Option<Waiting>>) -> Option<Vec<&'static str>> {
     match waiting {
-        Err(Error::ConstructionCycle { components }) => Some(components),
+        Err(Error::ConstructionCycle(cycle)) => Some(cycle.components),
         _ => None,
     }
+}
+
+/// The builds of the components `a`, `b` and `c`, admitted by `cells`.
+fn three_components(cells: &[u8; 3]) -> [Construction; 3] {
+    let [first, second, third] = cells;
+
+    [
+        Construction::of_component(first, "a"),
+        Construction::of_component(second, "b"),
+        Construction::of_component(third, "c"),
+    ]
 }
 
 #[tokio::test]
@@ -23,9 +36,7 @@ async fn a_request_outside_every_construction_records_nothing() {
 #[tokio::test]
 async fn a_wait_completing_a_cycle_across_others_is_refused_with_its_path() {
     let cells = [0_u8; 3];
-    let first = Construction::of_component(&cells[0], "a");
-    let second = Construction::of_component(&cells[1], "b");
-    let third = Construction::of_component(&cells[2], "c");
+    let [first, second, third] = three_components(&cells);
 
     let _first_waits = first.run(async { second.wait(Some("needs b")) }).await;
     let second_waits = second.run(async { third.wait(Some("c")) }).await;
@@ -64,9 +75,7 @@ async fn lazy_dependencies_are_named_only_in_a_cycle_without_components() {
 #[tokio::test]
 async fn one_of_several_waits_of_a_construction_completes_a_cycle() {
     let cells = [0_u8; 3];
-    let first = Construction::of_component(&cells[0], "a");
-    let second = Construction::of_component(&cells[1], "b");
-    let third = Construction::of_component(&cells[2], "c");
+    let [first, second, third] = three_components(&cells);
 
     let _beside = first.run(async { third.wait(None) }).await;
     let _towards = first.run(async { second.wait(None) }).await;
@@ -92,4 +101,17 @@ async fn a_construction_waiting_for_itself_is_refused() {
 
     assert_eq!(refused(direct), Some(vec!["a"]));
     assert_eq!(refused(through), Some(vec!["a", "b"]));
+}
+
+#[test]
+fn a_cycle_is_shown_closing_on_the_component_it_starts_with() {
+    let error = Error::ConstructionCycle(Box::new(ConstructionCycle {
+        components: vec!["a", "b"],
+    }));
+
+    assert_eq!(
+        error.to_string(),
+        "component construction waits for itself: a -> b -> a; break the cycle with a \
+         `Deferred<T>` dependency read after construction"
+    );
 }

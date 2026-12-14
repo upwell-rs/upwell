@@ -295,17 +295,13 @@ scoped!(peer_descriptor, Peer, "peer", peer);
 #[tokio::test]
 async fn concurrent_builds_of_one_transient_succeed() {
     let scope = scope_with(&[peer_descriptor()], &[]).await;
-    let elsewhere = tokio::spawn({
-        let scope = Arc::clone(&scope);
-
-        async move { finishes(scope.resolve::<Arc<Peer>>()).await }
-    });
+    let elsewhere = resolving::<Arc<Peer>>(&scope);
 
     let (first, second) = finishes(async {
         tokio::join!(scope.resolve::<Arc<Peer>>(), scope.resolve::<Arc<Peer>>())
     })
     .await;
-    let third = elsewhere.await.expect("the other task finishes");
+    let third = finishes(elsewhere).await.expect("the other task finishes");
 
     for peer in [first, second, third] {
         assert!(peer.expect("the transient resolves").is_some());

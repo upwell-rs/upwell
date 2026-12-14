@@ -121,6 +121,22 @@ fn entry_plan_under(
     layout.plan_entry(targets, &selection, |_, _| true, unplanned)
 }
 
+/// A scope of `components` whose opening built none of them.
+async fn unbuilt(components: &[ComponentDescriptor]) -> Arc<ScopeContainer> {
+    let layout = Arc::new(plan(components));
+
+    open(&layout, Some(&entry_plan(&layout, &[]))).await
+}
+
+/// Resolves `H` from `scope` on a task of its own.
+fn resolving<H: crate::Injectable + Send>(
+    scope: &Arc<ScopeContainer>,
+) -> tokio::task::JoinHandle<crate::Result<Option<H>>> {
+    let scope = Arc::clone(scope);
+
+    tokio::spawn(async move { scope.resolve::<H>().await })
+}
+
 fn builds() -> [usize; 3] {
     [&LEAVES, &BRANCHES, &OTHERS].map(|count| count.load(Ordering::SeqCst))
 }
@@ -294,6 +310,7 @@ async fn a_child_builds_the_parent_slots_its_planned_factories_read() {
 mod cycles;
 mod declared;
 mod deferred;
+mod deferred_building;
 mod eager;
 mod extract;
 mod fresh;
