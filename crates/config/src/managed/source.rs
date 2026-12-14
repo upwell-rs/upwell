@@ -101,6 +101,10 @@ impl<F: Format> ConfigManager<F> {
     /// `application-<profile>.<ext>`, each overriding the previous. Profiles come from
     /// `UPWELL_PROFILES` (comma-separated) first, then `profiles`. A missing file is
     /// skipped; a malformed one is an error.
+    ///
+    /// When no source format is enabled, a directory without `application` or active profile
+    /// files still loads as an empty tree, but one holding such a file (of any extension) is
+    /// rejected with [`ConfigError::UnsupportedFormat`] instead of silently running on defaults.
     #[instrument(target = "upwell::config", level = "debug", skip(dir, profiles), fields(dir = %dir.display()))]
     pub fn load_in(dir: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
         Self::load_in_with_resolvers(dir, profiles, ResolverChain::env_default())
@@ -181,6 +185,10 @@ impl<F: Format> ConfigManager<F> {
         let mut sources = Vec::new();
 
         debug!(target: "upwell::config", profiles = ?active, "loading config");
+
+        if parsers.is_empty() {
+            reject_unreadable_sources(dir, active)?;
+        }
 
         merge_stem(&mut root, dir, "application", &parsers, &mut sources)?;
 
@@ -620,6 +628,47 @@ fn seed_defaults_into(root: &mut ConfigValue, bindings: &[ConfigBinding]) {
                 "skipping unseedable default",
             );
         }
+    }
+}
+
+/// Fails with [`ConfigError::UnsupportedFormat`] when `dir` holds a base or active-profile
+/// config file that no enabled format can read. A missing directory is not an error.
+fn reject_unreadable_sources(dir: &Path, active: &[String]) -> Result<(), ConfigError> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(source) => {
+            return Err(ConfigError::Io {
+                path: dir.to_path_buf(),
+                source,
+            });
+        }
+    };
+    let mut found = Vec::new();
+
+    for entry in entries {
+        let path = entry
+            .map_err(|source| ConfigError::Io {
+                path: dir.to_path_buf(),
+                source,
+            })?
+            .path();
+        let stem = path.file_stem().and_then(|stem| stem.to_str());
+        let named = stem.is_some_and(|stem| {
+            stem == "application"
+                || active
+                    .iter()
+                    .any(|profile| stem.strip_prefix("application-") == Some(profile))
+        });
+
+        if named && path.extension().is_some() && path.is_file() {
+            found.push(path);
+        }
+    }
+
+    match found.into_iter().min() {
+        Some(path) => Err(ConfigError::UnsupportedFormat { path }),
+        None => Ok(()),
     }
 }
 
