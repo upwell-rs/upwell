@@ -27,6 +27,11 @@ document.
 explanation and rendering queries on them. Within one major version, new fields are added only with
 defaults.
 
+The schema has its own version, independent of the package version: the minor rises for additions
+older readers can ignore and the major for breaking changes, and a reader accepts documents of its
+own major version only. See [Upgrading to 1.0](../cargo-upwell/README.md#upgrading-to-10) for the
+move from schema 0.20 to 1.0.0.
+
 ## Feature flags
 
 None.

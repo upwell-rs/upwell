@@ -51,6 +51,20 @@ update, transition handler, replacement or reconstruction) and the dependency re
 cause it. Like runtime transition reports, previews carry paths, type names and stable IDs, never
 config values. `VALUE` is `true`/`false`, a number, a `"quoted string"`, or bare text.
 
+## Upgrading to 1.0
+
+The tooling schema now has its own version, 1.0.0, instead of following the package version
+(0.20.0). A renderer catalog entry that declares `tooling-schema = "^0.20"` no longer matches and
+must declare the new major version:
+
+```diff
+-tooling-schema = "^0.20"
++tooling-schema = "^1"
+```
+
+Documents and probe envelopes with schema 0.20 are rejected, so upgrade `cargo-upwell` and the
+application together.
+
 ## Internal role
 
 The library half (`cargo_upwell`) exposes discovery, build, probe execution, and the
