@@ -452,7 +452,7 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// | `cli` | reserved-slot block | Customizes framework-owned Clap arguments and the generated serve command. |
 /// | `args` | `{ field: Type, ... }` | Flattens application-owned global `clap::Args` groups. |
 /// | `commands` | `{ name: Type, namespace: { ... }, ... }` | Declares typed leaf commands and nested command namespaces. |
-/// | `upwell` | path | Overrides the generated core-framework path; normally omit it when using the `upwell` facade. |
+/// | `upwell` | path | Overrides the generated core-framework path; normally omit it when using the `upwell` facade. It must name the `upwell` crate, or a module that re-exports all of it with `pub use upwell::*;`. |
 /// | `setup` | `= path` or `(context) { ... }` | Defines the setup callback. |
 /// | `configure` | `= path` or `(context, builder) { ... }` | Defines the first builder callback. |
 /// | `before_build` | `= path` or `(context, builder) { ... }` | Defines the final callback before preparation and validation. |

@@ -205,3 +205,37 @@ mod super_rooted {
         }
     }
 }
+
+mod function_body_alias_root {
+    //! Covers `upwell: <name>` with the alias and an explicit Clap import local to a function body.
+
+    #[test]
+    fn two_apps_share_a_function_local_alias_root() {
+        use upwell as fw;
+        use upwell::clap;
+
+        upwell::app! {
+            app FirstAliasApplication {
+                upwell: fw,
+                name: "first-alias-application",
+                protocol: (),
+            }
+        }
+
+        upwell::app! {
+            app SecondAliasApplication {
+                upwell: fw,
+                name: "second-alias-application",
+                protocol: (),
+            }
+        }
+
+        use clap::CommandFactory as _;
+
+        let first = FirstAliasApplicationCli::command();
+        let second = SecondAliasApplicationCli::command();
+
+        assert_eq!(first.get_name(), "first-alias-application");
+        assert_eq!(second.get_name(), "second-alias-application");
+    }
+}

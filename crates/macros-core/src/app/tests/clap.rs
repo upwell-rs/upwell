@@ -16,6 +16,10 @@ fn expansion_names_clap_through_the_facade_only() {
     let mut matches = 0;
 
     for (index, _) in output.match_indices(":: clap") {
+        if output[index + ":: clap".len()..].starts_with('_') {
+            continue;
+        }
+
         matches += 1;
 
         assert!(
@@ -25,4 +29,8 @@ fn expansion_names_clap_through_the_facade_only() {
     }
 
     assert!(matches > 0, "no `:: clap` path found in the expansion");
+    assert!(
+        output.contains("use :: upwell :: __private :: clap_scope :: * ;"),
+        "the Clap scope glob is not rooted at the facade"
+    );
 }

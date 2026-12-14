@@ -18,95 +18,17 @@ pub(super) struct CliInput<'a> {
     pub(super) policy: &'a PolicyExpansion,
 }
 
-/// How the Clap facade path resolves from inside the hidden module.
-enum ClapRoot {
-    /// Resolves the same from any module: re-export it directly.
-    Absolute(Path),
-    /// Relative to the calling module: re-exported after shifting it one module deeper.
-    Relative(Path),
-    /// A name of the calling module, such as an import: reached through an alias in that module.
-    Named(Path),
-}
-
-impl ClapRoot {
-    fn classify(clap: &Path) -> Self {
-        let first = clap
-            .segments
-            .first()
-            .map(|segment| segment.ident.to_string());
-
-        if clap.leading_colon.is_some() {
-            return Self::Absolute(clap.clone());
-        }
-
-        match first.as_deref() {
-            Some("crate" | "$crate") => Self::Absolute(clap.clone()),
-            Some("self" | "super") => Self::Relative(clap.clone()),
-            _ => Self::Named(clap.clone()),
-        }
-    }
-}
-
-/// Shifts a `self::`- or `super::`-rooted path one module deeper, keeping the segment spans.
-fn nested_relative(clap: &Path) -> Path {
-    let mut path = clap.clone();
-    let first = path.segments[0].ident.clone();
-
-    if first == "self" {
-        path.segments[0].ident = Ident::new("super", first.span());
-    } else {
-        path.segments
-            .insert(0, Ident::new("super", first.span()).into());
-    }
-
-    path
-}
-
-/// Brings the Clap facade into the calling module under the name `clap`.
+/// Brings the Clap facade into the calling scope under the name `clap`.
 ///
 /// Clap's derives emit relative `clap::` paths beside the facade-rooted ones, so the name has to
-/// resolve in the calling module. Importing it there directly would collide (E0252) with a second
-/// app or the caller's own `use upwell::clap;`, so a hidden module holds the `clap` name and the
-/// caller sees it only through a glob, which loses to explicit imports.
-///
-/// The hidden module re-exports the facade path by its form. A path rooted at `::`, `crate` or
-/// `$crate` is re-exported as written. A `self::` or `super::` path is shifted one module deeper,
-/// which also resolves from the enclosing module when the macro runs in a function body. Any other
-/// path is a bare name that may be an import of the calling module, so it is aliased there and
-/// reached through `super`. That form cannot work inside a function body, where `super` is the
-/// enclosing module and not the block.
-fn clap_scope(clap: &Path, host: &Ident) -> TokenStream {
-    let module = format_ident!("__upwell_clap_{}", host, span = host.span());
-    let root = format_ident!("__upwell_clap_root_{}", host, span = host.span());
-    let (alias, reexport) = match ClapRoot::classify(clap) {
-        ClapRoot::Absolute(path) => (None, quote!(#path)),
-        ClapRoot::Relative(path) => {
-            let path = nested_relative(&path);
-
-            (None, quote!(#path))
-        }
-        ClapRoot::Named(path) => (
-            Some(quote! {
-                #[doc(hidden)]
-                #[allow(unused_imports, non_camel_case_types)]
-                use #path as #root;
-            }),
-            quote!(super::#root),
-        ),
-    };
-
+/// resolve where the application is declared. The facade's hidden `clap_scope` module holds only
+/// that name, and the caller sees it through a glob, which loses to an explicit import such as the
+/// caller's own `use upwell::clap;`, so two apps and that import coexist. A glob needs no module or
+/// alias of its own, so it also works inside a function body.
+fn clap_scope(scope: &Path) -> TokenStream {
     quote! {
-        #alias
-
-        #[doc(hidden)]
-        #[allow(non_snake_case)]
-        mod #module {
-            #[allow(unused_imports)]
-            pub(super) use #reexport as clap;
-        }
-
         #[allow(unused_imports)]
-        use #module::*;
+        use #scope::*;
     }
 }
 
@@ -156,7 +78,7 @@ pub(super) fn expand(input: CliInput<'_>) -> syn::Result<TokenStream> {
     let prepare_cli_context = input.paths.core("prepare_cli_context");
     let selected_plugin_command = input.paths.core("SelectedPluginCliCommand");
     let clap = input.paths.core("clap");
-    let clap_scope = clap_scope(&clap, ident);
+    let clap_scope = clap_scope(&input.paths.core("__private::clap_scope"));
     let host = quote!(#ident<#initial>);
     let bootstrap_ident = format_ident!("{}BootstrapArgs", ident, span = ident.span());
     let serve_definition = &input.policy.serve_definition;
