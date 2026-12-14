@@ -47,12 +47,15 @@ where
 
     /// Reconstructs the target without reading or replacing scoped caches.
     ///
-    /// A factory may rebuild its own component this way as long as it stops doing so.
+    /// A factory may rebuild its own component this way as long as it stops doing so. Builds nested
+    /// in each other may hold up to 8 repeats, counted together over all components among them, and
+    /// the next repeat fails. The limit counts repeats, not depth, so a cycle of a few dozen
+    /// components can exhaust the thread's stack before reaching it.
     ///
     /// # Errors
     ///
     /// The error of the failed construction; [`Error::ConstructionCycle`] when the target's
-    /// factory keeps rebuilding it, directly or through other components.
+    /// factory keeps rebuilding it, directly or through other components, past that limit.
     pub async fn create(&self) -> crate::Result<H> {
         let scope = self.scope.resolve()?;
 

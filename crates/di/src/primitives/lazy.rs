@@ -21,8 +21,10 @@ use crate::{ComponentConstructionContext, FromContainer, ScopeContainer};
 /// [`Error::ConstructionCycle`], also when several tasks each build a part of the cycle.
 ///
 /// A transient component is built anew for every request, so its factory may await a dependency
-/// that leads back to it as long as it stops doing so. Builds nested in each other that keep
-/// repeating a component fail with the same error after a few repeats.
+/// that leads back to it as long as it stops doing so. Builds nested in each other may hold
+/// up to 8 repeats, counted together over all components among them, and the next repeat fails
+/// with the same error. The limit counts repeats, not depth, so a cycle of a few dozen components
+/// can exhaust the thread's stack before reaching it.
 ///
 /// That check follows the factory's own task. Work the factory moves to another task, for
 /// example with `tokio::spawn`, is not known to belong to it: if the factory awaits that work
