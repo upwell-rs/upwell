@@ -105,5 +105,5 @@ pub fn resolve<T: DeserializeOwned>(path: &'static str) -> Option<T> {
     parsed
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "toml"))]
 mod tests;

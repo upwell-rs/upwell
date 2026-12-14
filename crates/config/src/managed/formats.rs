@@ -1,3 +1,9 @@
+//! The source formats a [`ConfigManager`] can read: the [`Format`] trait, the runtime
+//! [`FormatId`] tag, and the `Toml`, `Yaml` and [`Dynamic`] implementations, each present
+//! only when its cargo feature is enabled ([`Dynamic`] reads whichever are).
+
+#[cfg(doc)]
+use crate::ConfigManager;
 use crate::ConfigValue;
 
 /// A parser from source text to the normalized config tree.
@@ -61,18 +67,13 @@ impl Format for Dynamic {
     const ID: FormatId = FormatId::Dynamic;
 
     fn parsers() -> Vec<(&'static str, Parser)> {
-        #[allow(unused_mut)]
-        let mut parsers: Vec<(&'static str, Parser)> = Vec::new();
-
-        #[cfg(feature = "toml")]
-        parsers.push(("toml", crate::format::toml::from_str));
-
-        #[cfg(feature = "yaml")]
-        {
-            parsers.push(("yaml", crate::format::yaml::from_str));
-            parsers.push(("yml", crate::format::yaml::from_str));
-        }
-
-        parsers
+        Vec::from([
+            #[cfg(feature = "toml")]
+            ("toml", crate::format::toml::from_str as Parser),
+            #[cfg(feature = "yaml")]
+            ("yaml", crate::format::yaml::from_str as Parser),
+            #[cfg(feature = "yaml")]
+            ("yml", crate::format::yaml::from_str as Parser),
+        ])
     }
 }

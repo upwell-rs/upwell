@@ -111,6 +111,9 @@ jobs:
       - name: cargo clippy -p upwell-config --no-default-features
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo clippy -p upwell-config --all-targets --no-default-features --locked -- -D warnings
+      - name: cargo clippy -p upwell-config --no-default-features --features toml
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        run: cargo clippy -p upwell-config --all-targets --no-default-features --features toml --locked -- -D warnings
       - name: cargo clippy -p upwell-config --no-default-features --features yaml
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo clippy -p upwell-config --all-targets --no-default-features --features yaml --locked -- -D warnings
@@ -120,6 +123,14 @@ jobs:
       - name: cargo clippy -p upwell-config --no-default-features --features watch
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo clippy -p upwell-config --all-targets --no-default-features --features watch --locked -- -D warnings
+      - name: Install nextest 0.9.150
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest@0.9.150
+          fallback: none
+      - name: cargo nextest run -p upwell-config --no-default-features
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        run: cargo nextest run -p upwell-config --no-default-features --locked
 
   # Cross-platform compile coverage for filesystem, task, and protocol code.
   windows:
