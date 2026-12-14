@@ -128,7 +128,7 @@ impl ScopeContainer {
             });
 
             if let Some(left_out) = missing {
-                return container.build_missing(&left_out).await;
+                return Box::pin(container.build_missing(&left_out)).await;
             }
 
             current = container.parent.as_ref();
@@ -190,7 +190,7 @@ impl ScopeContainer {
             return Ok(());
         };
 
-        self.build_missing(&left_out).await
+        Box::pin(self.build_missing(&left_out)).await
     }
 
     /// The layout of this scope and the slots to build so every slot `slots` visits is built,
@@ -237,6 +237,10 @@ impl ScopeContainer {
     /// once all of them are built, so a deferred cycle left out of the opening is built as a
     /// unit. When a build fails or is cancelled, the slots built before it are still hydrated;
     /// a deferred dependency whose target was left unbuilt reads it on first access once built.
+    ///
+    /// Callers box this future. It is large, and unboxed it would be part of the future of every
+    /// resolution, where builds nested in each other pay for it in stack at every level even when
+    /// nothing is left to build.
     async fn build_missing(self: &Arc<Self>, left_out: &LeftOut) -> crate::Result<()> {
         let store = self
             .store

@@ -188,6 +188,86 @@ async fn a_scoped_component_rebuilding_itself_fails() {
     assert_eq!(cycle_resolving::<Anew>(&scope).await, ["anew"]);
 }
 
+/// The stack a thread has unless it asks for another size.
+const THREAD_STACK: usize = 2 * 1024 * 1024;
+
+/// The components, sorted, of the cycle resolving `T` fails with on a thread with
+/// [`THREAD_STACK`], from a scope as [`scope_with`] opens it. A cycle that overflows that stack
+/// aborts the whole test process.
+fn cycle_on_a_thread<T: crate::Component<Handle = Arc<T>>>(
+    transients: Vec<ComponentDescriptor>,
+    components: Vec<ComponentDescriptor>,
+) -> Vec<&'static str> {
+    let resolving = move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("the runtime builds")
+            .block_on(async {
+                let scope = scope_with(&transients, &components).await;
+                let mut cycle = cycle_resolving::<T>(&scope).await;
+
+                cycle.sort_unstable();
+
+                cycle
+            })
+    };
+
+    std::thread::Builder::new()
+        .stack_size(THREAD_STACK)
+        .spawn(resolving)
+        .expect("the thread starts")
+        .join()
+        .expect("the resolution fails without panicking")
+}
+
+awaiting!(Dew, "dew", dew, dew_descriptor, Fresh<Fog>, create);
+awaiting!(Fog, "fog", fog, fog_descriptor, Fresh<Rain>, create);
+awaiting!(Rain, "rain", rain, rain_descriptor, Fresh<Dew>, create);
+
+#[test]
+fn three_scoped_components_rebuilding_each_other_fail() {
+    let components = vec![dew_descriptor(), fog_descriptor(), rain_descriptor()];
+
+    assert_eq!(
+        cycle_on_a_thread::<Dew>(Vec::new(), components),
+        ["dew", "fog", "rain"]
+    );
+}
+
+awaiting!(Ash, "ash", ash, ash_descriptor, Fresh<Elm>, create);
+awaiting!(Elm, "elm", elm, elm_descriptor, Fresh<Fir>, create);
+awaiting!(Fir, "fir", fir, fir_descriptor, Fresh<Oak>, create);
+awaiting!(Oak, "oak", oak, oak_descriptor, Fresh<Yew>, create);
+awaiting!(Yew, "yew", yew, yew_descriptor, Fresh<Ash>, create);
+
+/// Five components, each rebuilding the next.
+fn five_rebuilding() -> Vec<ComponentDescriptor> {
+    vec![
+        ash_descriptor(),
+        elm_descriptor(),
+        fir_descriptor(),
+        oak_descriptor(),
+        yew_descriptor(),
+    ]
+}
+
+#[test]
+fn five_scoped_components_rebuilding_each_other_fail() {
+    assert_eq!(
+        cycle_on_a_thread::<Ash>(Vec::new(), five_rebuilding()),
+        ["ash", "elm", "fir", "oak", "yew"]
+    );
+}
+
+#[test]
+fn five_transients_rebuilding_each_other_fail() {
+    assert_eq!(
+        cycle_on_a_thread::<Ash>(five_rebuilding(), Vec::new()),
+        ["ash", "elm", "fir", "oak", "yew"]
+    );
+}
+
 /// A transient whose factory awaits itself twice at once.
 struct Fork;
 
@@ -237,10 +317,10 @@ async fn a_cycle_through_a_scoped_component_and_a_transient_names_both() {
     assert_eq!(cycle_resolving::<Sail>(&scope).await, ["sail", "keel"]);
 }
 
-/// How many times [`Retry`]'s factory has run.
-static ATTEMPTS: AtomicUsize = AtomicUsize::new(0);
+/// How many more runs of [`Retry`]'s factory ask for it again.
+static RETRIES: AtomicUsize = AtomicUsize::new(0);
 
-/// A transient whose factory asks for itself again on its first three runs.
+/// A transient whose factory asks for itself again while [`RETRIES`] lasts.
 struct Retry {
     inner: Option<Arc<Retry>>,
 }
@@ -248,7 +328,10 @@ struct Retry {
 test_component!(Retry, "retry");
 
 async fn retry(again: Lazy<Arc<Retry>>) -> crate::Result<Retry> {
-    let inner = if ATTEMPTS.fetch_add(1, Ordering::SeqCst) < 3 {
+    let retries = RETRIES.load(Ordering::SeqCst);
+    let inner = if retries > 0 {
+        RETRIES.store(retries - 1, Ordering::SeqCst);
+
         Some(again.get_or_create().await?)
     } else {
         None
@@ -260,8 +343,10 @@ async fn retry(again: Lazy<Arc<Retry>>) -> crate::Result<Retry> {
 scoped!(retry_descriptor, Retry, "retry", retry);
 
 #[tokio::test]
-async fn a_transient_that_stops_asking_for_itself_is_built() {
+async fn a_transient_may_be_built_inside_its_own_build_eight_times() {
     let scope = scope_with(&[retry_descriptor()], &[]).await;
+
+    RETRIES.store(8, Ordering::SeqCst);
 
     let retry = finishes(scope.resolve::<Arc<Retry>>())
         .await
@@ -269,7 +354,11 @@ async fn a_transient_that_stops_asking_for_itself_is_built() {
         .expect("the transient is built");
     let nested = std::iter::successors(retry.inner.as_ref(), |retry| retry.inner.as_ref()).count();
 
-    assert_eq!(nested, 3);
+    assert_eq!(nested, 8);
+
+    RETRIES.store(9, Ordering::SeqCst);
+
+    assert_eq!(cycle_resolving::<Retry>(&scope).await, ["retry"]);
 }
 
 static PEERS: AtomicUsize = AtomicUsize::new(0);

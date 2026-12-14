@@ -24,7 +24,11 @@ use crate::error::{ConstructionCycle, Error};
 
 /// How many builds inside each other may repeat a component built further out.
 ///
-/// A level takes about 70 KiB of stack in an unoptimized build, and a thread usually has 2 MiB.
+/// A cycle is refused after as many levels as it has components and this many more. In an
+/// unoptimized build a level takes 48 KiB of stack for a [`Fresh`](crate::Fresh) rebuild and 54 to
+/// 57 KiB for a transient awaited through a [`Lazy`](crate::Lazy), besides what the factories use
+/// themselves. A thread with the usual 2 MiB therefore holds cycles of about 25 components; a
+/// longer one can overflow the stack before it is refused.
 const MAX_REPEATS: usize = 8;
 
 tokio::task_local! {
