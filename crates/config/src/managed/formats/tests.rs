@@ -12,10 +12,7 @@ fn toml_has_no_parsers_without_the_toml_feature() {
 #[cfg(all(feature = "yaml", not(feature = "toml")))]
 #[test]
 fn yaml_loads_while_toml_has_no_parsers_without_the_toml_feature() {
-    let directory = tempfile::Builder::new()
-        .prefix("upwell-config-yaml-only-")
-        .tempdir()
-        .expect("create isolated config directory");
+    let directory = crate::managed::tests::temp_config_dir();
 
     std::fs::write(directory.path().join("application.yaml"), "value: 7\n")
         .expect("write yaml config");

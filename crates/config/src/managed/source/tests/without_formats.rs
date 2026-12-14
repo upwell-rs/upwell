@@ -3,15 +3,8 @@
 use std::fs;
 use std::path::PathBuf;
 
+use crate::managed::tests::temp_config_dir;
 use crate::managed::{ConfigError, ConfigManager, Dynamic};
-use tempfile::{Builder, TempDir};
-
-fn temp_config_dir() -> TempDir {
-    Builder::new()
-        .prefix("upwell-config-no-formats-")
-        .tempdir()
-        .expect("create isolated config directory")
-}
 
 fn rejected_path(result: Result<ConfigManager<Dynamic>, ConfigError>) -> PathBuf {
     match result {
