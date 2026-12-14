@@ -1,3 +1,6 @@
+//! Transition plans: the per-node actions and in-place bindings that move the runtime from
+//! one effective graph to another.
+
 use std::collections::BTreeSet;
 
 use upwell_core::RuntimeGenerationId;

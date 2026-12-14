@@ -98,7 +98,19 @@ fn ordinary_planning_marks_rebindable_demands_in_place() {
     );
 }
 
+/// Live consumer whose authenticator dependency is optional.
 struct OptionalConsumer;
+
+/// The authenticators registered next to the optional consumer.
+#[derive(Clone, Copy)]
+enum Authenticators {
+    /// No authenticator is registered.
+    None,
+    /// Only the default authenticator, which is primary.
+    Default,
+    /// The default authenticator plus the primary custom one.
+    DefaultAndCustom,
+}
 
 fn optional_live_factory() -> &'static [ComponentFactoryDescriptor] {
     unbuilt_factories!("optional-live", || vec![DependencyDescriptor {
@@ -107,35 +119,25 @@ fn optional_live_factory() -> &'static [ComponentFactoryDescriptor] {
     }])()
 }
 
-fn optional_registry(authenticators: &[&'static str]) -> ComponentRegistry {
+fn optional_registry(authenticators: Authenticators) -> ComponentRegistry {
     let mut components = vec![component::<OptionalConsumer>(
         "optional-consumer",
         optional_live_factory,
     )];
     let mut providers = Vec::new();
 
-    if authenticators.contains(&"default") {
-        components.push(component::<DefaultAuthenticator>(
-            "default-authenticator",
-            empty_factory,
-        ));
-        providers.push(provider::<DefaultAuthenticator>(
-            AUTHENTICATOR,
-            "default",
-            authenticators.len() == 1,
-        ));
-    }
-
-    if authenticators.contains(&"custom") {
-        components.push(component::<CustomAuthenticator>(
-            "custom-authenticator",
-            empty_factory,
-        ));
-        providers.push(provider::<CustomAuthenticator>(
-            AUTHENTICATOR,
-            "custom",
-            true,
-        ));
+    match authenticators {
+        Authenticators::None => {}
+        Authenticators::Default => {
+            components.push(default_authenticator_component());
+            providers.push(default_authenticator_provider(true));
+        }
+        Authenticators::DefaultAndCustom => {
+            components.push(default_authenticator_component());
+            providers.push(default_authenticator_provider(false));
+            components.push(custom_authenticator_component());
+            providers.push(custom_authenticator_provider());
+        }
     }
 
     ComponentRegistry {
@@ -144,14 +146,8 @@ fn optional_registry(authenticators: &[&'static str]) -> ComponentRegistry {
     }
 }
 
-fn optional_graph(authenticators: &[&'static str]) -> EffectiveGraph {
-    EffectiveGraph::build(
-        RuntimeGenerationId::INITIAL,
-        &optional_registry(authenticators),
-        |_, _| true,
-        |_, _| false,
-    )
-    .expect("optional fixture graph validates")
+fn optional_graph(authenticators: Authenticators) -> EffectiveGraph {
+    graph_of(&optional_registry(authenticators))
 }
 
 fn assert_optional_consumer_replaced(active: &EffectiveGraph, candidate: &EffectiveGraph) {
@@ -176,12 +172,15 @@ fn assert_optional_consumer_replaced(active: &EffectiveGraph, candidate: &Effect
 #[test]
 fn optional_live_dependency_with_a_changed_target_replaces_the_consumer() {
     assert_optional_consumer_replaced(
-        &optional_graph(&["default"]),
-        &optional_graph(&["default", "custom"]),
+        &optional_graph(Authenticators::Default),
+        &optional_graph(Authenticators::DefaultAndCustom),
     );
 }
 
 #[test]
 fn optional_live_dependency_going_from_absent_to_present_replaces_the_consumer() {
-    assert_optional_consumer_replaced(&optional_graph(&[]), &optional_graph(&["default"]));
+    assert_optional_consumer_replaced(
+        &optional_graph(Authenticators::None),
+        &optional_graph(Authenticators::Default),
+    );
 }

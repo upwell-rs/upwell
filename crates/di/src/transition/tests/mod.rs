@@ -7,7 +7,9 @@ use upwell_core::{
 
 use super::*;
 use crate::test_support::{component, no_dependencies, provider, unbuilt_factories};
-use crate::{ComponentFactoryDescriptor, ComponentRegistry};
+use crate::{
+    ComponentDescriptor, ComponentFactoryDescriptor, ComponentRegistry, ProviderDescriptor,
+};
 
 struct DefaultAuthenticator;
 struct CustomAuthenticator;
@@ -93,9 +95,25 @@ fn changed_empty_factory() -> &'static [ComponentFactoryDescriptor] {
     unbuilt_factories!("changed-empty", no_dependencies)()
 }
 
+fn default_authenticator_component() -> ComponentDescriptor {
+    component::<DefaultAuthenticator>("default-authenticator", empty_factory)
+}
+
+fn default_authenticator_provider(primary: bool) -> ProviderDescriptor {
+    provider::<DefaultAuthenticator>(AUTHENTICATOR, "default", primary)
+}
+
+fn custom_authenticator_component() -> ComponentDescriptor {
+    component::<CustomAuthenticator>("custom-authenticator", empty_factory)
+}
+
+fn custom_authenticator_provider() -> ProviderDescriptor {
+    provider::<CustomAuthenticator>(AUTHENTICATOR, "custom", true)
+}
+
 fn registry(custom: bool) -> ComponentRegistry {
     let mut components = vec![
-        component::<DefaultAuthenticator>("default-authenticator", empty_factory),
+        default_authenticator_component(),
         component::<LiveConsumer>("live-consumer", live_factory),
         component::<LiveConsumerDependent>(
             "live-consumer-dependent",
@@ -107,22 +125,11 @@ fn registry(custom: bool) -> ComponentRegistry {
         component::<FixedDependent>("fixed-dependent", dependent_factory),
         component::<Unrelated>("unrelated", empty_factory),
     ];
-    let mut providers = vec![provider::<DefaultAuthenticator>(
-        AUTHENTICATOR,
-        "default",
-        !custom,
-    )];
+    let mut providers = vec![default_authenticator_provider(!custom)];
 
     if custom {
-        components.insert(
-            1,
-            component::<CustomAuthenticator>("custom-authenticator", empty_factory),
-        );
-        providers.push(provider::<CustomAuthenticator>(
-            AUTHENTICATOR,
-            "custom",
-            true,
-        ));
+        components.insert(1, custom_authenticator_component());
+        providers.push(custom_authenticator_provider());
     }
 
     ComponentRegistry {
@@ -131,14 +138,18 @@ fn registry(custom: bool) -> ComponentRegistry {
     }
 }
 
-fn graph(custom: bool) -> EffectiveGraph {
+fn graph_of(registry: &ComponentRegistry) -> EffectiveGraph {
     EffectiveGraph::build(
         RuntimeGenerationId::INITIAL,
-        &registry(custom),
+        registry,
         |_, _| true,
         |_, _| false,
     )
     .expect("fixture graph validates")
+}
+
+fn graph(custom: bool) -> EffectiveGraph {
+    graph_of(&registry(custom))
 }
 
 fn action(plan: &TransitionPlan, component: &str) -> Option<NodeAction> {
