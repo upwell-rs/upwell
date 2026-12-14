@@ -587,8 +587,9 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// argument and leaf-command types must therefore also be publicly usable.
 ///
 /// A crate expanding a named app needs no direct Clap dependency: generated code reaches Clap
-/// through `upwell::clap`. Add `clap` yourself only to name Clap types in your own code, or use
-/// `upwell::clap`:
+/// through `upwell::clap`, and your own code can name Clap types through `upwell::clap` too. A
+/// crate that adds `clap` itself must resolve to the same version as `upwell::clap`, or the name
+/// `clap` becomes ambiguous. To add it, use:
 ///
 /// ```toml
 /// clap = { version = "4", features = ["derive"] }
@@ -791,7 +792,7 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// | Feature | Present | Absent |
 /// |---|---|---|
-/// | `cli` *(default)* | Generates Clap types, bootstrap, command dispatch, `run`, and `run_with`; requires direct Clap. | Generates only typestate lifecycle/builder APIs; no parser or `CliCommand` surface. |
+/// | `cli` *(default)* | Generates Clap types, bootstrap, command dispatch, `run`, and `run_with`. | Generates only typestate lifecycle/builder APIs; no parser or `CliCommand` surface. |
 /// | `tooling` | Generates the callable/private process probe and prepared-plan projection. | No probe entry or tooling document projection from the host. |
 /// | `di-check` *(facade default)* | `services` emits `Wired` assertions and component macros emit compile-time provider bounds. | Runtime preparation still validates the effective graph; `services` has no effect. |
 /// | `watch` | Config managers can start requested file watchers. | `watch: true` remains a valid manager request but is logged and ignored at startup. |

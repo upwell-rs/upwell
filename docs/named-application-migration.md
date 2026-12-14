@@ -47,8 +47,9 @@ be a string literal. With both features absent it may be an item-scope expressio
 ## Dependency Change
 
 A crate that expands a named app needs no direct Clap dependency: generated code reaches Clap
-through `upwell::clap`. Add `clap` yourself only to name Clap types in your own code, or use
-`upwell::clap` instead.
+through `upwell::clap`, and your own code can name Clap types through `upwell::clap` too. A crate
+that adds `clap` itself must resolve to the same version as `upwell::clap`, or the name `clap`
+becomes ambiguous. To add it, use:
 
 ```toml
 clap = { version = "4", features = ["derive"] }
