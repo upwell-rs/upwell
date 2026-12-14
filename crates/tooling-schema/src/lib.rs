@@ -3,8 +3,6 @@
 //! The schema contains only stable textual identities and JSON data. It deliberately has no
 //! dependency on application runtime state, Clap, Cargo metadata, or a concrete protocol.
 
-use semver::{Version, VersionReq};
-
 mod cli;
 mod diagnostic;
 mod document;
@@ -12,6 +10,7 @@ mod identity;
 mod preview;
 mod probe;
 mod resource;
+mod version;
 
 pub use cli::*;
 pub use diagnostic::*;
@@ -20,12 +19,11 @@ pub use identity::*;
 pub use preview::*;
 pub use probe::*;
 pub use resource::*;
+pub use version::TOOLING_SCHEMA_VERSION;
+pub(crate) use version::schema_requirement;
 
 /// JSON value used by opaque protocol and plugin facets.
 pub use serde_json::Value as JsonValue;
-
-/// Tooling schema version published by this package.
-pub const TOOLING_SCHEMA_VERSION: Version = parse_package_version(env!("CARGO_PKG_VERSION"));
 
 /// Exact hidden process argument used to request one target-local tooling probe.
 pub const TOOLING_PROBE_ARGUMENT: &str = "--__upwell-tooling-probe-v1";
@@ -55,57 +53,6 @@ pub const CONFIG_BINDING_SCHEMA_FACET: &str = "config-schema";
 
 /// Schema version of the [`CONFIG_SCHEMA_FACET`] and [`CONFIG_BINDING_SCHEMA_FACET`] payloads.
 pub const CONFIG_SCHEMA_FACET_VERSION: u16 = 1;
-
-const fn parse_package_version(version: &str) -> Version {
-    let bytes = version.as_bytes();
-    let mut components = [0_u64; 3];
-    let mut component = 0_usize;
-    let mut has_digit = false;
-    let mut index = 0_usize;
-
-    while index < bytes.len() {
-        let byte = bytes[index];
-
-        if byte >= b'0' && byte <= b'9' {
-            components[component] = match components[component].checked_mul(10) {
-                Some(value) => value,
-                None => panic!("tooling schema package version component overflows u64"),
-            };
-            components[component] = match components[component].checked_add((byte - b'0') as u64) {
-                Some(value) => value,
-                None => panic!("tooling schema package version component overflows u64"),
-            };
-            has_digit = true;
-        } else if byte == b'.' {
-            assert!(
-                has_digit && component < 2,
-                "tooling schema package version must contain major, minor, and patch components"
-            );
-
-            component += 1;
-            has_digit = false;
-        } else {
-            panic!("tooling schema package version must not contain prerelease or build metadata");
-        }
-
-        index += 1;
-    }
-
-    assert!(
-        component == 2 && has_digit,
-        "tooling schema package version must contain major, minor, and patch components"
-    );
-
-    Version::new(components[0], components[1], components[2])
-}
-
-fn schema_requirement() -> VersionReq {
-    VersionReq::parse(&format!(
-        ">={TOOLING_SCHEMA_VERSION},<{}.0.0",
-        TOOLING_SCHEMA_VERSION.major + 1
-    ))
-    .expect("the package-derived tooling schema requirement is valid")
-}
 
 fn is_namespaced(value: &str) -> bool {
     let mut parts = value.split('/');
