@@ -44,10 +44,6 @@ fn json_report_is_versioned_and_canonicalizes_diagnostics() {
     let json = report.to_json().expect("command report serializes");
 
     assert_eq!(report.schema, TOOLING_SCHEMA_VERSION);
-    assert_eq!(
-        report.schema.to_string(),
-        TOOLING_SCHEMA_VERSION.to_string()
-    );
     assert!(json.starts_with(&format!(
         "{{\"schema\":\"{}\",\"command\":\"check\"",
         TOOLING_SCHEMA_VERSION

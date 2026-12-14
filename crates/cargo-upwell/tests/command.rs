@@ -33,7 +33,7 @@ fn cargo_subcommand_reports_the_live_homeledger_application() {
     let stdout = String::from_utf8(output.stdout).expect("command output is UTF-8");
 
     assert!(stdout.contains("Application homeledger (homeledger/rpc)"));
-    assert!(stdout.contains("Framework Upwell 0.20.0"));
+    assert!(stdout.contains(concat!("Framework Upwell ", env!("CARGO_PKG_VERSION"))));
     assert!(stdout.contains("cargo upwell check passed"));
     assert!(output.stderr.is_empty());
 }
