@@ -631,6 +631,8 @@ fn parsers_for(format: FormatId) -> Vec<(&'static str, Parser)> {
     match format {
         #[cfg(feature = "toml")]
         FormatId::Toml => Toml::parsers(),
+        #[cfg(not(feature = "toml"))]
+        FormatId::Toml => vec![],
         #[cfg(feature = "yaml")]
         FormatId::Yaml => Yaml::parsers(),
         #[cfg(not(feature = "yaml"))]

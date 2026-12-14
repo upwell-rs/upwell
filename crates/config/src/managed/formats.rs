@@ -13,7 +13,6 @@ pub(super) type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
 /// daemon knows how to re-read on reload even after the `Format` type is erased.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FormatId {
-    #[cfg(feature = "toml")]
     Toml,
     Yaml,
     Dynamic,
