@@ -101,6 +101,15 @@ jobs:
   config-features:
     name: Config feature matrix
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features:
+          - ""
+          - toml
+          - yaml
+          - di-check
+          - watch
     steps:
       - *checkout
       - *cache
@@ -108,28 +117,17 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - name: cargo clippy -p upwell-config --no-default-features
+      - name: cargo clippy -p upwell-config --no-default-features --features "${{ matrix.features }}"
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo clippy -p upwell-config --all-targets --no-default-features --locked -- -D warnings
-      - name: cargo clippy -p upwell-config --no-default-features --features toml
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo clippy -p upwell-config --all-targets --no-default-features --features toml --locked -- -D warnings
-      - name: cargo clippy -p upwell-config --no-default-features --features yaml
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo clippy -p upwell-config --all-targets --no-default-features --features yaml --locked -- -D warnings
-      - name: cargo clippy -p upwell-config --no-default-features --features di-check
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo clippy -p upwell-config --all-targets --no-default-features --features di-check --locked -- -D warnings
-      - name: cargo clippy -p upwell-config --no-default-features --features watch
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo clippy -p upwell-config --all-targets --no-default-features --features watch --locked -- -D warnings
+        run: cargo clippy -p upwell-config --all-targets --no-default-features --features "${{ matrix.features }}" --locked -- -D warnings
       - name: Install nextest 0.9.150
+        if: ${{ matrix.features == '' }}
         uses: taiki-e/install-action@v2
         with:
           tool: nextest@0.9.150
           fallback: none
       - name: cargo nextest run -p upwell-config --no-default-features
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        if: ${{ matrix.features == '' && !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo nextest run -p upwell-config --no-default-features --locked
 
   # Cross-platform compile coverage for filesystem, task, and protocol code.

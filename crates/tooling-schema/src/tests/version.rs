@@ -26,14 +26,20 @@ fn versions(values: &[&str]) -> Vec<Version> {
         .collect()
 }
 
+fn documents_with_schema(version: &Version) -> (ToolingDocument, ProbeEnvelope) {
+    let mut document = fixture();
+    let mut envelope = ProbeEnvelope::failure(probe_identity(), failure_fixture());
+
+    document.schema = version.clone();
+    envelope.schema = version.clone();
+
+    (document, envelope)
+}
+
 #[test]
 fn schema_validation_accepts_readable_versions() {
     for version in versions(&["1.0.0", "1.0.0+build.1", "1.1.0"]) {
-        let mut document = fixture();
-        let mut envelope = ProbeEnvelope::failure(probe_identity(), failure_fixture());
-
-        document.schema = version.clone();
-        envelope.schema = version.clone();
+        let (document, envelope) = documents_with_schema(&version);
 
         document
             .validate()
@@ -47,11 +53,7 @@ fn schema_validation_accepts_readable_versions() {
 #[test]
 fn schema_validation_rejects_unreadable_versions() {
     for version in versions(&["0.20.0", "1.0.0-rc.1", "1.1.0-rc.1", "2.0.0"]) {
-        let mut document = fixture();
-        let mut envelope = ProbeEnvelope::failure(probe_identity(), failure_fixture());
-
-        document.schema = version.clone();
-        envelope.schema = version.clone();
+        let (document, envelope) = documents_with_schema(&version);
 
         assert!(matches!(
             document.validate(),
@@ -66,14 +68,9 @@ fn schema_validation_rejects_unreadable_versions() {
 
 #[test]
 fn framework_version_may_be_a_prerelease() {
-    let mut document = ToolingDocument::new(
-        "1.0.0-rc.1",
-        DocumentIdentity {
-            application: String::from("fixture"),
-            ..DocumentIdentity::default()
-        },
-        "test/protocol",
-    );
+    let mut document = fixture();
+
+    document.framework_version = String::from("1.0.0-rc.1");
 
     document.canonicalize();
 

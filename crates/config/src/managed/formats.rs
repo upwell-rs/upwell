@@ -12,6 +12,7 @@ pub(super) type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
 /// Which source format(s) a [`ConfigManager`] reads. Retained as runtime data so the
 /// daemon knows how to re-read on reload even after the `Format` type is erased.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FormatId {
     Toml,
     Yaml,
@@ -74,5 +75,22 @@ impl Format for Dynamic {
             #[cfg(feature = "yaml")]
             ("yml", crate::format::yaml::from_str as Parser),
         ])
+    }
+}
+
+/// The `(extension, parser)` pairs for a runtime [`FormatId`] — the reload-time
+/// counterpart of [`Format::parsers`], which is only reachable through the erased
+/// `Format` type at load.
+pub(super) fn parsers_for(format: FormatId) -> Vec<(&'static str, Parser)> {
+    match format {
+        #[cfg(feature = "toml")]
+        FormatId::Toml => Toml::parsers(),
+        #[cfg(not(feature = "toml"))]
+        FormatId::Toml => vec![],
+        #[cfg(feature = "yaml")]
+        FormatId::Yaml => Yaml::parsers(),
+        #[cfg(not(feature = "yaml"))]
+        FormatId::Yaml => vec![],
+        FormatId::Dynamic => Dynamic::parsers(),
     }
 }

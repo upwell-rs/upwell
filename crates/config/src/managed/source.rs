@@ -10,15 +10,14 @@ use crate::condition::ResolvedConfig;
 use crate::resolve::{ResolveCtx, ResolvedDependency};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
-use super::formats::Parser;
-#[cfg(feature = "toml")]
-use super::formats::Toml;
-#[cfg(feature = "yaml")]
-use super::formats::Yaml;
+use super::formats::{Parser, parsers_for};
 use super::{
     CONFIG_BINDINGS, ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties,
     DirectoriesResolver, Dynamic, Format, FormatId,
 };
+
+/// The source path reported for errors on documents parsed from memory.
+const IN_MEMORY_SOURCE: &str = "<in-memory>";
 
 /// Which automatic reload triggers a [`ConfigManager`] requests, beyond manual reloads through
 /// the application runtime. The daemon reads these at `serve`/`run` and spawns the matching
@@ -83,11 +82,11 @@ impl<F: Format> ConfigManager<F> {
         let (_, parse) = parsers
             .first()
             .ok_or_else(|| ConfigError::UnsupportedFormat {
-                path: PathBuf::from("<in-memory>"),
+                path: PathBuf::from(IN_MEMORY_SOURCE),
             })?;
 
         let root = parse(text).map_err(|source| ConfigError::Parse {
-            path: PathBuf::from("<in-memory>"),
+            path: PathBuf::from(IN_MEMORY_SOURCE),
             source,
         })?;
 
@@ -621,23 +620,6 @@ fn seed_defaults_into(root: &mut ConfigValue, bindings: &[ConfigBinding]) {
                 "skipping unseedable default",
             );
         }
-    }
-}
-
-/// The `(extension, parser)` pairs for a runtime [`FormatId`] — the reload-time
-/// counterpart of [`Format::parsers`], which is only reachable through the erased
-/// `Format` type at load.
-fn parsers_for(format: FormatId) -> Vec<(&'static str, Parser)> {
-    match format {
-        #[cfg(feature = "toml")]
-        FormatId::Toml => Toml::parsers(),
-        #[cfg(not(feature = "toml"))]
-        FormatId::Toml => vec![],
-        #[cfg(feature = "yaml")]
-        FormatId::Yaml => Yaml::parsers(),
-        #[cfg(not(feature = "yaml"))]
-        FormatId::Yaml => vec![],
-        FormatId::Dynamic => Dynamic::parsers(),
     }
 }
 
