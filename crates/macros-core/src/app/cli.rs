@@ -18,27 +18,91 @@ pub(super) struct CliInput<'a> {
     pub(super) policy: &'a PolicyExpansion,
 }
 
+/// How the Clap facade path resolves from inside the hidden module.
+enum ClapRoot {
+    /// Resolves the same from any module: re-export it directly.
+    Absolute(Path),
+    /// Relative to the calling module: re-exported after shifting it one module deeper.
+    Relative(Path),
+    /// A name of the calling module, such as an import: reached through an alias in that module.
+    Named(Path),
+}
+
+impl ClapRoot {
+    fn classify(clap: &Path) -> Self {
+        let first = clap
+            .segments
+            .first()
+            .map(|segment| segment.ident.to_string());
+
+        if clap.leading_colon.is_some() {
+            return Self::Absolute(clap.clone());
+        }
+
+        match first.as_deref() {
+            Some("crate" | "$crate") => Self::Absolute(clap.clone()),
+            Some("self" | "super") => Self::Relative(clap.clone()),
+            _ => Self::Named(clap.clone()),
+        }
+    }
+}
+
+/// Shifts a `self::`- or `super::`-rooted path one module deeper, keeping the segment spans.
+fn nested_relative(clap: &Path) -> Path {
+    let mut path = clap.clone();
+    let first = path.segments[0].ident.clone();
+
+    if first == "self" {
+        path.segments[0].ident = Ident::new("super", first.span());
+    } else {
+        path.segments
+            .insert(0, Ident::new("super", first.span()).into());
+    }
+
+    path
+}
+
 /// Brings the Clap facade into the calling module under the name `clap`.
 ///
 /// Clap's derives emit relative `clap::` paths beside the facade-rooted ones, so the name has to
 /// resolve in the calling module. Importing it there directly would collide (E0252) with a second
 /// app or the caller's own `use upwell::clap;`, so a hidden module holds the `clap` name and the
-/// caller sees it only through a glob, which loses to explicit imports. The facade path is
-/// resolved in the calling module and re-exported unchanged, so any root the caller names works.
+/// caller sees it only through a glob, which loses to explicit imports.
+///
+/// The hidden module re-exports the facade path by its form. A path rooted at `::`, `crate` or
+/// `$crate` is re-exported as written. A `self::` or `super::` path is shifted one module deeper,
+/// which also resolves from the enclosing module when the macro runs in a function body. Any other
+/// path is a bare name that may be an import of the calling module, so it is aliased there and
+/// reached through `super`. That form cannot work inside a function body, where `super` is the
+/// enclosing module and not the block.
 fn clap_scope(clap: &Path, host: &Ident) -> TokenStream {
     let module = format_ident!("__upwell_clap_{}", host, span = host.span());
     let root = format_ident!("__upwell_clap_root_{}", host, span = host.span());
+    let (alias, reexport) = match ClapRoot::classify(clap) {
+        ClapRoot::Absolute(path) => (None, quote!(#path)),
+        ClapRoot::Relative(path) => {
+            let path = nested_relative(&path);
+
+            (None, quote!(#path))
+        }
+        ClapRoot::Named(path) => (
+            Some(quote! {
+                #[doc(hidden)]
+                #[allow(unused_imports, non_camel_case_types)]
+                use #path as #root;
+            }),
+            quote!(super::#root),
+        ),
+    };
 
     quote! {
-        #[doc(hidden)]
-        #[allow(unused_imports, non_camel_case_types)]
-        use #clap as #root;
+        #alias
 
         #[doc(hidden)]
         #[allow(non_snake_case)]
         mod #module {
             #[allow(unused_imports)]
-            pub(super) use super::#root as clap;
+            pub(super) use #reexport as clap;
         }
 
         #[allow(unused_imports)]
