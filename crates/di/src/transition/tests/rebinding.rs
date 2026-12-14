@@ -97,3 +97,91 @@ fn ordinary_planning_marks_rebindable_demands_in_place() {
         "a component without live bindings has nothing to rebind"
     );
 }
+
+struct OptionalConsumer;
+
+fn optional_live_factory() -> &'static [ComponentFactoryDescriptor] {
+    unbuilt_factories!("optional-live", || vec![DependencyDescriptor {
+        optional: true,
+        ..dependency::<dyn Authenticator>(DependencyObservation::Live)
+    }])()
+}
+
+fn optional_registry(authenticators: &[&'static str]) -> ComponentRegistry {
+    let mut components = vec![component::<OptionalConsumer>(
+        "optional-consumer",
+        optional_live_factory,
+    )];
+    let mut providers = Vec::new();
+
+    if authenticators.contains(&"default") {
+        components.push(component::<DefaultAuthenticator>(
+            "default-authenticator",
+            empty_factory,
+        ));
+        providers.push(provider::<DefaultAuthenticator>(
+            AUTHENTICATOR,
+            "default",
+            authenticators.len() == 1,
+        ));
+    }
+
+    if authenticators.contains(&"custom") {
+        components.push(component::<CustomAuthenticator>(
+            "custom-authenticator",
+            empty_factory,
+        ));
+        providers.push(provider::<CustomAuthenticator>(
+            AUTHENTICATOR,
+            "custom",
+            true,
+        ));
+    }
+
+    ComponentRegistry {
+        components,
+        providers,
+    }
+}
+
+fn optional_graph(authenticators: &[&'static str]) -> EffectiveGraph {
+    EffectiveGraph::build(
+        RuntimeGenerationId::INITIAL,
+        &optional_registry(authenticators),
+        |_, _| true,
+        |_, _| false,
+    )
+    .expect("optional fixture graph validates")
+}
+
+fn assert_optional_consumer_replaced(active: &EffectiveGraph, candidate: &EffectiveGraph) {
+    let runtime = active
+        .plan_runtime_transition(candidate, &BTreeSet::new(), |_, _| true)
+        .expect("candidate uses active base generation");
+    let ordinary = active
+        .plan_transition(candidate)
+        .expect("candidate uses active base generation");
+
+    for plan in [&runtime, &ordinary] {
+        assert_eq!(
+            action(plan, "optional-consumer"),
+            Some(NodeAction::Replace),
+            "an optional live dependency cannot be swapped in place"
+        );
+        assert!(!plan.rebinds_in_place("optional-consumer"));
+        assert!(plan.bindings.is_empty());
+    }
+}
+
+#[test]
+fn optional_live_dependency_with_a_changed_target_replaces_the_consumer() {
+    assert_optional_consumer_replaced(
+        &optional_graph(&["default"]),
+        &optional_graph(&["default", "custom"]),
+    );
+}
+
+#[test]
+fn optional_live_dependency_going_from_absent_to_present_replaces_the_consumer() {
+    assert_optional_consumer_replaced(&optional_graph(&[]), &optional_graph(&["default"]));
+}

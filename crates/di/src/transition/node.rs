@@ -64,6 +64,11 @@ impl DependencyDemand {
     /// Whether a consumer's handle for this demand is the exact live cell its root
     /// stores, so a runtime transition can republish it in place: a single, eagerly
     /// resolved, non-config live dependency on one singleton component or provider.
+    ///
+    /// An optional dependency is never rebindable: its target can be absent on either
+    /// side, and a consumer cannot move between holding no cell and holding one by
+    /// swapping a cell, so the consumer is rebuilt instead. No built-in handle creates
+    /// an optional live dependency; only a custom `FromContainer` can.
     pub fn rebindable(&self) -> bool {
         plan::is_live(self)
             && !self.config
@@ -75,6 +80,10 @@ impl DependencyDemand {
             })
     }
 
+    /// Whether a changed target can be rebound in place instead of replacing the
+    /// consumer. Optional demands are excluded on either side for the reason given on
+    /// [`rebindable`](Self::rebindable): the consumer is replaced, which is always
+    /// correct, including when the target goes from absent to present or back.
     pub(super) fn live_compatible_with(&self, candidate: &Self) -> bool {
         self.cardinality == Cardinality::One
             && candidate.cardinality == Cardinality::One
