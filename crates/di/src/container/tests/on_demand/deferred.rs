@@ -337,3 +337,74 @@ async fn a_cycle_member_built_while_its_group_still_builds_the_other_half_waits_
 
     assert!(Arc::ptr_eq(&wheel.axle, &axle));
 }
+
+static FRAME_GATE: Gate = Gate::new();
+
+/// Half of a cycle, reaching [`Frame`] once its scope hydrates it.
+struct Door {
+    frame: Deferred<Frame>,
+}
+
+/// The other half of the cycle, built once [`FRAME_GATE`] releases it.
+struct Frame {
+    door: Arc<Door>,
+}
+
+test_component!(Door, "door");
+test_component!(Frame, "frame");
+
+async fn door(frame: Deferred<Frame>) -> Door {
+    Door { frame }
+}
+
+async fn frame(door: Arc<Door>) -> Frame {
+    FRAME_GATE.pass().await;
+
+    Frame { door }
+}
+
+scoped!(door_descriptor, Door, "door", door);
+scoped!(frame_descriptor, Frame, "frame", frame);
+
+#[tokio::test]
+async fn a_synchronous_read_during_a_cycles_construction_returns_the_half_built_so_far() {
+    let layout = Arc::new(plan(&[door_descriptor(), frame_descriptor()]));
+    let scope = open(&layout, Some(&entry_plan(&layout, &[]))).await;
+    let building = tokio::spawn({
+        let scope = Arc::clone(&scope);
+
+        async move { scope.resolve::<Arc<Door>>().await }
+    });
+
+    FRAME_GATE.started.notified().await;
+
+    let door = scope.get::<Door>().expect("the door is built already");
+    let frame = scope.get::<Frame>();
+    let early = door.frame.try_get();
+    let panicked = tokio::spawn({
+        let door = Arc::clone(&door);
+
+        async move { door.frame.get() }
+    })
+    .await
+    .err()
+    .expect("reading the missing half panics");
+
+    FRAME_GATE.release.notify_one();
+
+    let resolved = building
+        .await
+        .expect("the building task finishes")
+        .expect("the cycle builds")
+        .expect("the door is built");
+    let message = panicked
+        .into_panic()
+        .downcast::<String>()
+        .expect("the panic carries a message");
+
+    assert!(frame.is_none(), "the frame is still being built");
+    assert!(early.is_none(), "the door cannot reach its frame yet");
+    assert!(message.contains(std::any::type_name::<Frame>()));
+    assert!(Arc::ptr_eq(&resolved, &door));
+    assert!(Arc::ptr_eq(&door.frame.get().door, &door));
+}

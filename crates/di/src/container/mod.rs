@@ -9,6 +9,7 @@ use crate::descriptors::{Component, Injectable, component::ScopeStore};
 
 mod candidate;
 mod hot_update;
+mod hydration;
 mod live;
 mod on_demand;
 mod open;
@@ -21,6 +22,7 @@ mod seed;
 mod selected;
 mod snapshot;
 mod transient;
+mod waits;
 
 pub use order::topological_sort;
 pub(crate) use resolver_slot::ScopeResolverSlot;
@@ -29,6 +31,7 @@ pub(crate) use transient::{
     construct_fresh_boxed, construct_planned_transient, construct_transient,
     construct_transient_provider,
 };
+pub(crate) use waits::Construction;
 
 /// One scope's constructed instances, layered over an optional parent scope.
 ///

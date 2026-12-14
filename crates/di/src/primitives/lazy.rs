@@ -7,11 +7,22 @@ use tokio::sync::Mutex as AsyncMutex;
 use upwell_core::{DependencyDescriptor, ResolutionMode};
 
 use crate::{
-    ComponentConstructionContext, FromContainer, ScopeContainer, construct::short_name,
-    container::ScopeResolverSlot, error::Error,
+    ComponentConstructionContext, FromContainer, ScopeContainer,
+    construct::short_name,
+    container::{Construction, ScopeResolverSlot},
+    error::Error,
 };
 
 /// A cloneable, strongly cached dependency resolved from the consumer's scope.
+///
+/// A factory may await its lazy dependency while it runs, unless building the target needs the
+/// component the factory builds, through any dependency a component on the way declares, its
+/// lazy and deferred ones included. Such a request could never finish and fails with
+/// [`Error::ConstructionCycle`], also when several tasks each build a part of the cycle.
+///
+/// That check follows the factory's own task. Work the factory moves to another task, for
+/// example with `tokio::spawn`, is not known to belong to it: if the factory awaits that work
+/// and the work needs the factory's component, both wait forever.
 pub struct Lazy<H> {
     inner: Arc<LazyInner<H>>,
 }
@@ -58,6 +69,11 @@ where
     }
 
     /// Resolves normally from the captured scope and replaces the cache.
+    ///
+    /// # Errors
+    ///
+    /// The error of the failed resolution; [`Error::ConstructionCycle`] when called from a
+    /// factory whose component the target needs.
     pub async fn create(&self) -> crate::Result<H> {
         let scope = self.inner.scope.resolve()?;
         let value = (self.inner.resolver)(scope).await?;
@@ -68,18 +84,25 @@ where
     }
 
     /// Returns the cached value or initializes it once among concurrent callers.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
     pub async fn get_or_create(&self) -> crate::Result<H> {
         if let Some(value) = self.get() {
             return Ok(value);
         }
 
-        let _guard = self.inner.initializing.lock().await;
+        let initializing = &self.inner.initializing;
+        let construction = Construction::of_lazy(initializing, H::dependency().name);
+        let _waiting = construction.wait(None)?;
+        let _guard = initializing.lock().await;
 
         if let Some(value) = self.get() {
             return Ok(value);
         }
 
-        self.create().await
+        construction.run(self.create()).await
     }
 }
 

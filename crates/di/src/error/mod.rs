@@ -231,6 +231,25 @@ pub enum Error {
         scope: &'static str,
     },
 
+    /// A factory waited for a component that cannot be built before the factory itself
+    /// finishes: it asked a [`Lazy`](crate::Lazy) or an open scope for a component that needs
+    /// the one it builds, directly or through the factories another task is running.
+    ///
+    /// The request that would complete the cycle fails with this error instead of waiting. A
+    /// [`Deferred`](crate::Deferred) dependency, read once construction is over, breaks such a
+    /// cycle.
+    #[error(
+        "component construction waits for itself: {} -> {}; break the cycle with a `Deferred<T>` dependency read after construction",
+        .components.join(" -> "),
+        .components.first().copied().unwrap_or_default()
+    )]
+    ConstructionCycle {
+        /// What waits for what, starting with the component whose factory was refused; the last
+        /// one needs the first. A component reached only through the declared dependencies of a
+        /// listed one may be left out.
+        components: Vec<&'static str>,
+    },
+
     /// A scope was opened with a seed for a component one of its factories builds.
     #[error(
         "scope '{scope}' was opened with a seed for component '{component}', which its factory builds"

@@ -42,9 +42,13 @@ async fn other() -> Other {
     Other
 }
 
-/// Declares a `TestScope` component descriptor function `$name` built by factory `$factory`.
+/// Declares a `TestScope` component descriptor function `$name` built by factory `$factory`,
+/// declaring the factory's parameters as its dependencies, or those `$dependencies` lists.
 macro_rules! scoped {
     ($name:ident, $ty:ty, $id:literal, $factory:ident) => {
+        scoped!($name, $ty, $id, $factory, || factory_dependencies($factory));
+    };
+    ($name:ident, $ty:ty, $id:literal, $factory:ident, $dependencies:expr) => {
         fn $name() -> ComponentDescriptor {
             fn factories() -> &'static [ComponentFactoryDescriptor] {
                 const {
@@ -52,7 +56,7 @@ macro_rules! scoped {
                         id: $id,
                         construct: |cx| dispatch_factory($factory, cx),
                         construct_ready: None,
-                        dependencies: || factory_dependencies($factory),
+                        dependencies: $dependencies,
                         role: ComponentFactoryRole::Explicit,
                         scopes: &[],
                     }]
@@ -287,6 +291,7 @@ async fn a_child_builds_the_parent_slots_its_planned_factories_read() {
     ));
 }
 
+mod cycles;
 mod declared;
 mod deferred;
 mod eager;

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use tracing::debug;
 use upwell_core::{Cardinality, DependencyDescriptor, ResolutionMode, ScopeId, ScopeKey};
 
+use super::hydration::Hydration;
 use super::{ScopeContainer, ScopeResolverSlot};
 use crate::descriptors::component::{
     ComponentConstructionContext, HandleStorage, Running, SlotStore,
@@ -14,46 +15,12 @@ use crate::descriptors::{BoxedComponent, ComponentFactoryDescriptor};
 use crate::layout::{DepRef, EagerSelection, PlannedDependency, SlotIdx, SlotLayout};
 use crate::registry::selection::selects_direct_component;
 
-/// The deferred dependencies one group of on-demand builds captures, hydrated against
-/// `container` when the group finishes or, if it is cancelled, when it is dropped. `store`
-/// counts the group as building from its start until it is dropped.
-struct Hydration<'a> {
-    group: ScopeResolverSlot,
-    container: &'a Arc<ScopeContainer>,
-    store: &'a SlotStore,
-    finished: bool,
-}
-
-impl<'a> Hydration<'a> {
-    fn new(container: &'a Arc<ScopeContainer>, store: &'a SlotStore) -> Self {
-        store.begin_group();
-
-        Self {
-            group: ScopeResolverSlot::default(),
-            container,
-            store,
-            finished: false,
-        }
-    }
-
-    /// Hydrates the group's deferred dependencies once every slot of the group is built.
-    fn finish(&mut self) -> crate::Result<()> {
-        self.finished = true;
-
-        self.group.attach(self.container)
-    }
-}
-
-impl Drop for Hydration<'_> {
-    fn drop(&mut self) {
-        if !self.finished {
-            // A cancelled group reports to no one; a dependency left unhydrated here is read
-            // on first access instead.
-            let _ = self.group.attach(self.container);
-        }
-
-        self.store.end_group();
-    }
+/// The slots a request needs that its scope's opening left out.
+struct LeftOut {
+    layout: Arc<SlotLayout>,
+    needed: Vec<bool>,
+    /// The component the request asked for, when it asked for a single one.
+    requested: Option<&'static str>,
 }
 
 impl ScopeContainer {
@@ -160,8 +127,8 @@ impl ScopeContainer {
                 }
             });
 
-            if let Some((layout, needed)) = missing {
-                return container.build_missing(&layout, &needed).await;
+            if let Some(left_out) = missing {
+                return container.build_missing(&left_out).await;
             }
 
             current = container.parent.as_ref();
@@ -209,21 +176,21 @@ impl ScopeContainer {
         let Some(ancestor) = self.in_chain(scope) else {
             return Ok(());
         };
-        let Some((layout, needed)) = ancestor.missing(|_, visit| visit(slot)) else {
+        let Some(left_out) = ancestor.missing(|_, visit| visit(slot)) else {
             return Ok(());
         };
 
-        Box::pin(ancestor.build_missing(&layout, &needed)).await
+        Box::pin(ancestor.build_missing(&left_out)).await
     }
 
     async fn ensure_local(self: &Arc<Self>, target: TypeId) -> crate::Result<()> {
-        let Some((layout, needed)) =
+        let Some(left_out) =
             self.missing(|layout, visit| layout.for_each_target_slot(target, visit))
         else {
             return Ok(());
         };
 
-        self.build_missing(&layout, &needed).await
+        self.build_missing(&left_out).await
     }
 
     /// The layout of this scope and the slots to build so every slot `slots` visits is built,
@@ -232,10 +199,7 @@ impl ScopeContainer {
     /// While a group of on-demand builds is building slots of this scope, a built slot counts
     /// as built only with every slot it reads, so a slot whose group still builds what its
     /// deferred dependencies read waits for that group to build them.
-    fn missing(
-        &self,
-        slots: impl FnOnce(&SlotLayout, &mut dyn FnMut(SlotIdx)),
-    ) -> Option<(Arc<SlotLayout>, Vec<bool>)> {
+    fn missing(&self, slots: impl FnOnce(&SlotLayout, &mut dyn FnMut(SlotIdx))) -> Option<LeftOut> {
         let store = self.store.slots()?;
         let layout = store.layout();
         let can_access = |_: ScopeKey, dependency: ScopeKey| self.can_access(dependency);
@@ -244,10 +208,13 @@ impl ScopeContainer {
             can_access: &can_access,
         };
         let mut needed: Option<Vec<bool>> = None;
+        let mut requested = None;
 
         slots(layout, &mut |slot| {
             if layout.spec(slot).factory.is_some() && !(store.is_built(slot) && store.is_settled())
             {
+                requested = needed.is_none().then_some(layout.spec(slot).component.name);
+
                 let needed = needed.get_or_insert_with(|| vec![false; layout.len()]);
 
                 layout.include(&selector, slot, needed);
@@ -256,49 +223,46 @@ impl ScopeContainer {
 
         let needed = needed?;
 
-        store
-            .builds_any(&needed)
-            .then(|| (Arc::clone(layout), needed))
+        store.builds_any(&needed).then(|| LeftOut {
+            layout: Arc::clone(layout),
+            needed,
+            requested,
+        })
     }
 
-    /// Builds the slots in `needed` that are still empty, in layout order, so each reads
+    /// Builds the slots in `left_out` that are still empty, in layout order, so each reads
     /// dependencies built before it.
     ///
     /// The slots form one group: deferred dependencies their factories capture are hydrated
     /// once all of them are built, so a deferred cycle left out of the opening is built as a
     /// unit. When a build fails or is cancelled, the slots built before it are still hydrated;
     /// a deferred dependency whose target was left unbuilt reads it on first access once built.
-    async fn build_missing(
-        self: &Arc<Self>,
-        layout: &SlotLayout,
-        needed: &[bool],
-    ) -> crate::Result<()> {
+    async fn build_missing(self: &Arc<Self>, left_out: &LeftOut) -> crate::Result<()> {
         let store = self
             .store
             .slots()
             .expect("a scope building left-out slots was opened from a layout");
         let mut hydration = Hydration::new(self, store);
-        let built = self
-            .build_group(store, layout, needed, &hydration.group)
-            .await;
+        let built = self.build_group(store, left_out, &hydration.group).await;
         let hydrated = hydration.finish();
 
         built.and(hydrated)
     }
 
-    /// Builds the slots in `needed` that are still empty in `store`, registering their
+    /// Builds the slots in `left_out` that are still empty in `store`, registering their
     /// deferred dependencies with `group`.
     async fn build_group(
         self: &Arc<Self>,
         store: &SlotStore,
-        layout: &SlotLayout,
-        needed: &[bool],
+        left_out: &LeftOut,
         group: &ScopeResolverSlot,
     ) -> crate::Result<()> {
+        let layout = &left_out.layout;
+
         for (index, spec) in layout.slots().iter().enumerate() {
             let slot = SlotIdx::new(index);
 
-            if !needed[index] || store.is_built(slot) {
+            if !left_out.needed[index] || store.is_built(slot) {
                 continue;
             }
 
@@ -310,6 +274,7 @@ impl ScopeContainer {
             store
                 .build_later(
                     slot,
+                    left_out.requested,
                     self.build_slot(
                         slot,
                         spec.component.name,
