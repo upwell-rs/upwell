@@ -13,11 +13,17 @@
 //!
 //! Work a factory moves to another task does not know the construction it belongs to, so a cycle
 //! through a spawned task the factory awaits is not seen.
+//!
+//! A transient component and a [`Fresh`](crate::Fresh) rebuild are built anew for every request,
+//! so nothing waits for one and it is no construction. Those running inside a construction are
+//! named in the cycles their requests are part of; [`nesting`](super::nesting) bounds the ones
+//! that only run each other.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::sync::{Mutex, MutexGuard};
 
+use super::nesting::names_within;
 use crate::error::Error;
 
 tokio::task_local! {
@@ -33,7 +39,7 @@ static WAITS: Mutex<Waits> = Mutex::new(Waits {
 /// The identity of a [`Construction`]: the address of the cell or lock that admits one build of
 /// it at a time, which stays in place while anything builds it or waits for it.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-struct ConstructionId(usize);
+pub(super) struct ConstructionId(usize);
 
 /// Something built at most once at a time, which concurrent requests wait for.
 #[derive(Clone, Copy)]
@@ -52,9 +58,11 @@ enum Name {
 }
 
 /// A wait of the construction `from` for `to`, requested through `via` when another component
-/// needing `to` was asked for.
+/// needing `to` was asked for. `nested` names the unshared builds running in `from` that made the
+/// request, innermost first.
 struct Wait {
     from: Construction,
+    nested: Vec<&'static str>,
     via: Option<&'static str>,
     to: Construction,
 }
@@ -72,6 +80,11 @@ pub(crate) struct Waiting {
 }
 
 impl ConstructionId {
+    /// The task's current construction, if it runs one.
+    pub(super) fn running() -> Option<Self> {
+        RUNNING.try_with(|running| running.id).ok()
+    }
+
     fn of<T>(guard: &T) -> Self {
         Self(std::ptr::from_ref(guard).addr())
     }
@@ -116,6 +129,7 @@ impl Construction {
         waits()
             .record(Wait {
                 from,
+                nested: names_within(from.id),
                 via,
                 to: self,
             })
@@ -135,6 +149,17 @@ impl Name {
         match self {
             Self::Component(name) | Self::Lazy(name) => name,
         }
+    }
+}
+
+impl Wait {
+    /// The components between `from` and `to` the request was made through, last first.
+    fn requested_through(&self) -> impl Iterator<Item = Name> {
+        self.via
+            .iter()
+            .chain(&self.nested)
+            .copied()
+            .map(Name::Component)
     }
 }
 
@@ -180,7 +205,7 @@ impl Waits {
             }
 
             if let Some(mut names) = self.names_to(wait.to, goal, visited) {
-                names.extend(wait.via.map(Name::Component));
+                names.extend(wait.requested_through());
                 names.push(start.name);
 
                 return Some(names);
@@ -201,12 +226,15 @@ impl Waits {
 /// refused request, given the names on the way back to it, last first.
 ///
 /// A component named by consecutive steps is listed once. Lazy dependencies are left out, as
-/// the components around them are named, unless the cycle has no other step: a transient
-/// component awaiting the lazy dependency it is being built for.
+/// the components around them are named, unless the cycle has no other step.
+///
+/// On the way around the cycle the constructions and builds that made the refused request come
+/// first, so the list is turned to start with the last of them. A lazy dependency that made the
+/// request itself has the component whose factory awaits it at the end.
 fn cycle_names(closing: &Wait, mut names: Vec<Name>) -> Vec<&'static str> {
-    let requested_by_lazy = matches!(closing.from.name, Name::Lazy(_));
+    let requesters = closing.from.name.component().iter().count() + closing.nested.len();
 
-    names.extend(closing.via.map(Name::Component));
+    names.extend(closing.requested_through());
     names.push(closing.from.name);
     names.reverse();
 
@@ -214,8 +242,10 @@ fn cycle_names(closing: &Wait, mut names: Vec<Name>) -> Vec<&'static str> {
 
     if components.is_empty() {
         components.extend(names.iter().map(Name::as_str));
-    } else if requested_by_lazy {
+    } else if requesters == 0 {
         components.rotate_right(1);
+    } else {
+        components.rotate_left(requesters - 1);
     }
 
     components.dedup();

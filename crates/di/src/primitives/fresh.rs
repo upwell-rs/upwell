@@ -43,6 +43,13 @@ where
     }
 
     /// Reconstructs the target without reading or replacing scoped caches.
+    ///
+    /// A factory may rebuild its own component this way as long as it stops doing so.
+    ///
+    /// # Errors
+    ///
+    /// The error of the failed construction; [`Error::ConstructionCycle`] when the target's
+    /// factory keeps rebuilding it, directly or through other components.
     pub async fn create(&self) -> crate::Result<H> {
         let scope = self.scope.resolve()?;
 

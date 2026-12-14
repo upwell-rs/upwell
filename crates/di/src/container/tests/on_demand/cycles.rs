@@ -6,7 +6,7 @@ use super::*;
 use crate::Lazy;
 
 /// Runs `resolution`, failing the test when it waits forever.
-async fn finishes<F: Future>(resolution: F) -> F::Output {
+pub(super) async fn finishes<F: Future>(resolution: F) -> F::Output {
     tokio::time::timeout(Duration::from_secs(5), resolution)
         .await
         .expect("the resolution finishes instead of waiting for itself")
@@ -14,7 +14,7 @@ async fn finishes<F: Future>(resolution: F) -> F::Output {
 
 /// The components of the construction cycle `error` reports, under the wrapper each failing
 /// factory adds.
-fn cycle(error: &Error) -> Option<&[&'static str]> {
+pub(super) fn cycle(error: &Error) -> Option<&[&'static str]> {
     match error {
         Error::ConstructionCycle { components } => Some(components),
         Error::Other(inner) => cycle(inner.downcast_ref()?),
@@ -23,7 +23,7 @@ fn cycle(error: &Error) -> Option<&[&'static str]> {
 }
 
 /// The components of the construction cycle resolving `T` from `scope` fails with.
-async fn cycle_resolving<T: crate::Component<Handle = Arc<T>>>(
+pub(super) async fn cycle_resolving<T: crate::Component<Handle = Arc<T>>>(
     scope: &Arc<ScopeContainer>,
 ) -> Vec<&'static str> {
     let error = finishes(scope.resolve::<Arc<T>>())
@@ -44,18 +44,18 @@ async fn unbuilt(components: &[ComponentDescriptor]) -> Arc<ScopeContainer> {
 }
 
 /// A signal that stays set, so a factory run again passes it at once.
-struct Latch(tokio::sync::Semaphore);
+pub(super) struct Latch(tokio::sync::Semaphore);
 
 impl Latch {
-    const fn new() -> Self {
+    pub(super) const fn new() -> Self {
         Self(tokio::sync::Semaphore::const_new(0))
     }
 
-    fn set(&self) {
+    pub(super) fn set(&self) {
         self.0.close();
     }
 
-    async fn wait(&self) {
+    pub(super) async fn wait(&self) {
         self.0
             .acquire()
             .await

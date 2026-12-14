@@ -11,6 +11,7 @@ mod candidate;
 mod hot_update;
 mod hydration;
 mod live;
+mod nesting;
 mod on_demand;
 mod open;
 mod order;

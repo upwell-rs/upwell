@@ -236,6 +236,9 @@ pub enum Error {
     /// the one it builds, directly or through the factories another task is running.
     ///
     /// The request that would complete the cycle fails with this error instead of waiting. A
+    /// transient component and a [`Fresh`](crate::Fresh) rebuild are never waited for; when
+    /// building one keeps starting the same build again, the innermost request fails with this
+    /// error after a few repeats. A
     /// [`Deferred`](crate::Deferred) dependency, read once construction is over, breaks such a
     /// cycle.
     #[error(
