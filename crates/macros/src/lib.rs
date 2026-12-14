@@ -586,8 +586,9 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// path, such as `HostApiUsersCommand`. All these types have the host's visibility. A public host's
 /// argument and leaf-command types must therefore also be publicly usable.
 ///
-/// Every crate expanding a named app while `cli` is enabled needs a direct Clap dependency because
-/// generated code derives and names `::clap` types; a transitive Upwell dependency is not enough:
+/// A crate expanding a named app needs no direct Clap dependency: generated code reaches Clap
+/// through `upwell::clap`. Add `clap` yourself only to name Clap types in your own code, or use
+/// `upwell::clap`:
 ///
 /// ```toml
 /// clap = { version = "4", features = ["derive"] }

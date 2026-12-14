@@ -112,6 +112,7 @@ pub(crate) fn expand(
     let serve = effective_serve(policy.serve.as_ref(), serve_phase);
     let bootstrap_ident = format_ident!("{}BootstrapArgs", host_ident, span = host_ident.span());
     let bootstrap_options = paths.core("BootstrapOptions");
+    let clap = paths.core("clap");
     let log_format_type = paths.core("LogFormat");
     let color_type = paths.core("ColorChoice");
     let config_typed = has_typed_scalar_default(&config);
@@ -167,7 +168,7 @@ pub(crate) fn expand(
     Ok(PolicyExpansion {
         bootstrap_type: quote! {
             /// Generated application-specific framework bootstrap arguments.
-            #[derive(::clap::Args)]
+            #[derive(#clap::Args)]
             #visibility struct #bootstrap_ident {
                 #config_field
                 #profile_field
@@ -178,8 +179,8 @@ pub(crate) fn expand(
 
             impl #bootstrap_ident {
                 fn __sources(
-                    matches: &::clap::ArgMatches,
-                ) -> [::core::option::Option<::clap::parser::ValueSource>; 5] {
+                    matches: &#clap::ArgMatches,
+                ) -> [::core::option::Option<#clap::parser::ValueSource>; 5] {
                     [
                         #config_source,
                         #profile_source,
@@ -191,7 +192,7 @@ pub(crate) fn expand(
 
                 fn __into_options(
                     self,
-                    sources: [::core::option::Option<::clap::parser::ValueSource>; 5],
+                    sources: [::core::option::Option<#clap::parser::ValueSource>; 5],
                 ) -> #bootstrap_options {
                     #bootstrap_options::from_parts(
                         #config_value,

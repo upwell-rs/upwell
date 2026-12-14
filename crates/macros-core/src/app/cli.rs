@@ -63,7 +63,8 @@ pub(super) fn expand(input: CliInput<'_>) -> syn::Result<TokenStream> {
     let retain_host_plugin_catalog = input.paths.core("retain_host_plugin_catalog");
     let prepare_cli_context = input.paths.core("prepare_cli_context");
     let selected_plugin_command = input.paths.core("SelectedPluginCliCommand");
-    let clap: syn::Path = syn::parse_quote!(::clap);
+    let clap = input.paths.core("clap");
+    let clap_module = format_ident!("__upwell_clap_{}", ident, span = ident.span());
     let host = quote!(#ident<#initial>);
     let bootstrap_ident = format_ident!("{}BootstrapArgs", ident, span = ident.span());
     let serve_definition = &input.policy.serve_definition;
@@ -77,6 +78,7 @@ pub(super) fn expand(input: CliInput<'_>) -> syn::Result<TokenStream> {
         entries: &input.declarations.commands,
         bootstrap_context: &bootstrap_context,
         cli_error: &cli_error,
+        clap: &clap,
         dispatch_cli_command: &dispatch_cli_command,
     })?;
     let command_variants = commands.variants;
@@ -260,6 +262,16 @@ pub(super) fn expand(input: CliInput<'_>) -> syn::Result<TokenStream> {
     let process_probe_dispatch = TokenStream::new();
 
     Ok(quote! {
+        #[doc(hidden)]
+        #[allow(non_snake_case)]
+        mod #clap_module {
+            #[allow(unused_imports)]
+            pub use #clap;
+        }
+
+        #[allow(unused_imports)]
+        use #clap_module::*;
+
         #bootstrap_type
 
         #(#documentation)*

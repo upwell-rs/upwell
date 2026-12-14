@@ -28,7 +28,6 @@ arc-swap = { workspace = true }
 # backends. The binary and the server-only modules use these.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 upwell = { path = "../..", default-features = false, features = ["axum", "cli", "tooling", "ws", "json-ws", "stomp", "multipart", "uuid", "reqwest", "hyper", "tungstenite", "tracing-subscriber", "openapi-swagger-ui"] }
-clap = { workspace = true }
 tokio = { workspace = true }
 tracing.workspace = true
 # The `openapi` feature makes `#[dto]`/`#[handlers]` emit `utoipa` derives/attributes, whose output

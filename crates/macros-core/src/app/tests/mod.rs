@@ -1345,4 +1345,38 @@ fn generated_run_recognizes_exact_hidden_probe_contract_before_clap() {
     assert!(output.contains("__private :: emit_probe_envelope_from_env"));
 }
 
+#[cfg(feature = "cli")]
+fn cli_expansion(name: &str) -> String {
+    let source = format!("app {name} {{ name: \"example\", protocol: Protocol, }}");
+    let input = TokenStream::from_str(&source).expect("test token stream parses");
+
+    expand(parse2::<NamedApp>(input).expect("the app parses")).to_string()
+}
+
+#[cfg(feature = "cli")]
+#[test]
+fn expansion_names_clap_through_the_facade_only() {
+    let output = cli_expansion("Example");
+
+    for (index, _) in output.match_indices(":: clap") {
+        assert!(
+            output[..index].ends_with("upwell "),
+            "root `::clap` path at {index}"
+        );
+    }
+    assert!(output.contains("mod __upwell_clap_Example"));
+    assert!(output.contains("use __upwell_clap_Example :: *"));
+}
+
+#[cfg(feature = "cli")]
+#[test]
+fn clap_modules_are_named_per_host() {
+    let first = cli_expansion("First");
+    let second = cli_expansion("Second");
+
+    assert!(first.contains("mod __upwell_clap_First"));
+    assert!(!first.contains("__upwell_clap_Second"));
+    assert!(second.contains("mod __upwell_clap_Second"));
+}
+
 mod builder;

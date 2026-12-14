@@ -34,6 +34,7 @@ pub(super) struct ExpansionInput<'a> {
     pub(super) entries: &'a [CommandEntry],
     pub(super) bootstrap_context: &'a Path,
     pub(super) cli_error: &'a Path,
+    pub(super) clap: &'a Path,
     pub(super) dispatch_cli_command: &'a Path,
 }
 
@@ -166,7 +167,7 @@ fn expand_entries<'a>(
                 let visibility = input.visibility;
                 let bootstrap_context = input.bootstrap_context;
                 let cli_error = input.cli_error;
-                let clap: Path = syn::parse_quote!(::clap);
+                let clap = input.clap;
                 let nested_variants = nested.variants;
                 let nested_dispatch_arms = nested.dispatch_arms;
 
