@@ -4618,7 +4618,6 @@ name = "upwell-example-http"
 version = "0.20.0"
 dependencies = [
  "arc-swap",
- "clap",
  "futures",
  "http-body-util",
  "serde",
