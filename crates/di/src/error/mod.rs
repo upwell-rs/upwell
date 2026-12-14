@@ -19,6 +19,8 @@ pub use scope_lists::{DeclaredScopeMismatch, RepeatedScope};
 
 /// Errors from the DI engine: graph validation and component construction.
 #[derive(Debug, Error)]
+#[must_use]
+#[non_exhaustive]
 pub enum Error {
     #[error("duplicate component id: {0}")]
     DuplicateComponentId(String),

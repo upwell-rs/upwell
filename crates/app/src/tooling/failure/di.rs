@@ -27,6 +27,16 @@ pub(in crate::tooling) fn di_failure(
                 "Break the component dependency cycle with a `Deferred<T>` dependency; an `Option<T>` dependency orders construction and does not break it.",
             ),
         ),
+        upwell_di::Error::ConstructionCycle(_) => (
+            "upwell/tooling-construction-cycle",
+            "A component's construction waits for itself.",
+            phase,
+            Vec::new(),
+            Vec::new(),
+            Some(
+                "Break the construction cycle with a `Deferred<T>` dependency read after construction, instead of awaiting a `Lazy<T>` or `Fresh<T>` dependency in the factory.",
+            ),
+        ),
         upwell_di::Error::AmbiguousProvider {
             component_id,
             type_name,
