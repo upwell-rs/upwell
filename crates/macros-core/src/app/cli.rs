@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::{Attribute, Expr, Ident, Visibility};
+use syn::{Attribute, Expr, Ident, Path, Visibility};
 
 use super::command::{self, ExpansionInput};
 use super::model::CliDeclarations;
@@ -16,6 +16,34 @@ pub(super) struct CliInput<'a> {
     pub(super) paths: &'a Paths,
     pub(super) declarations: &'a CliDeclarations,
     pub(super) policy: &'a PolicyExpansion,
+}
+
+/// Brings the Clap facade into the calling module under the name `clap`.
+///
+/// Clap's derives emit relative `clap::` paths beside the facade-rooted ones, so the name has to
+/// resolve in the calling module. Importing it there directly would collide (E0252) with a second
+/// app or the caller's own `use upwell::clap;`, so a hidden module holds the `clap` name and the
+/// caller sees it only through a glob, which loses to explicit imports. The facade path is
+/// resolved in the calling module and re-exported unchanged, so any root the caller names works.
+fn clap_scope(clap: &Path, host: &Ident) -> TokenStream {
+    let module = format_ident!("__upwell_clap_{}", host, span = host.span());
+    let root = format_ident!("__upwell_clap_root_{}", host, span = host.span());
+
+    quote! {
+        #[doc(hidden)]
+        #[allow(unused_imports, non_camel_case_types)]
+        use #clap as #root;
+
+        #[doc(hidden)]
+        #[allow(non_snake_case)]
+        mod #module {
+            #[allow(unused_imports)]
+            pub(super) use super::#root as clap;
+        }
+
+        #[allow(unused_imports)]
+        use #module::*;
+    }
 }
 
 /// Expands the generated application CLI and typed command dispatcher.
@@ -64,7 +92,7 @@ pub(super) fn expand(input: CliInput<'_>) -> syn::Result<TokenStream> {
     let prepare_cli_context = input.paths.core("prepare_cli_context");
     let selected_plugin_command = input.paths.core("SelectedPluginCliCommand");
     let clap = input.paths.core("clap");
-    let clap_module = format_ident!("__upwell_clap_{}", ident, span = ident.span());
+    let clap_scope = clap_scope(&clap, ident);
     let host = quote!(#ident<#initial>);
     let bootstrap_ident = format_ident!("{}BootstrapArgs", ident, span = ident.span());
     let serve_definition = &input.policy.serve_definition;
@@ -262,15 +290,7 @@ pub(super) fn expand(input: CliInput<'_>) -> syn::Result<TokenStream> {
     let process_probe_dispatch = TokenStream::new();
 
     Ok(quote! {
-        #[doc(hidden)]
-        #[allow(non_snake_case)]
-        mod #clap_module {
-            #[allow(unused_imports)]
-            pub use #clap;
-        }
-
-        #[allow(unused_imports)]
-        use #clap_module::*;
+        #clap_scope
 
         #bootstrap_type
 
