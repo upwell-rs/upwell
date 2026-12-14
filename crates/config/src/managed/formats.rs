@@ -94,3 +94,6 @@ pub(super) fn parsers_for(format: FormatId) -> Vec<(&'static str, Parser)> {
         FormatId::Dynamic => Dynamic::parsers(),
     }
 }
+
+#[cfg(test)]
+mod tests;
