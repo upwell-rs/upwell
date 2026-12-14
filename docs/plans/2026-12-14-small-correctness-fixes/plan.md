@@ -133,30 +133,37 @@ Two independent pull requests, both into `release/1.0.0`. The second groups thre
 
 ## Tasks
 
-- [ ] **T1 — Cycles through `Lazy` fail instead of hanging (#526)** (GENERAL-1, GENERAL-5, GENERAL-18, GENERAL-20, RUST-9, RUST-12) — tier: senior; depends on: nothing;
+- [x] **T1 — Cycles through `Lazy` fail instead of hanging (#526)** (GENERAL-1, GENERAL-5, GENERAL-18, GENERAL-20, RUST-9, RUST-12) — tier: senior; depends on: nothing;
   files: `crates/di/src/container/on_demand.rs`, `crates/di/src/container/resolve.rs`, `crates/di/src/descriptors/component/store/slots.rs`, `crates/di/src/primitives/lazy.rs`, `crates/di/src/error/mod.rs`, `crates/di/src/container/tests/on_demand/`, and a new leaf module under `crates/di/src/container/` if the detection needs one;
   senior because this is concurrency and the design is open within the limits in Approach;
   start with the failing tests, each under a `tokio::time::timeout`: a factory awaiting `Lazy::get_or_create` of a component that needs it; the mirror case with the partner built first; two tasks each building one half; plus a test that ordinary concurrent resolution still shares one build, and one for `ScopeContainer::get` during construction;
   if covering two tasks needs a change to how all slots are built, stop and report back instead of widening the change;
   done when: the new tests fail on the base and pass here, and `cargo nextest run -p upwell-di --all-features` and `cargo nextest run -p upwell --test allocation_contracts --all-features` pass
-- [ ] **T2 — Optional live dependencies in the transition planner (#527)** (GENERAL-18, GENERAL-19) — tier: standard; depends on: nothing;
+- [x] **T2 — Optional live dependencies in the transition planner (#527)** (GENERAL-18, GENERAL-19) — tier: standard; depends on: nothing;
   files: `crates/di/src/transition/node.rs`, `crates/di/src/transition/plan/mod.rs`, `crates/di/src/transition/tests/mod.rs`, `crates/di/src/transition/tests/rebinding.rs`;
   docs only outside the tests: say on `is_live`, `rebindable` and `live_compatible_with` that an optional dependency is excluded and why;
   tests: a consumer with an optional `Live` dependency whose target changes, and one whose target goes from absent to present, both plan `NodeAction::Replace`; use a registry of their own so the shared fixture keeps its counts;
   done when: `cargo nextest run -p upwell-di --all-features transition` passes
-- [ ] **T3 — The tooling schema owns its version (#335)** (GENERAL-18, GENERAL-21, RUST-2, RUST-11) — tier: standard; depends on: nothing;
+- [x] **T3 — The tooling schema owns its version (#335)** (GENERAL-18, GENERAL-21, RUST-2, RUST-11) — tier: standard; depends on: nothing;
   files: `crates/tooling-schema/src/lib.rs`, `crates/tooling-schema/src/version.rs`, `crates/tooling-schema/src/tests/`, `crates/cargo-upwell/catalog.example.toml`, `crates/cargo-upwell/src/init/tests.rs`, `crates/cargo-upwell/src/renderer/tests.rs`;
   adds: `pub const TOOLING_SCHEMA_VERSION: Version = Version::new(1, 0, 0)`, `const OLDEST_READABLE_SCHEMA: Version = Version::new(1, 0, 0)` and `pub(crate) fn schema_requirement() -> VersionReq` in `version.rs`, with the policy in its module doc; `lib.rs` re-exports the first at its current path;
   tests: `1.0.0`, `1.0.0+build.1` and `1.1.0` are accepted; `0.20.0`, `1.0.0-rc.1`, `1.1.0-rc.1` and `2.0.0` are rejected, for both documents and probe envelopes; a document whose `framework_version` is `1.0.0-rc.1` round-trips;
   done when: `cargo nextest run -p upwell-tooling-schema -p cargo-upwell --all-features` passes, and the `upwell-tooling-schema` tests also pass with its version temporarily set to `1.0.0-rc.1` in a throwaway copy of the worktree, with the output in the report
-- [ ] **T4 — `app!` needs no direct `clap` (#352)** (GENERAL-18) — tier: standard; depends on: nothing;
+- [x] **T4 — `app!` needs no direct `clap` (#352)** (GENERAL-18) — tier: standard; depends on: nothing;
   files: `crates/macros-core/src/app/cli.rs`, `crates/macros-core/src/app/command.rs`, `crates/macros-core/src/app/policy/expand.rs`, `crates/macros-core/src/app/tests/`, `crates/macros/src/lib.rs`, `docs/named-application-migration.md`, `examples/http/Cargo.toml`, `Cargo.lock`;
   replace every `::clap` path with `paths.core("clap")` and emit the hidden module and glob import from Approach once per app, with the module name derived from the host's identifier, only when a CLI is generated; change the docs to say that a direct `clap` is needed only to name clap yourself, or use `upwell::clap`;
   tests: the expansion contains no `::clap` root path; two apps in one module compile; an app beside `use upwell::clap;` compiles;
   done when: `cargo nextest run -p upwell-macros-core --all-features` and `cargo check -p upwell-example-http --all-targets` pass with `clap` gone from its manifest, and the other examples still compile
-- [ ] **T5 — `upwell-config` builds without `toml` (#402)** (GENERAL-1, GENERAL-16, RUST-2, RUST-10) — tier: standard; depends on: nothing;
+- [x] **T5 — `upwell-config` builds without `toml` (#402)** (GENERAL-1, GENERAL-16, RUST-2, RUST-10) — tier: standard; depends on: nothing;
   files: `crates/config/src/managed/mod.rs`, `crates/config/src/managed/source.rs`, `crates/config/src/managed/formats.rs`, `crates/config/src/managed/source/tests.rs`, `crates/config/src/managed/reload/tests.rs`, `crates/config/src/condition/tests.rs`, `crates/config/src/lib.rs`, `.github/workflows/ci.yaml`;
   move `Parser`, `FormatId`, `Format`, `Toml`, `Yaml` and `Dynamic` to `formats.rs`, keep their public paths, then gate the TOML parts; gate tests that need TOML; add a CI step that runs the four commands below;
   tests: with no format enabled, `ConfigManager::<Dynamic>::from_str("")` returns `ConfigError::UnsupportedFormat`;
   done when: `cargo clippy -p upwell-config --all-targets --no-default-features -- -D warnings` passes alone and with `--features yaml`, `--features di-check` and `--features watch`, the new test passes with `--no-default-features`, and `cargo nextest run -p upwell-config --all-features` passes
 - [ ] **Review** — `workflow:review` passes on the whole change
+
+## Deviations
+
+- **T3:** `crates/cargo-upwell/src/command/tests.rs` and `crates/cargo-upwell/tests/command.rs` also changed. They compared the schema with the package version, and one assertion pinned the package version to `0.20.0`, which would fail at every version bump.
+- **T4:** the hidden module is named `__upwell_clap_<Host>`. The compile tests for two apps in one module and for an app beside `use upwell::clap;` are in a new file, `tests/app_clap_scope.rs`.
+- **T5:** `crates/config/src/managed/reload/mod.rs`, `crates/config/src/managed/reload/staged.rs` and `crates/config/src/condition.rs` also changed, because their tests need TOML. The CI check is its own job, `config-features`. It also lints with `toml` alone and runs the tests with no features, which `--all-features` never covers.
+- **T5:** `FormatId::Toml` stays available without the `toml` feature, as before, so the public enum is the same in every feature set.
