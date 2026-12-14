@@ -128,6 +128,31 @@ async fn unbuilt(components: &[ComponentDescriptor]) -> Arc<ScopeContainer> {
     open(&layout, Some(&entry_plan(&layout, &[]))).await
 }
 
+/// The layout of a [`SameNameScope`] of `components` opened under the [`TestScope`] that
+/// `parent_layout` plans with `parent_components`.
+fn child_layout(
+    parent_layout: &Arc<crate::SlotLayout>,
+    parent_components: &[ComponentDescriptor],
+    components: &[ComponentDescriptor],
+) -> Arc<crate::SlotLayout> {
+    let effective = [parent_components, components].concat();
+    let selection =
+        crate::registry::ProviderSelectionModel::new(&effective, Vec::new(), HashMap::new())
+            .expect("the components select no providers");
+
+    Arc::new(
+        crate::SlotLayout::plan(
+            SameNameScope::KEY,
+            &[],
+            components,
+            &HashMap::from([(TestScope::ID, Arc::clone(parent_layout))]),
+            &selection,
+            |_, _| true,
+        )
+        .expect("the child scope plans"),
+    )
+}
+
 /// Resolves `H` from `scope` on a task of its own.
 fn resolving<H: crate::Injectable + Send>(
     scope: &Arc<ScopeContainer>,
@@ -274,21 +299,7 @@ async fn a_child_builds_the_parent_slots_its_planned_factories_read() {
 
     child_branch.scope = SameNameScope::KEY;
 
-    let order = [leaf_descriptor(), child_branch];
-    let selection =
-        crate::registry::ProviderSelectionModel::new(&order, Vec::new(), HashMap::new())
-            .expect("the components select no providers");
-    let child_layout = Arc::new(
-        crate::SlotLayout::plan(
-            SameNameScope::KEY,
-            &[],
-            &[child_branch],
-            &HashMap::from([(TestScope::ID, Arc::clone(&parent_layout))]),
-            &selection,
-            |_, _| true,
-        )
-        .expect("the child scope plans"),
-    );
+    let child_layout = child_layout(&parent_layout, &[leaf_descriptor()], &[child_branch]);
     let parent = open(&parent_layout, Some(&entry_plan(&parent_layout, &[]))).await;
 
     let child = open_under(Arc::clone(&parent), registry(), &child_layout, None)
@@ -314,6 +325,7 @@ mod deferred_building;
 mod eager;
 mod extract;
 mod fresh;
+mod open_scopes;
 mod providers;
 mod seeds;
 mod transient_cycles;

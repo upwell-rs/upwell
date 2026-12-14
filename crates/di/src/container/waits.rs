@@ -8,8 +8,10 @@
 //! complete happen under one lock, so of two tasks closing a cycle together the second sees the
 //! first. A request made outside every construction is never recorded: nothing can wait for it.
 //!
-//! The record is one per process because a chain of waits can cross scope instances. It is
-//! touched only when a running construction requests something still unbuilt.
+//! The record is one per process because a chain of waits can cross scope instances: a child's
+//! component waits for one of its parent, and though none of the parent's can declare a dependency
+//! on the child, its factory can resolve from an open child scope it holds. The record is touched
+//! only when a running construction requests something still unbuilt.
 //!
 //! Work a factory moves to another task does not know the construction it belongs to, so a cycle
 //! through a spawned task the factory awaits is not seen.
