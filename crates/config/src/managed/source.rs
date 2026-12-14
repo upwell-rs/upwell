@@ -10,13 +10,15 @@ use crate::condition::ResolvedConfig;
 use crate::resolve::{ResolveCtx, ResolvedDependency};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
+use super::formats::Parser;
+#[cfg(feature = "toml")]
+use super::formats::Toml;
+#[cfg(feature = "yaml")]
+use super::formats::Yaml;
 use super::{
     CONFIG_BINDINGS, ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties,
-    DirectoriesResolver,
+    DirectoriesResolver, Dynamic, Format, FormatId,
 };
-
-/// A parser from source text to the normalized config tree.
-type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
 
 /// Which automatic reload triggers a [`ConfigManager`] requests, beyond manual reloads through
 /// the application runtime. The daemon reads these at `serve`/`run` and spawns the matching
@@ -38,75 +40,6 @@ impl Default for ReloadTriggers {
             watch: false,
             debounce: Duration::from_millis(250),
         }
-    }
-}
-
-/// Which source format(s) a [`ConfigManager`] reads. Retained as runtime data so the
-/// daemon knows how to re-read on reload even after the `Format` type is erased.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FormatId {
-    Toml,
-    Yaml,
-    Dynamic,
-}
-
-/// A config source format: the file extensions it owns (and their parsers), in
-/// precedence order. The type parameter on [`ConfigManager`] is what makes
-/// `ConfigManager<Toml>` only try `.toml` while `ConfigManager<Dynamic>` tries all.
-pub trait Format: 'static {
-    /// The runtime tag recorded on a manager built with this format.
-    const ID: FormatId;
-
-    /// The `(extension, parser)` pairs this format loads, highest precedence last
-    /// (so later files override earlier on merge).
-    fn parsers() -> Vec<(&'static str, Parser)>;
-}
-
-/// Reads only TOML (`application.toml`).
-pub struct Toml;
-
-impl Format for Toml {
-    const ID: FormatId = FormatId::Toml;
-
-    fn parsers() -> Vec<(&'static str, Parser)> {
-        vec![("toml", crate::format::toml::from_str)]
-    }
-}
-
-/// Reads only YAML (`application.yaml` / `.yml`).
-#[cfg(feature = "yaml")]
-pub struct Yaml;
-
-#[cfg(feature = "yaml")]
-impl Format for Yaml {
-    const ID: FormatId = FormatId::Yaml;
-
-    fn parsers() -> Vec<(&'static str, Parser)> {
-        vec![
-            ("yaml", crate::format::yaml::from_str),
-            ("yml", crate::format::yaml::from_str),
-        ]
-    }
-}
-
-/// Reads every enabled format, letting the file extension decide the parser.
-pub struct Dynamic;
-
-impl Format for Dynamic {
-    const ID: FormatId = FormatId::Dynamic;
-
-    fn parsers() -> Vec<(&'static str, Parser)> {
-        #[allow(unused_mut)]
-        let mut parsers: Vec<(&'static str, Parser)> =
-            vec![("toml", crate::format::toml::from_str)];
-
-        #[cfg(feature = "yaml")]
-        {
-            parsers.push(("yaml", crate::format::yaml::from_str));
-            parsers.push(("yml", crate::format::yaml::from_str));
-        }
-
-        parsers
     }
 }
 
@@ -149,7 +82,9 @@ impl<F: Format> ConfigManager<F> {
         let parsers = F::parsers();
         let (_, parse) = parsers
             .first()
-            .expect("a format defines at least one parser");
+            .ok_or_else(|| ConfigError::UnsupportedFormat {
+                path: PathBuf::from("<in-memory>"),
+            })?;
 
         let root = parse(text).map_err(|source| ConfigError::Parse {
             path: PathBuf::from("<in-memory>"),
@@ -694,6 +629,7 @@ fn seed_defaults_into(root: &mut ConfigValue, bindings: &[ConfigBinding]) {
 /// `Format` type at load.
 fn parsers_for(format: FormatId) -> Vec<(&'static str, Parser)> {
     match format {
+        #[cfg(feature = "toml")]
         FormatId::Toml => Toml::parsers(),
         #[cfg(feature = "yaml")]
         FormatId::Yaml => Yaml::parsers(),

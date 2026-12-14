@@ -1,11 +1,20 @@
+#[cfg(feature = "toml")]
 use std::collections::HashMap;
+#[cfg(feature = "toml")]
 use std::fs;
 
-use super::{ConfigManager, Toml};
+#[cfg(feature = "toml")]
+use super::ConfigManager;
+#[cfg(feature = "toml")]
+use super::Toml;
+#[cfg(feature = "toml")]
 use crate::managed::ConfigError;
+#[cfg(feature = "toml")]
 use crate::{MapResolver, ResolverChain};
+#[cfg(feature = "toml")]
 use tempfile::{Builder, TempDir};
 
+#[cfg(feature = "toml")]
 fn temp_config_dir() -> TempDir {
     Builder::new()
         .prefix("upwell-config-source-")
@@ -13,6 +22,7 @@ fn temp_config_dir() -> TempDir {
         .expect("create isolated config directory")
 }
 
+#[cfg(feature = "toml")]
 fn ambient_sentinels() -> ResolverChain {
     let values = HashMap::from([
         ("AXUM_PORT".to_string(), "49152".to_string()),
@@ -22,6 +32,7 @@ fn ambient_sentinels() -> ResolverChain {
     ResolverChain(vec![Box::new(MapResolver(values))])
 }
 
+#[cfg(feature = "toml")]
 #[test]
 fn exact_file_profiles_override_in_order_and_retain_sources() {
     let directory = temp_config_dir();
@@ -53,6 +64,7 @@ fn exact_file_profiles_override_in_order_and_retain_sources() {
     assert_eq!(manager.sources(), [base, first, second]);
 }
 
+#[cfg(feature = "toml")]
 #[test]
 fn exact_file_requires_a_supported_extension() {
     let directory = temp_config_dir();
@@ -70,6 +82,7 @@ fn exact_file_requires_a_supported_extension() {
     );
 }
 
+#[cfg(feature = "toml")]
 #[test]
 fn explicit_directory_profiles_ignore_environment_resolution() {
     let directory = temp_config_dir();
@@ -85,6 +98,7 @@ fn explicit_directory_profiles_ignore_environment_resolution() {
     assert_eq!(manager.sources().len(), 2);
 }
 
+#[cfg(feature = "toml")]
 #[test]
 fn empty_explicit_chain_ignores_an_in_memory_axum_sentinel() {
     const CONFIG: &str = "[axum]\nport = \"${AXUM_PORT:3000}\"\n";
@@ -107,6 +121,7 @@ fn empty_explicit_chain_ignores_an_in_memory_axum_sentinel() {
     );
 }
 
+#[cfg(feature = "toml")]
 #[test]
 fn empty_explicit_chain_ignores_an_in_memory_profile_sentinel() {
     let root = temp_config_dir();
@@ -132,4 +147,18 @@ fn empty_explicit_chain_ignores_an_in_memory_profile_sentinel() {
     );
     assert_eq!(isolated.get::<String>("value").expect("base value"), "base");
     assert_eq!(isolated.sources(), &[root.path().join("application.toml")]);
+}
+
+#[cfg(not(any(feature = "toml", feature = "yaml")))]
+#[test]
+fn dynamic_without_any_format_rejects_in_memory_documents() {
+    let error = match super::ConfigManager::<super::Dynamic>::from_str("") {
+        Ok(_) => panic!("a build without formats cannot parse a document"),
+        Err(error) => error,
+    };
+
+    assert!(matches!(
+        error,
+        crate::managed::ConfigError::UnsupportedFormat { .. }
+    ));
 }

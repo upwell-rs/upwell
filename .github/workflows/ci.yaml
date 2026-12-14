@@ -96,6 +96,31 @@ jobs:
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo build -p ${{ matrix.crate }} --all-features --locked
 
+  # `upwell-config` must build and lint with no source format enabled, and with each optional
+  # feature alone, so the default `toml` feature never becomes an implicit requirement.
+  config-features:
+    name: Config feature matrix
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *cache
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: cargo clippy -p upwell-config --no-default-features
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        run: cargo clippy -p upwell-config --all-targets --no-default-features --locked -- -D warnings
+      - name: cargo clippy -p upwell-config --no-default-features --features yaml
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        run: cargo clippy -p upwell-config --all-targets --no-default-features --features yaml --locked -- -D warnings
+      - name: cargo clippy -p upwell-config --no-default-features --features di-check
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        run: cargo clippy -p upwell-config --all-targets --no-default-features --features di-check --locked -- -D warnings
+      - name: cargo clippy -p upwell-config --no-default-features --features watch
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        run: cargo clippy -p upwell-config --all-targets --no-default-features --features watch --locked -- -D warnings
+
   # Cross-platform compile coverage for filesystem, task, and protocol code.
   windows:
     name: Windows workspace

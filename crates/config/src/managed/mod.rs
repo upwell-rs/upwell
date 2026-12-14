@@ -7,6 +7,7 @@
 //! shorthand that resolves only when exactly one binding of that type exists.
 
 mod dirs;
+mod formats;
 mod handle;
 mod overlay;
 mod reload;
@@ -58,9 +59,12 @@ impl<T: ConfigProperties> ConfigDefaults for T {
         T::DEFAULTS
     }
 }
+#[cfg(feature = "toml")]
+pub use formats::Toml;
 #[cfg(feature = "yaml")]
-pub use source::Yaml;
-pub use source::{ConfigManager, Dynamic, Format, FormatId, ReloadTriggers, Toml};
+pub use formats::Yaml;
+pub use formats::{Dynamic, Format, FormatId};
+pub use source::{ConfigManager, ReloadTriggers};
 
 /// Errors from loading, merging, and binding configuration.
 #[derive(Debug, thiserror::Error)]

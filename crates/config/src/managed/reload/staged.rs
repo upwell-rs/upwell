@@ -84,7 +84,7 @@ impl StagedReload {
     /// Whether the candidate store has been built. Test-only seam: lets the crate's
     /// unit tests pin that construction is lazy (never during staging) and
     /// exactly-once.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "toml"))]
     pub(super) fn candidate_is_built(&self) -> bool {
         self.candidate.get().is_some()
     }
