@@ -1,17 +1,11 @@
+//! Tests for `ConfigManager` loading with the `toml` format.
+
 use std::collections::HashMap;
 use std::fs;
 
-use super::{ConfigManager, Toml};
-use crate::managed::ConfigError;
+use crate::managed::tests::temp_config_dir;
+use crate::managed::{ConfigError, ConfigManager, Toml};
 use crate::{MapResolver, ResolverChain};
-use tempfile::{Builder, TempDir};
-
-fn temp_config_dir() -> TempDir {
-    Builder::new()
-        .prefix("upwell-config-source-")
-        .tempdir()
-        .expect("create isolated config directory")
-}
 
 fn ambient_sentinels() -> ResolverChain {
     let values = HashMap::from([

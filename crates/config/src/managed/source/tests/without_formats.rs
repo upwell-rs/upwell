@@ -1,0 +1,67 @@
+//! Tests for loading config when no source format feature is enabled.
+
+use std::fs;
+use std::path::PathBuf;
+
+use crate::managed::tests::temp_config_dir;
+use crate::managed::{ConfigError, ConfigManager, Dynamic};
+
+fn rejected_path(result: Result<ConfigManager<Dynamic>, ConfigError>) -> PathBuf {
+    match result {
+        Err(ConfigError::UnsupportedFormat { path }) => path,
+        Err(error) => panic!("unexpected error: {error}"),
+        Ok(_) => panic!("an unreadable config file was silently ignored"),
+    }
+}
+
+#[test]
+fn base_file_without_any_format_is_rejected() {
+    let directory = temp_config_dir();
+    let path = directory.path().join("application.toml");
+
+    fs::write(&path, "value = 1\n").expect("write base config");
+
+    let rejected = rejected_path(ConfigManager::<Dynamic>::load_in_explicit(
+        directory.path(),
+        &[],
+    ));
+
+    assert_eq!(rejected, path);
+}
+
+#[test]
+fn active_profile_file_without_any_format_is_rejected() {
+    let directory = temp_config_dir();
+    let path = directory.path().join("application-cli.yaml");
+
+    fs::write(&path, "value: 1\n").expect("write profile config");
+    fs::write(directory.path().join("application-other.toml"), "").expect("write inactive profile");
+
+    let rejected = rejected_path(ConfigManager::<Dynamic>::load_in_explicit(
+        directory.path(),
+        &[String::from("cli")],
+    ));
+
+    assert_eq!(rejected, path);
+}
+
+#[test]
+fn empty_and_missing_directories_load_without_any_format() {
+    let directory = temp_config_dir();
+    let missing = directory.path().join("missing");
+
+    fs::write(directory.path().join("unrelated.toml"), "").expect("write unrelated file");
+
+    assert!(ConfigManager::<Dynamic>::load_in_explicit(directory.path(), &[]).is_ok());
+    assert!(ConfigManager::<Dynamic>::load_in_explicit(&missing, &[]).is_ok());
+}
+
+#[test]
+fn dynamic_without_any_format_rejects_in_memory_documents() {
+    let error = match ConfigManager::<Dynamic>::from_str("") {
+        Ok(_) => panic!("a build without formats cannot parse a document"),
+        Err(error) => error,
+    };
+
+    assert!(matches!(error, ConfigError::UnsupportedFormat { .. }));
+}

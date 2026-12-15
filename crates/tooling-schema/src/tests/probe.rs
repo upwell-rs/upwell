@@ -61,7 +61,7 @@ fn probe_boundary_rejects_schema_identity_and_success_document_mismatches() {
     let mut missing_identity = ProbeEnvelope::failure(identity.clone(), failure_fixture());
     let mut mismatched = ProbeEnvelope::success(fixture(), identity.clone());
 
-    wrong_schema.schema = semver::Version::new(1, 0, 0);
+    wrong_schema.schema = semver::Version::new(2, 0, 0);
     missing_identity.identity.binary = None;
 
     let ProbeOutcome::Success { document } = &mut mismatched.outcome else {
@@ -73,7 +73,7 @@ fn probe_boundary_rejects_schema_identity_and_success_document_mismatches() {
     assert!(matches!(
         wrong_schema.validate(),
         Err(ProbeValidationError::IncompatibleSchema { actual, .. })
-            if actual == semver::Version::new(1, 0, 0)
+            if actual == semver::Version::new(2, 0, 0)
     ));
     assert!(matches!(
         missing_identity.validate(),

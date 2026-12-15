@@ -170,7 +170,7 @@ fn test_component(id: &str, priority: i32) -> RendererDescriptor {
         RENDERER_ABI_REQUIREMENT
             .parse()
             .expect("ABI requirement parses"),
-        "^0.20".parse().expect("schema requirement parses"),
+        "^1".parse().expect("schema requirement parses"),
         true,
     )
 }

@@ -1,4 +1,5 @@
 use serde::Deserialize;
+use tempfile::{Builder, TempDir};
 use upwell_core::{
     ConditionScalar, ConditionScalarKind, ConfigFactDescriptor, ConfigFactId,
     DependencyObservation, DescriptorSource,
@@ -6,6 +7,14 @@ use upwell_core::{
 use upwell_di::FromContainer;
 
 use super::{Cfg, ConditionFactSource, ConditionFacts, ConfigProperties};
+
+/// A fresh isolated directory for config files, removed when dropped.
+pub(super) fn temp_config_dir() -> TempDir {
+    Builder::new()
+        .prefix("upwell-config-")
+        .tempdir()
+        .expect("create isolated config directory")
+}
 
 #[derive(Deserialize)]
 struct TestConfig;

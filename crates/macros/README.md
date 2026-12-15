@@ -80,9 +80,10 @@ authoritative grammar and behavior reference for declaration fields, lifecycle s
 types and methods, exact Clap defaults, command restrictions, plugin composition, tooling, features,
 and errors.
 
-When `cli` is enabled, every crate containing a named app needs a direct `clap` dependency with
-`derive`, even if that app declares no custom arguments or commands. The macro always generates its
-application-specific bootstrap parser. When `cli` is disabled, it generates only builder and
+When `cli` is enabled, a crate containing a named app needs no direct `clap` dependency: generated
+code reaches Clap through `upwell::clap`, and a crate that adds `clap` itself must resolve to the
+same version. The macro always generates its application-specific bootstrap parser, even if the app
+declares no custom arguments or commands. When `cli` is disabled, it generates only builder and
 typestate lifecycle APIs; `tooling` remains independently available.
 
 ## Internal role

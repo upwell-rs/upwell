@@ -33,7 +33,7 @@ fn cargo_subcommand_reports_the_live_homeledger_application() {
     let stdout = String::from_utf8(output.stdout).expect("command output is UTF-8");
 
     assert!(stdout.contains("Application homeledger (homeledger/rpc)"));
-    assert!(stdout.contains("Framework Upwell 0.20.0"));
+    assert!(stdout.contains(concat!("Framework Upwell ", env!("CARGO_PKG_VERSION"))));
     assert!(stdout.contains("cargo upwell check passed"));
     assert!(output.stderr.is_empty());
 }
@@ -90,7 +90,10 @@ fn json_validation_failure_uses_the_stable_exit_code_and_diagnostic() {
     let report: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("JSON report parses");
 
-    assert_eq!(report["schema"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        report["schema"],
+        upwell_tooling_schema::TOOLING_SCHEMA_VERSION.to_string()
+    );
     assert_eq!(report["outcome"], "validation-failure");
     assert_eq!(report["exit_code"], 1);
     assert_eq!(report["diagnostics"][0]["code"], "upwell/tooling-panic");
@@ -127,7 +130,7 @@ fn inspect_json_and_document_export_are_byte_identical() {
     document.validate().expect("document export validates");
     assert_eq!(
         document.schema,
-        semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("package version is semantic")
+        upwell_tooling_schema::TOOLING_SCHEMA_VERSION
     );
     assert_eq!(document.identity.application, "homeledger");
     assert!(document.resources.iter().any(|resource| {

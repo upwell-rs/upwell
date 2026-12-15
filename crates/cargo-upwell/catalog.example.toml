@@ -50,5 +50,5 @@ pager = true
 output-file = false
 priority = 100
 abi = "^0.1"
-tooling-schema = "^0.20"
+tooling-schema = "^1"
 utf8 = true

@@ -79,14 +79,14 @@ fn canonical_json_round_trips_namespaced_facets() {
         json!({"routes": [{"method": "GET", "path": "/health"}]})
     );
     assert_eq!(decoded.schema, TOOLING_SCHEMA_VERSION);
-    assert_eq!(decoded.schema.to_string(), env!("CARGO_PKG_VERSION"));
+    assert_eq!(decoded.schema.to_string(), "1.0.0");
 }
 
 #[test]
 fn canonical_fixture_is_stable_across_process_boundaries() {
     const EXPECTED: &str = concat!(
         "{\"schema\":\"",
-        env!("CARGO_PKG_VERSION"),
+        "1.0.0",
         "\",\"framework_version\":\"0.20.0\",",
         "\"identity\":{\"application\":\"fixture\",\"package\":null,\"binary\":null,\"source\":null},",
         "\"protocol\":\"test/protocol\",\"cli\":null,\"resources\":[",

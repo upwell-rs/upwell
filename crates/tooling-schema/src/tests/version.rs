@@ -19,23 +19,27 @@ fn tooling_schema_compatibility_uses_semantic_version_requirements() {
     assert!(!envelope.schema_matches(&incompatible));
 }
 
+fn versions(values: &[&str]) -> Vec<Version> {
+    values
+        .iter()
+        .map(|value| value.parse().expect("test version parses"))
+        .collect()
+}
+
+fn documents_with_schema(version: &Version) -> (ToolingDocument, ProbeEnvelope) {
+    let mut document = fixture();
+    let mut envelope = ProbeEnvelope::failure(probe_identity(), failure_fixture());
+
+    document.schema = version.clone();
+    envelope.schema = version.clone();
+
+    (document, envelope)
+}
+
 #[test]
-fn schema_validation_accepts_current_and_later_minor_versions() {
-    let compatible_versions = [
-        TOOLING_SCHEMA_VERSION.clone(),
-        Version::new(
-            TOOLING_SCHEMA_VERSION.major,
-            TOOLING_SCHEMA_VERSION.minor + 1,
-            0,
-        ),
-    ];
-
-    for version in compatible_versions {
-        let mut document = fixture();
-        let mut envelope = ProbeEnvelope::failure(probe_identity(), failure_fixture());
-
-        document.schema = version.clone();
-        envelope.schema = version.clone();
+fn schema_validation_accepts_readable_versions() {
+    for version in versions(&["1.0.0", "1.0.0+build.1", "1.1.0"]) {
+        let (document, envelope) = documents_with_schema(&version);
 
         document
             .validate()
@@ -47,25 +51,9 @@ fn schema_validation_accepts_current_and_later_minor_versions() {
 }
 
 #[test]
-fn schema_validation_rejects_next_major_and_older_minor_versions() {
-    let incompatible_versions = [
-        Version::new(TOOLING_SCHEMA_VERSION.major + 1, 0, 0),
-        Version::new(
-            TOOLING_SCHEMA_VERSION.major,
-            TOOLING_SCHEMA_VERSION
-                .minor
-                .checked_sub(1)
-                .expect("the current schema has an older minor release"),
-            0,
-        ),
-    ];
-
-    for version in incompatible_versions {
-        let mut document = fixture();
-        let mut envelope = ProbeEnvelope::failure(probe_identity(), failure_fixture());
-
-        document.schema = version.clone();
-        envelope.schema = version.clone();
+fn schema_validation_rejects_unreadable_versions() {
+    for version in versions(&["0.20.0", "1.0.0-rc.1", "1.1.0-rc.1", "2.0.0"]) {
+        let (document, envelope) = documents_with_schema(&version);
 
         assert!(matches!(
             document.validate(),
@@ -79,24 +67,19 @@ fn schema_validation_rejects_next_major_and_older_minor_versions() {
 }
 
 #[test]
-fn package_version_parser_rejects_metadata_instead_of_dropping_it() {
-    assert_eq!(
-        crate::parse_package_version("12.34.56"),
-        semver::Version::new(12, 34, 56)
-    );
-    assert!(std::panic::catch_unwind(|| crate::parse_package_version("1.2.3-rc.1")).is_err());
-    assert!(std::panic::catch_unwind(|| crate::parse_package_version("1.2.3+build.1")).is_err());
-}
-
-#[test]
-fn document_boundary_rejects_incompatible_package_schema_versions() {
+fn framework_version_may_be_a_prerelease() {
     let mut document = fixture();
 
-    document.schema = semver::Version::new(1, 0, 0);
+    document.framework_version = String::from("1.0.0-rc.1");
 
-    assert!(matches!(
-        document.validate(),
-        Err(ValidationError::IncompatibleSchema { actual, .. })
-            if actual == semver::Version::new(1, 0, 0)
-    ));
+    document.canonicalize();
+
+    let json = document
+        .to_canonical_json()
+        .expect("document emits canonical JSON");
+    let decoded: ToolingDocument = serde_json::from_str(&json).expect("document deserializes");
+
+    assert_eq!(decoded.framework_version, "1.0.0-rc.1");
+    assert_eq!(decoded, document);
+    decoded.validate().expect("decoded document validates");
 }

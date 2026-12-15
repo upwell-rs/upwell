@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::{Attribute, Expr, Ident, Visibility};
+use syn::{Attribute, Expr, Ident, Path, Visibility};
 
 use super::command::{self, ExpansionInput};
 use super::model::CliDeclarations;
@@ -16,6 +16,20 @@ pub(super) struct CliInput<'a> {
     pub(super) paths: &'a Paths,
     pub(super) declarations: &'a CliDeclarations,
     pub(super) policy: &'a PolicyExpansion,
+}
+
+/// Brings the Clap facade into the calling scope under the name `clap`.
+///
+/// Clap's derives emit relative `clap::` paths beside the facade-rooted ones, so the name has to
+/// resolve where the application is declared. The facade's hidden `clap_scope` module holds only
+/// that name, and the caller sees it through a glob, which loses to an explicit import such as the
+/// caller's own `use upwell::clap;`, so two apps and that import coexist. A glob needs no module or
+/// alias of its own, so it also works inside a function body.
+fn clap_scope(scope: &Path) -> TokenStream {
+    quote! {
+        #[allow(unused_imports)]
+        use #scope::*;
+    }
 }
 
 /// Expands the generated application CLI and typed command dispatcher.
@@ -63,7 +77,8 @@ pub(super) fn expand(input: CliInput<'_>) -> syn::Result<TokenStream> {
     let retain_host_plugin_catalog = input.paths.core("retain_host_plugin_catalog");
     let prepare_cli_context = input.paths.core("prepare_cli_context");
     let selected_plugin_command = input.paths.core("SelectedPluginCliCommand");
-    let clap: syn::Path = syn::parse_quote!(::clap);
+    let clap = input.paths.core("clap");
+    let clap_scope = clap_scope(&input.paths.core("__private::clap_scope"));
     let host = quote!(#ident<#initial>);
     let bootstrap_ident = format_ident!("{}BootstrapArgs", ident, span = ident.span());
     let serve_definition = &input.policy.serve_definition;
@@ -77,6 +92,7 @@ pub(super) fn expand(input: CliInput<'_>) -> syn::Result<TokenStream> {
         entries: &input.declarations.commands,
         bootstrap_context: &bootstrap_context,
         cli_error: &cli_error,
+        clap: &clap,
         dispatch_cli_command: &dispatch_cli_command,
     })?;
     let command_variants = commands.variants;
@@ -260,6 +276,8 @@ pub(super) fn expand(input: CliInput<'_>) -> syn::Result<TokenStream> {
     let process_probe_dispatch = TokenStream::new();
 
     Ok(quote! {
+        #clap_scope
+
         #bootstrap_type
 
         #(#documentation)*

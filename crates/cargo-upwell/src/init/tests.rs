@@ -92,7 +92,7 @@ extension = "txt"
 pager = true
 priority = 42
 abi = "^0.1"
-tooling-schema = "^0.20"
+tooling-schema = "^1"
 "#,
     );
 

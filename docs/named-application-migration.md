@@ -46,9 +46,10 @@ be a string literal. With both features absent it may be an item-scope expressio
 
 ## Dependency Change
 
-Every crate that expands a named app while `cli` is enabled needs a direct Clap dependency, even if
-the app has no `args`, `commands`, or `serve` declaration. Generated bootstrap always derives and
-names `::clap` types.
+A crate that expands a named app needs no direct Clap dependency: generated code reaches Clap
+through `upwell::clap`, and your own code can name Clap types through `upwell::clap` too. A crate
+that adds `clap` itself must resolve to the same version as `upwell::clap`, or the name `clap`
+becomes ambiguous. To add it, use:
 
 ```toml
 clap = { version = "4", features = ["derive"] }

@@ -160,6 +160,16 @@ pub mod tooling {
 #[cfg(not(target_family = "wasm"))]
 #[doc(hidden)]
 pub mod __private {
+    #[cfg(feature = "cli")]
+    pub mod clap_scope {
+        //! Holds only the `clap` name for generated code to glob-import.
+        //!
+        //! Clap's derives find `clap` through the glob, while an application's own
+        //! `use upwell::clap;` still takes precedence over it.
+
+        pub use upwell_app::clap;
+    }
+
     #[cfg(feature = "tooling")]
     pub use upwell_app::tooling::{
         catch_probe_panic, emit_probe_envelope_from_env, install_process_probe_panic_hook,

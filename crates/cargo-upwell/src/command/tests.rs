@@ -44,10 +44,9 @@ fn json_report_is_versioned_and_canonicalizes_diagnostics() {
     let json = report.to_json().expect("command report serializes");
 
     assert_eq!(report.schema, TOOLING_SCHEMA_VERSION);
-    assert_eq!(report.schema.to_string(), env!("CARGO_PKG_VERSION"));
     assert!(json.starts_with(&format!(
         "{{\"schema\":\"{}\",\"command\":\"check\"",
-        env!("CARGO_PKG_VERSION")
+        TOOLING_SCHEMA_VERSION
     )));
     assert!(json.find("fixture/a-first") < json.find("fixture/z-last"));
     assert_eq!(report.diagnostics[0].resources, ["a", "z"]);

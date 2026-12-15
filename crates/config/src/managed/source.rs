@@ -10,13 +10,18 @@ use crate::condition::ResolvedConfig;
 use crate::resolve::{ResolveCtx, ResolvedDependency};
 use crate::{ConfigValue, Resolver, ResolverChain, from_value_in};
 
+use self::files::{
+    merge_file, merge_required_file, merge_stem, parser_for, reject_unreadable_sources,
+    resolve_profiles,
+};
+use super::formats::parsers_for;
 use super::{
     CONFIG_BINDINGS, ConfigBinding, ConfigError, ConfigOverlay, ConfigProperties,
-    DirectoriesResolver,
+    DirectoriesResolver, Dynamic, Format, FormatId,
 };
 
-/// A parser from source text to the normalized config tree.
-type Parser = fn(&str) -> Result<ConfigValue, crate::TemplateError>;
+/// The source path reported for errors on documents parsed from memory.
+const IN_MEMORY_SOURCE: &str = "<in-memory>";
 
 /// Which automatic reload triggers a [`ConfigManager`] requests, beyond manual reloads through
 /// the application runtime. The daemon reads these at `serve`/`run` and spawns the matching
@@ -38,75 +43,6 @@ impl Default for ReloadTriggers {
             watch: false,
             debounce: Duration::from_millis(250),
         }
-    }
-}
-
-/// Which source format(s) a [`ConfigManager`] reads. Retained as runtime data so the
-/// daemon knows how to re-read on reload even after the `Format` type is erased.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FormatId {
-    Toml,
-    Yaml,
-    Dynamic,
-}
-
-/// A config source format: the file extensions it owns (and their parsers), in
-/// precedence order. The type parameter on [`ConfigManager`] is what makes
-/// `ConfigManager<Toml>` only try `.toml` while `ConfigManager<Dynamic>` tries all.
-pub trait Format: 'static {
-    /// The runtime tag recorded on a manager built with this format.
-    const ID: FormatId;
-
-    /// The `(extension, parser)` pairs this format loads, highest precedence last
-    /// (so later files override earlier on merge).
-    fn parsers() -> Vec<(&'static str, Parser)>;
-}
-
-/// Reads only TOML (`application.toml`).
-pub struct Toml;
-
-impl Format for Toml {
-    const ID: FormatId = FormatId::Toml;
-
-    fn parsers() -> Vec<(&'static str, Parser)> {
-        vec![("toml", crate::format::toml::from_str)]
-    }
-}
-
-/// Reads only YAML (`application.yaml` / `.yml`).
-#[cfg(feature = "yaml")]
-pub struct Yaml;
-
-#[cfg(feature = "yaml")]
-impl Format for Yaml {
-    const ID: FormatId = FormatId::Yaml;
-
-    fn parsers() -> Vec<(&'static str, Parser)> {
-        vec![
-            ("yaml", crate::format::yaml::from_str),
-            ("yml", crate::format::yaml::from_str),
-        ]
-    }
-}
-
-/// Reads every enabled format, letting the file extension decide the parser.
-pub struct Dynamic;
-
-impl Format for Dynamic {
-    const ID: FormatId = FormatId::Dynamic;
-
-    fn parsers() -> Vec<(&'static str, Parser)> {
-        #[allow(unused_mut)]
-        let mut parsers: Vec<(&'static str, Parser)> =
-            vec![("toml", crate::format::toml::from_str)];
-
-        #[cfg(feature = "yaml")]
-        {
-            parsers.push(("yaml", crate::format::yaml::from_str));
-            parsers.push(("yml", crate::format::yaml::from_str));
-        }
-
-        parsers
     }
 }
 
@@ -149,10 +85,12 @@ impl<F: Format> ConfigManager<F> {
         let parsers = F::parsers();
         let (_, parse) = parsers
             .first()
-            .expect("a format defines at least one parser");
+            .ok_or_else(|| ConfigError::UnsupportedFormat {
+                path: PathBuf::from(IN_MEMORY_SOURCE),
+            })?;
 
         let root = parse(text).map_err(|source| ConfigError::Parse {
-            path: PathBuf::from("<in-memory>"),
+            path: PathBuf::from(IN_MEMORY_SOURCE),
             source,
         })?;
 
@@ -167,6 +105,10 @@ impl<F: Format> ConfigManager<F> {
     /// `application-<profile>.<ext>`, each overriding the previous. Profiles come from
     /// `UPWELL_PROFILES` (comma-separated) first, then `profiles`. A missing file is
     /// skipped; a malformed one is an error.
+    ///
+    /// When no source format is enabled, a directory without `application` or active profile
+    /// files still loads as an empty tree, but one holding such a file (of any extension) is
+    /// rejected with [`ConfigError::UnsupportedFormat`] instead of silently running on defaults.
     #[instrument(target = "upwell::config", level = "debug", skip(dir, profiles), fields(dir = %dir.display()))]
     pub fn load_in(dir: &Path, profiles: &[String]) -> Result<Self, ConfigError> {
         Self::load_in_with_resolvers(dir, profiles, ResolverChain::env_default())
@@ -247,6 +189,10 @@ impl<F: Format> ConfigManager<F> {
         let mut sources = Vec::new();
 
         debug!(target: "upwell::config", profiles = ?active, "loading config");
+
+        if parsers.is_empty() {
+            reject_unreadable_sources(dir, active)?;
+        }
 
         merge_stem(&mut root, dir, "application", &parsers, &mut sources)?;
 
@@ -689,80 +635,6 @@ fn seed_defaults_into(root: &mut ConfigValue, bindings: &[ConfigBinding]) {
     }
 }
 
-/// The `(extension, parser)` pairs for a runtime [`FormatId`] — the reload-time
-/// counterpart of [`Format::parsers`], which is only reachable through the erased
-/// `Format` type at load.
-fn parsers_for(format: FormatId) -> Vec<(&'static str, Parser)> {
-    match format {
-        FormatId::Toml => Toml::parsers(),
-        #[cfg(feature = "yaml")]
-        FormatId::Yaml => Yaml::parsers(),
-        #[cfg(not(feature = "yaml"))]
-        FormatId::Yaml => vec![],
-        FormatId::Dynamic => Dynamic::parsers(),
-    }
-}
-
-/// Merges a single source file into `root`, selecting the parser by the file's
-/// extension. A source with no matching parser is skipped.
-fn merge_file(
-    root: &mut ConfigValue,
-    path: &Path,
-    parsers: &[(&'static str, Parser)],
-) -> Result<(), ConfigError> {
-    let extension = path.extension().and_then(|ext| ext.to_str());
-
-    let Some((_, parse)) = parsers.iter().find(|(ext, _)| Some(*ext) == extension) else {
-        trace!(target: "upwell::config", path = %path.display(), "no parser for source extension, skipping");
-
-        return Ok(());
-    };
-
-    let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let parsed = parse(&text).map_err(|source| ConfigError::Parse {
-        path: path.to_path_buf(),
-        source,
-    })?;
-
-    merge_into(root, parsed);
-
-    Ok(())
-}
-
-fn parser_for(path: &Path, parsers: &[(&'static str, Parser)]) -> Result<Parser, ConfigError> {
-    let extension = path.extension().and_then(|extension| extension.to_str());
-
-    parsers
-        .iter()
-        .find(|(candidate, _)| Some(*candidate) == extension)
-        .map(|(_, parser)| *parser)
-        .ok_or_else(|| ConfigError::UnsupportedFormat {
-            path: path.to_path_buf(),
-        })
-}
-
-fn merge_required_file(
-    root: &mut ConfigValue,
-    path: &Path,
-    parser: Parser,
-) -> Result<(), ConfigError> {
-    let text = std::fs::read_to_string(path).map_err(|source| ConfigError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    let parsed = parser(&text).map_err(|source| ConfigError::Parse {
-        path: path.to_path_buf(),
-        source,
-    })?;
-
-    merge_into(root, parsed);
-
-    Ok(())
-}
-
 /// Navigates a dotted `path` through `root`, creating an empty table for each missing
 /// segment, and returns a mutable reference to the node at that path. Returns `None` if a
 /// segment traverses a non-table (a conflicting scalar/array already occupies the path).
@@ -791,60 +663,6 @@ fn ensure_path_mut<'a>(root: &'a mut ConfigValue, path: &str) -> Option<&'a mut 
     Some(current)
 }
 
-/// Combines `UPWELL_PROFILES` (consulted first) with the explicitly supplied
-/// profiles, preserving order.
-fn resolve_profiles(explicit: &[String], resolvers: &ResolverChain) -> Vec<String> {
-    let mut profiles = Vec::new();
-
-    if let Some(value) = resolvers.resolve("UPWELL_PROFILES") {
-        let from_resolvers = value
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-
-        profiles.extend(from_resolvers);
-    }
-
-    profiles.extend(explicit.iter().cloned());
-
-    profiles
-}
-
-/// Merges every present `stem.<ext>` file under `dir` into `root`, in parser order.
-fn merge_stem(
-    root: &mut ConfigValue,
-    dir: &Path,
-    stem: &str,
-    parsers: &[(&'static str, Parser)],
-    sources: &mut Vec<PathBuf>,
-) -> Result<(), ConfigError> {
-    for (ext, parse) in parsers {
-        let path = dir.join(format!("{stem}.{ext}"));
-
-        if !path.exists() {
-            trace!(target: "upwell::config", path = %path.display(), "config file absent, skipping");
-
-            continue;
-        }
-
-        let text = std::fs::read_to_string(&path).map_err(|source| ConfigError::Io {
-            path: path.clone(),
-            source,
-        })?;
-        let parsed = parse(&text).map_err(|source| ConfigError::Parse {
-            path: path.clone(),
-            source,
-        })?;
-
-        merge_into(root, parsed);
-        sources.push(path.clone());
-
-        debug!(target: "upwell::config", path = %path.display(), "merged config file");
-    }
-
-    Ok(())
-}
-
 /// Deep-merges `overlay` into `base`: tables recurse key-by-key, every other value
 /// (scalar or array) replaces the base value wholesale.
 pub(super) fn merge_into(base: &mut ConfigValue, overlay: ConfigValue) {
@@ -865,6 +683,8 @@ pub(super) fn merge_into(base: &mut ConfigValue, overlay: ConfigValue) {
         }
     }
 }
+
+mod files;
 
 #[cfg(test)]
 mod tests;

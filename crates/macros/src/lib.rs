@@ -452,7 +452,7 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// | `cli` | reserved-slot block | Customizes framework-owned Clap arguments and the generated serve command. |
 /// | `args` | `{ field: Type, ... }` | Flattens application-owned global `clap::Args` groups. |
 /// | `commands` | `{ name: Type, namespace: { ... }, ... }` | Declares typed leaf commands and nested command namespaces. |
-/// | `upwell` | path | Overrides the generated core-framework path; normally omit it when using the `upwell` facade. |
+/// | `upwell` | path | Overrides the generated core-framework path; normally omit it when using the `upwell` facade. It must name the `upwell` crate, or a module that re-exports all of it with `pub use upwell::*;`. |
 /// | `setup` | `= path` or `(context) { ... }` | Defines the setup callback. |
 /// | `configure` | `= path` or `(context, builder) { ... }` | Defines the first builder callback. |
 /// | `before_build` | `= path` or `(context, builder) { ... }` | Defines the final callback before preparation and validation. |
@@ -586,8 +586,10 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// path, such as `HostApiUsersCommand`. All these types have the host's visibility. A public host's
 /// argument and leaf-command types must therefore also be publicly usable.
 ///
-/// Every crate expanding a named app while `cli` is enabled needs a direct Clap dependency because
-/// generated code derives and names `::clap` types; a transitive Upwell dependency is not enough:
+/// A crate expanding a named app needs no direct Clap dependency: generated code reaches Clap
+/// through `upwell::clap`, and your own code can name Clap types through `upwell::clap` too. A
+/// crate that adds `clap` itself must resolve to the same version as `upwell::clap`, or the name
+/// `clap` becomes ambiguous. To add it, use:
 ///
 /// ```toml
 /// clap = { version = "4", features = ["derive"] }
@@ -790,7 +792,7 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// | Feature | Present | Absent |
 /// |---|---|---|
-/// | `cli` *(default)* | Generates Clap types, bootstrap, command dispatch, `run`, and `run_with`; requires direct Clap. | Generates only typestate lifecycle/builder APIs; no parser or `CliCommand` surface. |
+/// | `cli` *(default)* | Generates Clap types, bootstrap, command dispatch, `run`, and `run_with`. | Generates only typestate lifecycle/builder APIs; no parser or `CliCommand` surface. |
 /// | `tooling` | Generates the callable/private process probe and prepared-plan projection. | No probe entry or tooling document projection from the host. |
 /// | `di-check` *(facade default)* | `services` emits `Wired` assertions and component macros emit compile-time provider bounds. | Runtime preparation still validates the effective graph; `services` has no effect. |
 /// | `watch` | Config managers can start requested file watchers. | `watch: true` remains a valid manager request but is logged and ignored at startup. |

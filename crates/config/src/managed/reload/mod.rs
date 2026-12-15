@@ -229,5 +229,5 @@ impl ConfigReloader {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "toml"))]
 mod tests;

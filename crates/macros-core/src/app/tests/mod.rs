@@ -1346,3 +1346,5 @@ fn generated_run_recognizes_exact_hidden_probe_contract_before_clap() {
 }
 
 mod builder;
+#[cfg(feature = "cli")]
+mod clap;
