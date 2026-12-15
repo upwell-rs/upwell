@@ -1,16 +1,19 @@
 //! `Fresh<H>`: a dependency constructed anew on every request.
 
-use std::{collections::HashMap, future::Future, marker::PhantomData, sync::Arc};
+use std::collections::HashMap;
+use std::future::Future;
+use std::marker::PhantomData;
+use std::sync::Arc;
 
 use upwell_core::{Cardinality, DependencyDescriptor, ResolutionMode};
 
+use crate::construct::{dependency_of, short_name};
+use crate::container::{ScopeResolverSlot, construct_fresh_boxed};
+use crate::descriptors::component::from_boxed;
+use crate::error::Error;
+use crate::registry::selection::selects_direct_component;
 use crate::{
     ComponentConstructionContext, FromContainer, Injectable, ProviderDescriptor, ScopeContainer,
-    construct::{dependency_of, short_name},
-    container::{ScopeResolverSlot, construct_fresh_boxed},
-    descriptors::component::from_boxed,
-    error::Error,
-    registry::selection::selects_direct_component,
 };
 
 /// A dependency handle that always re-runs factory-backed targets.
@@ -43,6 +46,16 @@ where
     }
 
     /// Reconstructs the target without reading or replacing scoped caches.
+    ///
+    /// A factory may rebuild its own component this way as long as it stops doing so. Builds nested
+    /// in each other may hold up to 8 repeats, counted together over all components among them, and
+    /// the next repeat fails. The limit counts repeats, not depth, so a cycle of a few dozen
+    /// components can exhaust the thread's stack before reaching it.
+    ///
+    /// # Errors
+    ///
+    /// The error of the failed construction; [`Error::ConstructionCycle`] when the target's
+    /// factory keeps rebuilding it, directly or through other components, past that limit.
     pub async fn create(&self) -> crate::Result<H> {
         let scope = self.scope.resolve()?;
 

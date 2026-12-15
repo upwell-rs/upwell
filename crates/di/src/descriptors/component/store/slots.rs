@@ -1,3 +1,5 @@
+//! The dense per-slot store of a scope opened from a prepared layout.
+
 use std::any::TypeId;
 use std::future::Future;
 use std::ptr;
@@ -6,6 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::super::{Injectable, ProviderDescriptor};
 use super::{BoxedComponent, from_boxed};
+use crate::container::Construction;
 use crate::error::Error;
 use crate::layout::{
     ContainerKind, EntryPlan, ProviderSlot, SlotIdx, SlotLayout, SlotPositions, SlotRef,
@@ -205,9 +208,13 @@ impl SlotStore {
     /// Concurrent calls for the same slot run one build and wait for it. The output is checked
     /// as [`insert_at`](Self::insert_at) checks it. A slot the store does not declare is
     /// rejected before it is built.
+    ///
+    /// `requested` names the component a request asked for that needs `slot`. A request from a
+    /// factory this slot already waits for fails with [`Error::ConstructionCycle`].
     pub(crate) async fn build_later(
         &self,
         slot: SlotIdx,
+        requested: Option<&'static str>,
         build: impl Future<Output = crate::Result<BoxedComponent>>,
     ) -> crate::Result<()> {
         if self.is_built(slot) {
@@ -225,8 +232,11 @@ impl SlotStore {
             });
         }
 
-        self.later()[slot.index()]
-            .get_or_try_init(|| async { self.checked(slot, build.await?) })
+        let cell = &self.later()[slot.index()];
+        let construction = Construction::of_component(cell, self.layout.spec(slot).component.name);
+        let _waiting = construction.wait(requested)?;
+
+        cell.get_or_try_init(|| construction.run(async { self.checked(slot, build.await?) }))
             .await?;
 
         Ok(())

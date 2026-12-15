@@ -1,3 +1,6 @@
+//! Transition plans: the per-node actions and in-place bindings that move the runtime from
+//! one effective graph to another.
+
 use std::collections::BTreeSet;
 
 use upwell_core::RuntimeGenerationId;
@@ -208,6 +211,9 @@ pub(super) fn plan_with_invalidations(
     Ok(planner.into_plan(diff))
 }
 
+/// Whether a demand is a single, non-optional, non-dynamic live dependency. Optional
+/// demands are excluded because an absent target leaves no live cell to republish, so
+/// the consumer is replaced; see [`DependencyDemand::rebindable`].
 pub(super) fn is_live(demand: &DependencyDemand) -> bool {
     demand.observation == upwell_core::DependencyObservation::Live
         && demand.cardinality == upwell_core::Cardinality::One

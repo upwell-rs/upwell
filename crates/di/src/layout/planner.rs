@@ -458,6 +458,7 @@ impl<R: Fn(ScopeId, ScopeId) -> bool> Planner<'_, R> {
         let dependencies = dependencies?;
 
         Ok(TransientPlan {
+            component,
             factory,
             provider,
             dependencies,

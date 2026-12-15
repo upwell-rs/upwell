@@ -42,9 +42,13 @@ async fn other() -> Other {
     Other
 }
 
-/// Declares a `TestScope` component descriptor function `$name` built by factory `$factory`.
+/// Declares a `TestScope` component descriptor function `$name` built by factory `$factory`,
+/// declaring the factory's parameters as its dependencies, or those `$dependencies` lists.
 macro_rules! scoped {
     ($name:ident, $ty:ty, $id:literal, $factory:ident) => {
+        scoped!($name, $ty, $id, $factory, || factory_dependencies($factory));
+    };
+    ($name:ident, $ty:ty, $id:literal, $factory:ident, $dependencies:expr) => {
         fn $name() -> ComponentDescriptor {
             fn factories() -> &'static [ComponentFactoryDescriptor] {
                 const {
@@ -52,7 +56,7 @@ macro_rules! scoped {
                         id: $id,
                         construct: |cx| dispatch_factory($factory, cx),
                         construct_ready: None,
-                        dependencies: || factory_dependencies($factory),
+                        dependencies: $dependencies,
                         role: ComponentFactoryRole::Explicit,
                         scopes: &[],
                     }]
@@ -115,6 +119,47 @@ fn entry_plan_under(
         .expect("an empty selection model validates");
 
     layout.plan_entry(targets, &selection, |_, _| true, unplanned)
+}
+
+/// A scope of `components` whose opening built none of them.
+async fn unbuilt(components: &[ComponentDescriptor]) -> Arc<ScopeContainer> {
+    let layout = Arc::new(plan(components));
+
+    open(&layout, Some(&entry_plan(&layout, &[]))).await
+}
+
+/// The layout of a [`SameNameScope`] of `components` opened under the [`TestScope`] that
+/// `parent_layout` plans with `parent_components`.
+fn child_layout(
+    parent_layout: &Arc<crate::SlotLayout>,
+    parent_components: &[ComponentDescriptor],
+    components: &[ComponentDescriptor],
+) -> Arc<crate::SlotLayout> {
+    let effective = [parent_components, components].concat();
+    let selection =
+        crate::registry::ProviderSelectionModel::new(&effective, Vec::new(), HashMap::new())
+            .expect("the components select no providers");
+
+    Arc::new(
+        crate::SlotLayout::plan(
+            SameNameScope::KEY,
+            &[],
+            components,
+            &HashMap::from([(TestScope::ID, Arc::clone(parent_layout))]),
+            &selection,
+            |_, _| true,
+        )
+        .expect("the child scope plans"),
+    )
+}
+
+/// Resolves `H` from `scope` on a task of its own.
+fn resolving<H: crate::Injectable + Send>(
+    scope: &Arc<ScopeContainer>,
+) -> tokio::task::JoinHandle<crate::Result<Option<H>>> {
+    let scope = Arc::clone(scope);
+
+    tokio::spawn(async move { scope.resolve::<H>().await })
 }
 
 fn builds() -> [usize; 3] {
@@ -254,21 +299,7 @@ async fn a_child_builds_the_parent_slots_its_planned_factories_read() {
 
     child_branch.scope = SameNameScope::KEY;
 
-    let order = [leaf_descriptor(), child_branch];
-    let selection =
-        crate::registry::ProviderSelectionModel::new(&order, Vec::new(), HashMap::new())
-            .expect("the components select no providers");
-    let child_layout = Arc::new(
-        crate::SlotLayout::plan(
-            SameNameScope::KEY,
-            &[],
-            &[child_branch],
-            &HashMap::from([(TestScope::ID, Arc::clone(&parent_layout))]),
-            &selection,
-            |_, _| true,
-        )
-        .expect("the child scope plans"),
-    );
+    let child_layout = child_layout(&parent_layout, &[leaf_descriptor()], &[child_branch]);
     let parent = open(&parent_layout, Some(&entry_plan(&parent_layout, &[]))).await;
 
     let child = open_under(Arc::clone(&parent), registry(), &child_layout, None)
@@ -287,11 +318,15 @@ async fn a_child_builds_the_parent_slots_its_planned_factories_read() {
     ));
 }
 
+mod cycles;
 mod declared;
 mod deferred;
+mod deferred_building;
 mod eager;
 mod extract;
 mod fresh;
+mod open_scopes;
 mod providers;
 mod seeds;
+mod transient_cycles;
 mod transients;

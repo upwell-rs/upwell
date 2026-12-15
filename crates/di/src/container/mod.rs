@@ -1,15 +1,19 @@
-use std::{
-    any::{Any, TypeId},
-    sync::{Arc, Weak},
-};
+//! Scope containers: the built instances of one scope over those of the scopes enclosing it, and
+//! how they are opened, resolved from and built.
+
+use std::any::{Any, TypeId};
+use std::sync::{Arc, Weak};
 
 use upwell_core::{Resolver, ResolverCtx, ResolverSet, ScopeKey};
 
-use crate::descriptors::{Component, Injectable, component::ScopeStore};
+use crate::descriptors::component::ScopeStore;
+use crate::descriptors::{Component, Injectable};
 
 mod candidate;
 mod hot_update;
+mod hydration;
 mod live;
+mod nesting;
 mod on_demand;
 mod open;
 mod order;
@@ -21,6 +25,7 @@ mod seed;
 mod selected;
 mod snapshot;
 mod transient;
+mod waits;
 
 pub use order::topological_sort;
 pub(crate) use resolver_slot::ScopeResolverSlot;
@@ -29,6 +34,7 @@ pub(crate) use transient::{
     construct_fresh_boxed, construct_planned_transient, construct_transient,
     construct_transient_provider,
 };
+pub(crate) use waits::Construction;
 
 /// One scope's constructed instances, layered over an optional parent scope.
 ///

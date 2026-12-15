@@ -1,3 +1,5 @@
+//! The error every fallible operation of the DI engine returns.
+
 use thiserror::Error;
 
 use upwell_core::ScopeId;
@@ -8,15 +10,17 @@ mod details;
 mod scope_lists;
 
 pub use details::{
-    AmbiguousEnclosingPlacement, DeferredTransientDependency, InvalidFreshDependency,
-    ProviderComponentMissing, ProviderOrderCycle, ProviderOrderSourceTraitMismatch,
-    ProviderOrderTargetTraitMismatch, ScopeUnreachableDependency, ScopeUnreachableProvider,
-    ScopeViolation,
+    AmbiguousEnclosingPlacement, ConstructionCycle, DeferredTransientDependency,
+    InvalidFreshDependency, ProviderComponentMissing, ProviderOrderCycle,
+    ProviderOrderSourceTraitMismatch, ProviderOrderTargetTraitMismatch, ScopeUnreachableDependency,
+    ScopeUnreachableProvider, ScopeViolation,
 };
 pub use scope_lists::{DeclaredScopeMismatch, RepeatedScope};
 
 /// Errors from the DI engine: graph validation and component construction.
 #[derive(Debug, Error)]
+#[must_use]
+#[non_exhaustive]
 pub enum Error {
     #[error("duplicate component id: {0}")]
     DuplicateComponentId(String),
@@ -230,6 +234,20 @@ pub enum Error {
         component: &'static str,
         scope: &'static str,
     },
+
+    /// A factory waited for a component that cannot be built before the factory itself
+    /// finishes: it asked a [`Lazy`](crate::Lazy) or an open scope for a component that needs
+    /// the one it builds, directly or through the factories another task is running.
+    ///
+    /// The request that would complete the cycle fails with this error instead of waiting. A
+    /// transient component and a [`Fresh`](crate::Fresh) rebuild are never waited for. Builds of
+    /// them nested in each other may hold up to 8 repeats, counted together over all components
+    /// among them, and the request for the next repeat fails with this error.
+    ///
+    /// A [`Deferred`](crate::Deferred) dependency, read once construction is over, breaks such a
+    /// cycle.
+    #[error("{0}")]
+    ConstructionCycle(Box<ConstructionCycle>),
 
     /// A scope was opened with a seed for a component one of its factories builds.
     #[error(

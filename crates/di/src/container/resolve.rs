@@ -15,12 +15,24 @@ impl ScopeContainer {
     /// Returns the registered component of type `T` as its handle (`Arc<T>` by
     /// default, or the by-value handle for a `#[component(by_value)]` type),
     /// resolved through this scope and its parents.
+    ///
+    /// This never builds or waits: it returns what is built so far, and `None` for a component
+    /// the scope's opening left out until something resolves it. A component read while its
+    /// [`Deferred`](crate::Deferred) cycle is still being built can hold a deferred dependency
+    /// whose target is not there yet; [`Deferred::try_get`](crate::Deferred::try_get) then
+    /// returns `None` and [`Deferred::get`](crate::Deferred::get) panics. Use
+    /// [`resolve`](Self::resolve) to build what is missing and wait for the whole cycle.
     pub fn get<T: Component>(&self) -> Option<T::Handle> {
         self.resolve_built::<T::Handle>()
     }
 
     /// Resolves `H` through this scope then each parent, or — if `H::Target` is a
     /// `Transient` — constructs a fresh instance.
+    ///
+    /// # Errors
+    ///
+    /// The error of a failed construction; [`ConstructionCycle`](crate::Error::ConstructionCycle)
+    /// when called from a factory whose component `H` needs.
     pub async fn resolve<H: Injectable>(self: &Arc<Self>) -> crate::Result<Option<H>> {
         let target = TypeId::of::<H::Target>();
 

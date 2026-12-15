@@ -4,7 +4,7 @@ use std::sync::Arc;
 use upwell_core::{Cardinality, ResolutionMode};
 
 use super::{SlotIdx, SlotLayout};
-use crate::descriptors::{ComponentFactoryDescriptor, ProviderDescriptor};
+use crate::descriptors::{ComponentDescriptor, ComponentFactoryDescriptor, ProviderDescriptor};
 
 /// Where a built instance, or one of its provider aliases, sits in a scope's slots.
 ///
@@ -66,6 +66,7 @@ pub(crate) struct ProvidedRef {
 /// adopts, whether or not the capture is declared.
 #[derive(Debug)]
 pub(crate) struct TransientPlan {
+    pub(crate) component: ComponentDescriptor,
     pub(crate) factory: &'static ComponentFactoryDescriptor,
     pub(crate) provider: Option<ProviderDescriptor>,
     pub(crate) dependencies: Box<[PlannedDependency]>,

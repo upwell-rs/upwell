@@ -102,6 +102,25 @@ fn di_failures_use_stable_component_and_underlying_type_identities() {
 }
 
 #[test]
+fn a_construction_cycle_failure_has_its_own_code() {
+    let error = crate::Error::Di(upwell_di::Error::ConstructionCycle(Box::new(
+        upwell_di::ConstructionCycle {
+            components: vec!["a", "b"],
+        },
+    )));
+    let failure = ToolingProbeError::Lifecycle(crate::PhaseError::new(
+        crate::LifecyclePhase::Prepare,
+        error,
+    ))
+    .failure();
+
+    assert_eq!(
+        failure.diagnostics[0].code,
+        "upwell/tooling-construction-cycle"
+    );
+}
+
+#[test]
 fn ambiguous_enclosing_placement_failures_name_consumer_type_and_scopes() {
     let first = upwell_core::ScopeId::new("fixture/first").expect("valid first scope identity");
     let second = upwell_core::ScopeId::new("fixture/second").expect("valid second scope identity");
