@@ -279,7 +279,20 @@ None
   HTTP behaviour keeps its coverage.
 - **T1.1:** `TestCall::open()` does not bind the scope into an outer invocation context.
   Tests that read `Current<T>` while the scope opens use `call` / `run`, which enter the
-  context.
+  context. Since review fix f235394, a deferred container opened inside `TestCall::enter` does
+  bind into that context (through `EntryScope::establish`).
+- **T1 review fix (f235394, rows F3/F4):** the test protocol needed two additions to
+  `upwell-app`'s `ScopeBuilder`: the public `open_when_needed_bound` (defer an entry
+  that plans nothing; otherwise bind the seed only when the opening reads it) and the
+  `#[doc(hidden)]` `try_run_as(target, work)` (`try_run` with a protocol's own invocation
+  target). `open_when_needed` moved with them into `opener/when_needed.rs`. Both are additive
+  and protocol-neutral; the user approved both (Q13) and asked for the shorter name. `TestCall` now holds an
+  `EntryScope` as RPC does and gained `begin()`. Noticed: HTTP (`crates/axum/src/request_scope.rs`)
+  opens on first use through `open_with_bound_seed`, not `open_when_needed`, so an HTTP request
+  that injects only a singleton may still open a container. Follow-up, part of the
+  backend-agnostic upwell-http work (and listed in the deferred-findings issue of #519): check
+  whether such an HTTP request opens a container; if it does, switch `request_scope.rs` to
+  `open_when_needed_bound` and add the contract to `allocation_contracts/http.rs`.
 - **T1.3:** dropped the axum-only tests and checks from `tests/session_parents/`:
   - `routing.rs::without_a_parent_layer_a_request_parent_is_ignored`;
   - `routing.rs::a_request_no_route_matches_never_reaches_a_parent_layer`;
@@ -303,7 +316,10 @@ None
   the neutral `.component`/`.entry` path, and T3.2 carries the original into
   `crates/rpc/tests/`.
 - **T1.4 (`allocation_contracts`):** `ws.rs` was renamed to `request.rs` and runs on the test
-  protocol. `mod http` is gated on `feature = "axum"` until T3.2 moves it.
+  protocol. `mod http` is gated on `feature = "axum"` until T3.2 moves it. The per-message
+  WebSocket allocation contracts of the old `ws.rs` are no longer measured in the core: T3.2
+  must carry the original (`git show 8f819ab:tests/allocation_contracts/ws.rs`) into
+  `crates/axum/tests/allocation_contracts/` next to `http.rs` (review row F19).
 - **T1 verification:** fmt and the CI clippy are clean. The workspace nextest run gave 2130 of
   2131 passing. The one failure, `cargo-upwell::completions fish_registration_…`, also fails on
   an unmodified `release/1.0.0` checkout with the local fish 4.9.3, so it comes from the
