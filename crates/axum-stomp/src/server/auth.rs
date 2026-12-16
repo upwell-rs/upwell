@@ -512,7 +512,6 @@ pub(super) fn check_root_dependencies(
     Ok(())
 }
 
-#[cfg(feature = "di-check")]
 impl upwell_axum::Provided<StompPrincipal> for upwell_axum::Wiring {}
 
 #[cfg(test)]

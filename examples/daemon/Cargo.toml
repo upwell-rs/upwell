@@ -11,7 +11,7 @@ workspace = true
 
 [dependencies]
 upwell = { path = "../..", features = ["tracing-subscriber", "tooling"] }
-upwell-rpc = { workspace = true, features = ["di-check", "tracing-subscriber", "tooling"] }
+upwell-rpc = { workspace = true, features = ["tracing-subscriber", "tooling"] }
 clap.workspace = true
 tokio = { workspace = true }
 serde = { workspace = true }

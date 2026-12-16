@@ -14,12 +14,13 @@ use arc_swap::ArcSwap;
 // The axum extractors are used only by the REST handler bodies below, which the macros gate out on
 // wasm; the `axum` re-export doesn't exist on wasm, so the imports are gated with their uses.
 use upwell::component;
+use upwell_axum::CodecError;
 #[cfg(not(target_family = "wasm"))]
 use upwell_axum::axum::Json;
 #[cfg(not(target_family = "wasm"))]
 use upwell_axum::axum::extract::Path;
-use upwell_axum::*;
-use upwell_axum_stomp::*;
+use upwell_axum::prelude::*;
+use upwell_axum_stomp::prelude::*;
 
 /// One chat message: which room it belongs to, who sent it, and its text.
 #[dto]

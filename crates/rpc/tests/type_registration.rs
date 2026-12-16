@@ -76,11 +76,11 @@ async fn start() -> MemoryServer {
 }
 
 fn enc<T: serde::Serialize>(value: &T) -> Vec<u8> {
-    postcard::to_allocvec(value).unwrap()
+    postcard::to_allocvec(value).expect("the value serializes with postcard")
 }
 
 fn dec<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
-    postcard::from_bytes(bytes).unwrap()
+    postcard::from_bytes(bytes).expect("the bytes decode with postcard")
 }
 
 #[tokio::test]

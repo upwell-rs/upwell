@@ -137,6 +137,7 @@ filter = '''
   | binary_id(=upwell::scopes_strict)
   | binary_id(=upwell::scopes_eager)
   | binary_id(=upwell-axum::scopes_eager_http)
+  | binary_id(=upwell::request_seeds)
   | binary_id(=upwell-axum::request_seeds)
   | binary_id(=upwell::scopes_reload)
   | binary_id(=upwell-rpc::status_codes)

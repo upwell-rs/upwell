@@ -111,9 +111,8 @@ impl Injectable for StompSession {
     }
 }
 
-/// Under `di-check`, both are framework-seeded into every message scope (as `BoxedComponent`
+/// Both are framework-seeded into every message scope (as `BoxedComponent`
 /// seeds, no registered factory), so the compile-time checker treats them as always provided.
-#[cfg(feature = "di-check")]
 mod di_check {
     use super::{StompHeaders, StompSession};
 

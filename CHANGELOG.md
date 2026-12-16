@@ -29,11 +29,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The facade modules `upwell::daemon`, `upwell::axum`, `upwell::jobs` and `upwell::transport`
   are removed; use `upwell_rpc`, `upwell_axum` (and `upwell_axum_json_ws`, `upwell_axum_stomp`),
   `upwell_jobs` and `upwell_rpc::transport`.
-- `upwell::Request`, `upwell::Connection` (the RPC scopes) and `upwell::scope::{Request,
-  Connection}` are removed; use `upwell_rpc::scope::{Request, Connection}`. The transport
-  re-exports at the facade root (`TcpTransport`, `MemoryClient`, `CallResult`, ...) are removed
-  too; use `upwell_rpc::transport`. `upwell::{StatusCode, PredefinedCode, Flags, StreamEncode,
-  StreamDecode, ...}` stay.
+- `upwell::scope::{Request, Connection}` (the RPC scopes) are removed; use
+  `upwell_rpc::scope::{Request, Connection}`. The transport re-exports at the facade root
+  (`Transport`, `TcpTransport`, `Connection` (the transport trait), `MemoryClient`, `CallResult`,
+  `PeerInfo`, ...) are removed too; use `upwell_rpc::transport`. `upwell::{StatusCode,
+  PredefinedCode, Flags, StreamEncode, StreamDecode, ...}` stay.
+- `upwell::axum::stomp_client::*` is now `upwell_axum_stomp::{StompStatus, StompClientTransport,
+  StompConnectOptions}`.
+- The protocol crates' DI-check `Provided` impls (`RequestMeta`, the websocket metas, `TopicBus`,
+  `Publisher`, `JobScheduler`, `StompPrincipal`, `StompHeaders`, `StompSession`, `PeerInfo`) are now
+  unconditional, so no `di-check` feature needs enabling on protocol crates for the facade's
+  default `di-check`.
 - The deprecated `upwell::daemon::{Daemon, DaemonBuilder}` aliases are removed.
 - The `facade` features of `upwell-rpc`, `upwell-axum`, `upwell-jobs` and their macro crates are
   removed.
