@@ -262,7 +262,7 @@ impl AxumAppBuilder for AppBuilder<Axum> {
 
         self.protocol_mut().ws_registrations.push(WsRegistration {
             path,
-            #[cfg(feature = "tooling")]
+            #[cfg(upwell_tooling)]
             source: upwell_core::DescriptorSource::caller(),
             protocol: std::any::TypeId::of::<P>(),
             protocol_name: std::any::type_name::<P>(),

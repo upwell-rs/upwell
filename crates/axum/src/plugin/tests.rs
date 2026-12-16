@@ -1,4 +1,26 @@
-#[cfg(feature = "tooling")]
+/// Regression for a mismatch hidden by feature unification: upwell-app's `tooling` on (from any
+/// crate) and this crate's own `tooling` off must still project Axum facts, not the generic hook
+/// default. Exercised by `cargo test -p upwell-axum --features upwell-app/tooling`.
+#[cfg(upwell_tooling)]
+#[test]
+fn tooling_override_is_active_whenever_upwell_app_tooling_is() {
+    let document = upwell_app::App::<super::Axum>::builder("axum-tooling-feature")
+        .config_source(upwell_config::ConfigManager::<upwell_config::Dynamic>::empty())
+        .prepare()
+        .expect("Axum prepares")
+        .tooling_document()
+        .expect("Axum tooling projects");
+    let label = document
+        .resources
+        .iter()
+        .find(|resource| resource.id == "protocol:upwell/axum")
+        .and_then(|resource| resource.display.as_ref())
+        .and_then(|display| display.label.as_deref());
+
+    assert_eq!(label, Some("Axum HTTP"));
+}
+
+#[cfg(upwell_tooling)]
 #[test]
 fn prepared_axum_projects_only_retained_controller_and_middleware_facts() {
     let document = upwell_app::App::<super::Axum>::builder("axum-tooling")
@@ -44,7 +66,7 @@ fn prepared_axum_projects_only_retained_controller_and_middleware_facts() {
     );
 }
 
-#[cfg(feature = "tooling")]
+#[cfg(upwell_tooling)]
 #[test]
 fn prepared_axum_projects_static_http_routes_without_building_runtime() {
     struct ToolingController;
@@ -172,7 +194,7 @@ fn prepared_axum_projects_static_http_routes_without_building_runtime() {
     );
 }
 
-#[cfg(all(feature = "tooling", feature = "openapi"))]
+#[cfg(all(upwell_tooling, feature = "openapi"))]
 #[test]
 fn prepared_axum_projects_enabled_openapi_routes_beside_controller_routes() {
     let config = upwell_config::ConfigManager::<upwell_config::Toml>::from_str(
@@ -211,7 +233,7 @@ fn prepared_axum_projects_enabled_openapi_routes_beside_controller_routes() {
     }));
 }
 
-#[cfg(all(feature = "tooling", feature = "ws"))]
+#[cfg(all(upwell_tooling, feature = "ws"))]
 #[test]
 fn prepared_axum_projects_websocket_path_and_protocol_identity() {
     use std::sync::Arc;

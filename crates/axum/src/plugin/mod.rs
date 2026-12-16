@@ -77,7 +77,7 @@ type WsMount = Box<
 #[cfg(feature = "ws")]
 struct WsRegistration {
     path: String,
-    #[cfg(feature = "tooling")]
+    #[cfg(upwell_tooling)]
     source: upwell_core::DescriptorSource,
     protocol: std::any::TypeId,
     protocol_name: &'static str,
@@ -91,11 +91,11 @@ struct WsRegistration {
 /// One validated WebSocket endpoint and the exact route plan retained from preparation.
 #[cfg(feature = "ws")]
 struct PreparedWsRegistration {
-    #[cfg(feature = "tooling")]
+    #[cfg(upwell_tooling)]
     path: String,
-    #[cfg(feature = "tooling")]
+    #[cfg(upwell_tooling)]
     protocol_name: &'static str,
-    #[cfg(feature = "tooling")]
+    #[cfg(upwell_tooling)]
     source: upwell_core::DescriptorSource,
     controllers: Vec<crate::ws::WsControllerDescriptor>,
     mount: WsMount,
@@ -107,11 +107,11 @@ pub struct PreparedAxum {
     middleware: Vec<MiddlewareApplier>,
     parent_layers: Vec<MiddlewareApplier>,
     request_seeds: RequestSeeds,
-    #[cfg(feature = "tooling")]
+    #[cfg(upwell_tooling)]
     base_prefix: String,
     #[cfg(feature = "ws")]
     ws_registrations: Vec<PreparedWsRegistration>,
-    #[cfg(feature = "tooling")]
+    #[cfg(upwell_tooling)]
     mounted_routes: Vec<tooling::MountedRoute>,
 }
 
@@ -225,11 +225,11 @@ impl ProtocolDefinition for Axum {
 
                 crate::ws::validate_unique_destinations(&controllers, registration.protocol_name)?;
                 prepared.push(PreparedWsRegistration {
-                    #[cfg(feature = "tooling")]
+                    #[cfg(upwell_tooling)]
                     path: registration.path,
-                    #[cfg(feature = "tooling")]
+                    #[cfg(upwell_tooling)]
                     protocol_name: registration.protocol_name,
-                    #[cfg(feature = "tooling")]
+                    #[cfg(upwell_tooling)]
                     source: registration.source,
                     controllers,
                     mount: registration.mount,
@@ -249,7 +249,7 @@ impl ProtocolDefinition for Axum {
             crate::openapi::validate_config(&config)?;
         }
 
-        #[cfg(feature = "tooling")]
+        #[cfg(upwell_tooling)]
         let mounted_routes = tooling::mounted_routes(_context);
 
         Ok(PreparedAxum {
@@ -257,11 +257,11 @@ impl ProtocolDefinition for Axum {
             middleware: self.middleware,
             parent_layers: self.parent_layers,
             request_seeds: self.request_seeds,
-            #[cfg(feature = "tooling")]
+            #[cfg(upwell_tooling)]
             base_prefix,
             #[cfg(feature = "ws")]
             ws_registrations,
-            #[cfg(feature = "tooling")]
+            #[cfg(upwell_tooling)]
             mounted_routes,
         })
     }
@@ -396,7 +396,7 @@ impl PreparedProtocol for PreparedAxum {
         Ok(axum)
     }
 
-    #[cfg(feature = "tooling")]
+    #[cfg(upwell_tooling)]
     fn tooling(&self, contributions: &mut upwell_app::ToolingContributions) {
         tooling::project(self, contributions);
     }
@@ -436,7 +436,7 @@ mod seeds;
 #[cfg(test)]
 mod tests;
 mod timeout;
-#[cfg(feature = "tooling")]
+#[cfg(upwell_tooling)]
 pub(crate) mod tooling;
 
 /// Configured serving for a built axum app.

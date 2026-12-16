@@ -65,6 +65,22 @@ pub trait PreparedProtocol: Send + 'static {
     fn build(self, runtime: &AppRuntime) -> Result<Self::Runtime, Self::Error>;
 
     /// Describes stable protocol-owned facts retained by this prepared state.
+    ///
+    /// This hook exists only under upwell-app's `tooling` feature, which any crate in the graph
+    /// may turn on. Gate an override on that feature, not on one of the protocol crate's own: a
+    /// local feature can stay off while the hook exists, and the protocol then silently shows as a
+    /// generic "Protocol". upwell-app's build script publishes the feature to dependents' build
+    /// scripts as `DEP_UPWELL_APP_TOOLING`; emit a cfg from it and gate the override on that cfg:
+    ///
+    /// ```ignore
+    /// // build.rs of a protocol crate that depends on upwell-app directly.
+    /// fn main() {
+    ///     println!("cargo::rustc-check-cfg=cfg(upwell_tooling)");
+    ///     if std::env::var_os("DEP_UPWELL_APP_TOOLING").is_some() {
+    ///         println!("cargo::rustc-cfg=upwell_tooling");
+    ///     }
+    /// }
+    /// ```
     #[cfg(feature = "tooling")]
     fn tooling(&self, contributions: &mut crate::ToolingContributions) {
         contributions.display(crate::ResourceDisplay {

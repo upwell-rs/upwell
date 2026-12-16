@@ -9,6 +9,10 @@ repository.workspace = true
 homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
+# Not a native library: `links` lets build.rs publish whether `tooling` is on to the build scripts of
+# protocol crates (as `DEP_UPWELL_APP_TOOLING`), so their `PreparedProtocol::tooling` overrides
+# follow this crate's feature rather than a local one that feature unification can leave off.
+links = "upwell-app"
 
 [lints]
 workspace = true

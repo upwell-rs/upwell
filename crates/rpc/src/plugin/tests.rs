@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-#[cfg(feature = "tooling")]
+#[cfg(upwell_tooling)]
 use upwell_app::tooling_schema::RelationshipKind;
 use upwell_app::{App, ProtocolDefinition, ScopeParent};
 use upwell_config::{ConfigManager, Dynamic};
@@ -125,7 +125,7 @@ fn rpc_scope_topology_declares_connection_and_request_path() {
     assert_eq!(request.parents(), [ScopeParent::of::<ConnectionScope>()]);
 }
 
-#[cfg(feature = "tooling")]
+#[cfg(upwell_tooling)]
 #[test]
 fn prepared_rpc_projects_only_retained_service_and_route_facts() {
     let document = App::<Rpc>::builder("rpc-tooling")
@@ -175,6 +175,28 @@ fn prepared_rpc_projects_only_retained_service_and_route_facts() {
             })
             .all(|relationship| relationship.kind == RelationshipKind::Contains)
     );
+}
+
+/// Regression for a mismatch hidden by feature unification: upwell-app's `tooling` on (from any
+/// crate) and this crate's own `tooling` off must still project RPC facts, not the generic hook
+/// default. Exercised by `cargo test -p upwell-rpc --features upwell-app/tooling`.
+#[cfg(upwell_tooling)]
+#[test]
+fn tooling_override_is_active_whenever_upwell_app_tooling_is() {
+    let document = App::<Rpc>::builder("rpc-tooling-feature")
+        .config_source(ConfigManager::<Dynamic>::empty())
+        .prepare()
+        .expect("RPC prepares")
+        .tooling_document()
+        .expect("RPC tooling projects");
+    let label = document
+        .resources
+        .iter()
+        .find(|resource| resource.id == "protocol:upwell/rpc")
+        .and_then(|resource| resource.display.as_ref())
+        .and_then(|display| display.label.as_deref());
+
+    assert_eq!(label, Some("RPC"));
 }
 
 #[tokio::test]

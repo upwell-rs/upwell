@@ -61,6 +61,8 @@ hybrid-registry = ["upwell-axum-macros/hybrid-registry"]
 yaml = ["upwell-app/yaml", "upwell-config/yaml"]
 watch = ["upwell-app/watch", "upwell-config/watch"]
 tracing-subscriber = ["upwell-app/tracing-subscriber"]
+# Turns on upwell-app's `tooling`. The tooling override follows upwell-app's feature (the
+# `upwell_tooling` cfg from build.rs), so it is active whichever crate enables it.
 tooling = ["upwell-app/tooling"]
 # OpenAPI 3.1 spec generation via utoipa. Turns on the `ToSchema` derive on `#[dto]`, the
 # `#[utoipa::path]` emission on routes, the operation/schema linkme slices, and the served
