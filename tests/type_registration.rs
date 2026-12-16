@@ -4,20 +4,35 @@
 //! methods are split across two `impl` blocks still registers once.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use upwell::{component, entry, methods};
+use upwell::{AppError, Startup, component, entry, methods};
 use upwell_test_utils::protocol::{TestApp as App, TestProtocolServer, TestRequest};
 use upwell_test_utils::{deadline, ok};
 
-/// A component whose methods come from two separate `impl` blocks.
+/// A component whose methods come from two separate `impl` blocks. Each block registers a
+/// startup hook that bumps its own counter, so a block that contributes nothing is visible.
 #[component]
-struct TypedSvc;
+struct TypedSvc {
+    #[default]
+    first_started: AtomicUsize,
+    #[default]
+    second_started: AtomicUsize,
+}
 
 #[methods]
 impl TypedSvc {
     /// First block.
     fn increment(&self, n: u32) -> u32 {
         n + 1
+    }
+
+    /// Registered by the first block.
+    #[hook(Startup)]
+    async fn first_startup(&self) -> Result<(), AppError> {
+        self.first_started.fetch_add(1, Ordering::SeqCst);
+
+        Ok(())
     }
 }
 
@@ -26,6 +41,14 @@ impl TypedSvc {
     /// Second block on the same type.
     fn double(&self, n: u32) -> u32 {
         n * 2
+    }
+
+    /// Registered by the second block.
+    #[hook(Startup)]
+    async fn second_startup(&self) -> Result<(), AppError> {
+        self.second_started.fetch_add(1, Ordering::SeqCst);
+
+        Ok(())
     }
 }
 
@@ -48,6 +71,7 @@ fn builder() -> upwell::AppBuilder<upwell_test_utils::protocol::TestProtocol> {
 #[tokio::test]
 async fn component_by_type_registers_all_method_blocks() {
     let app = builder().build().await.expect("build app");
+    let svc = app.container().get::<TypedSvc>().expect("component built");
     let server = TestProtocolServer::start(app).await;
     let conn = server.connect().await;
 
@@ -68,6 +92,16 @@ async fn component_by_type_registers_all_method_blocks() {
     .expect("double call succeeds");
 
     assert_eq!(second, 20, "second block");
+    assert_eq!(
+        svc.first_started.load(Ordering::SeqCst),
+        1,
+        "first block's startup hook registered"
+    );
+    assert_eq!(
+        svc.second_started.load(Ordering::SeqCst),
+        1,
+        "second block's startup hook registered"
+    );
 
     server.shutdown([conn]).await;
 }
