@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use std::sync::atomic::Ordering;
 
-use upwell::daemon::App;
 use upwell::{AppError, Deferred, EntryKey, ScopeOpener};
+use upwell_test_utils::protocol::TestApp as App;
 
 use upwell_test_utils::ok;
 

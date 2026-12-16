@@ -1,5 +1,3 @@
-#![cfg(feature = "daemon")]
-
 //! End-to-end tests for application-declared `#[scope]` types: their place in the topology,
 //! their parameters as injectable values, and instances opened through `ScopeOpener`.
 //!
@@ -18,10 +16,10 @@ mod opener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use upwell::daemon::App;
 use upwell::scope::Root;
 use upwell::{AppError, ScopeOpener, component, entry, methods, scope};
 use upwell_test_utils::ok;
+use upwell_test_utils::protocol::TestApp as App;
 
 /// Counts [`Unused`] builds across every test of this binary.
 static UNUSED_BUILDS: AtomicUsize = AtomicUsize::new(0);

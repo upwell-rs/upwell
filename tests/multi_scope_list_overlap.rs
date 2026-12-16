@@ -1,4 +1,3 @@
-#![cfg(feature = "daemon")]
 #![allow(dead_code)]
 
 //! A scope list naming a scope and one of its descendants fails preparation, as two scoped
@@ -6,9 +5,9 @@
 
 extern crate upwell as fork;
 
-use upwell::daemon::App;
 use upwell::scope::Root;
 use upwell::{component, scope};
+use upwell_test_utils::protocol::TestApp as App;
 
 /// The outer scope.
 #[scope(parents = [Root])]

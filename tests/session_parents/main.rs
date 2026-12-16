@@ -1,13 +1,11 @@
-#![cfg(feature = "axum")]
-
-//! End-to-end tests for HTTP request scopes opened under an application scope the app picks
-//! per request: `Singleton -> Session -> HttpRequest`.
+//! End-to-end tests for request scopes opened under an application scope the app picks per
+//! request, over the test protocol: `Singleton -> Session -> TestRequest`.
 //!
-//! [`Session`] lists [`HttpRequest`] among its children, so a request may open under the root
-//! or under a session. [`Sessions`], a parent middleware, opens one durable [`Session`] per
-//! `x-user` header, caches it, and hands it to the request as a [`RequestParent`]; a request
-//! without the header opens under the root. [`SessionClient`] counts how often a session builds
-//! it, and [`Stamp`] names the runtime generation a reader resolved on.
+//! [`Session`] lists [`TestRequest`] among its children, so a request may open under a session
+//! or under the test connection. [`Sessions`] opens one durable [`Session`] per user and caches
+//! it; a request for a user opens under that user's session, and a request without one opens
+//! under a fresh connection. [`SessionClient`] counts how often a session builds it, and
+//! [`Stamp`] names the runtime generation a reader resolved on.
 
 use std::collections::HashMap;
 use std::fs;
@@ -17,24 +15,16 @@ use std::sync::{Arc, Mutex};
 
 use serde::Deserialize;
 use tempfile::TempDir;
-use upwell::axum::axum::Extension;
-use upwell::axum::axum::Router;
-use upwell::axum::axum::body::{self, Body};
-use upwell::axum::axum::extract::Request as RawRequest;
-use upwell::axum::axum::http::{HeaderValue, StatusCode};
-use upwell::axum::axum::middleware::{self as axum_middleware, Next};
-use upwell::axum::axum::response::Response;
-use upwell::axum::prelude::*;
-use upwell::axum::tower::ServiceExt;
-use upwell::axum::{AxumMiddleware, RequestParent};
 use upwell::config::Toml;
 use upwell::context::{Current, Scoped};
 use upwell::scope::Root;
 use upwell::{
-    AppBuilder, AppRuntime, Cfg, ConfigManager, OpenScope, ScopeOpener, component, config, methods,
-    scope, when,
+    AppBuilder, AppRuntime, Cfg, ConfigManager, OpenScope, RunError, ScopeOpener, TryScopeWork,
+    component, config, methods, scope, when,
 };
 use upwell_config::ResolverChain;
+use upwell_test_utils::ok;
+use upwell_test_utils::protocol::{TestApp, TestProtocol, TestProtocolServer, TestRequest};
 
 mod ends;
 mod generations;
@@ -42,20 +32,14 @@ mod placements;
 mod routing;
 mod validation;
 
-/// The header naming the caller whose session a request runs under.
-const USER: &str = "x-user";
-
 /// How many [`SessionClient`]s every session built, across this binary.
 static CLIENT_BUILDS: AtomicUsize = AtomicUsize::new(0);
-
-/// How many requests reached the [`Sessions`] parent middleware, across this binary.
-static PARENT_CALLS: AtomicUsize = AtomicUsize::new(0);
 
 /// The user the last [`EagerProbe`] saw, or `root` without a session.
 static EAGER_SAW: Mutex<Option<String>> = Mutex::new(None);
 
 /// One user's session: a durable scope requests may open under.
-#[scope(parents = [Root], generations = durable, children = [HttpRequest])]
+#[scope(parents = [Root], generations = durable, children = [TestRequest])]
 pub struct Session {
     user: String,
 }
@@ -105,7 +89,7 @@ impl SessionClient {
 
 /// A request-scoped view of the request's session, if it runs under one, and of the stamp of
 /// its generation.
-#[component(scope = HttpRequest)]
+#[component(scope = TestRequest)]
 struct RequestView {
     client: Option<Arc<SessionClient>>,
     stamp: Arc<Stamp>,
@@ -123,7 +107,7 @@ impl RequestView {
 }
 
 /// An eager request-scoped component recording the session it saw.
-#[component(scope = HttpRequest, eager)]
+#[component(scope = TestRequest, eager)]
 struct EagerProbe {}
 
 #[methods]
@@ -144,7 +128,7 @@ struct SessionReader {
     client: Scoped<Session, Arc<SessionClient>>,
 }
 
-/// The parent middleware: one cached [`Session`] per user.
+/// One cached [`Session`] per user.
 #[component]
 struct Sessions {
     #[default]
@@ -206,61 +190,6 @@ impl Sessions {
     }
 }
 
-impl AxumMiddleware for Sessions {
-    async fn handle(&self, mut request: RawRequest, next: Next) -> Response {
-        PARENT_CALLS.fetch_add(1, Ordering::SeqCst);
-
-        let user = request
-            .headers()
-            .get(USER)
-            .and_then(|value| value.to_str().ok())
-            .map(str::to_owned);
-
-        if let Some(user) = user {
-            let session = self.session(&user).await;
-
-            request
-                .extensions_mut()
-                .insert(RequestParent::new(&session));
-        }
-
-        next.run(request).await
-    }
-}
-
-/// Routes reporting the session and generation a request saw.
-#[controller(path = "/session")]
-struct SessionController;
-
-#[handlers]
-impl SessionController {
-    #[get("/view")]
-    async fn view(&self, Inject(view): Inject<Arc<RequestView>>) -> String {
-        view.describe()
-    }
-
-    #[get("/client")]
-    async fn client(&self, Inject(client): Inject<Option<Arc<SessionClient>>>) -> String {
-        client.map_or_else(|| String::from("root"), |client| client.user.clone())
-    }
-}
-
-/// A route reading the session through [`SessionReader`], registered only by the tests that
-/// register the reader.
-#[controller(path = "/scoped")]
-struct ScopedController;
-
-#[handlers]
-impl ScopedController {
-    #[get("/read")]
-    async fn read(&self, Inject(reader): Inject<Arc<SessionReader>>) -> String {
-        match reader.client.get().await {
-            Ok(client) => client.user.clone(),
-            Err(_) => String::from("outside"),
-        }
-    }
-}
-
 /// Whether [`Watcher`] is enabled.
 #[config(path = "gate")]
 #[derive(Deserialize)]
@@ -269,7 +198,7 @@ struct GateCfg {
 }
 
 /// A request-scoped value only an accessor reads.
-#[component(scope = HttpRequest)]
+#[component(scope = TestRequest)]
 struct RequestValue {
     #[default]
     label: String,
@@ -297,37 +226,6 @@ struct Watcher {
 #[component(scope = Session)]
 struct SessionWatcher {
     watcher: Option<Arc<Watcher>>,
-}
-
-/// Routes building a session's [`SessionWatcher`] and reading through the watcher it kept.
-#[controller(path = "/watch")]
-struct WatchController;
-
-#[handlers]
-impl WatchController {
-    #[get("/warm")]
-    async fn warm(&self, Inject(watcher): Inject<Option<Arc<SessionWatcher>>>) -> String {
-        match watcher.and_then(|watcher| watcher.watcher.clone()) {
-            Some(_) => String::from("watching"),
-            None => String::from("unwatched"),
-        }
-    }
-
-    /// Reads through the session's watcher without injecting anything request-scoped, so only
-    /// an opening at once lets its accessor find the request scope.
-    #[get("/read")]
-    async fn read(&self, Extension(parent): Extension<RequestParent>) -> String {
-        let watcher = parent
-            .container()
-            .get::<SessionWatcher>()
-            .and_then(|session| session.watcher.clone())
-            .expect("the session kept its watcher");
-
-        match watcher.value.get().await {
-            Ok(value) => value.label.clone(),
-            Err(error) => format!("failed: {error}"),
-        }
-    }
 }
 
 /// A config directory holding `value`.
@@ -363,84 +261,90 @@ fn write_config(dir: &Path, value: u32, gate: Gate) {
     .expect("write config");
 }
 
-/// The app serving the session routes from the config in `dir`, without a parent layer.
-fn app(dir: &Path) -> AppBuilder<Axum> {
+/// The app with the session components and the config in `dir`.
+fn app(dir: &Path) -> AppBuilder<TestProtocol> {
     let config = ConfigManager::<Toml>::load_in_with_resolvers(dir, &[], ResolverChain::empty())
         .expect("load config");
 
-    upwell::App::<Axum>::builder("test-session-parents")
+    TestApp::builder("test-session-parents")
         .config_source(config)
         .config::<StampCfg>("stamp")
         .scope::<Session>()
-        .controller::<SessionController>()
         .component::<Stamp>()
         .component::<SessionClient>()
         .component::<RequestView>()
 }
 
-/// [`app`] with [`Sessions`] as its parent middleware.
-fn with_sessions(dir: &Path) -> AppBuilder<Axum> {
-    app(dir).parent_middleware::<Sessions>()
+/// [`app`] with the [`Sessions`] cache.
+fn with_sessions(dir: &Path) -> AppBuilder<TestProtocol> {
+    app(dir).component::<Sessions>()
 }
 
-async fn build(builder: AppBuilder<Axum>) -> (Router, AppRuntime) {
+/// An application serving on the test protocol.
+struct Served {
+    server: TestProtocolServer,
+    runtime: AppRuntime,
+}
+
+async fn build(builder: AppBuilder<TestProtocol>) -> Served {
     let app = builder.build().await.expect("app builds");
     let runtime = app.runtime().clone();
+    let server = TestProtocolServer::start(app).await;
 
-    (app.protocol().router().clone(), runtime)
+    Served { server, runtime }
 }
 
-/// The status and body a GET to `uri` answers with, as `user` when one is given.
-async fn send(router: &Router, uri: &str, user: Option<&'static str>) -> (StatusCode, String) {
-    let mut request = RawRequest::builder()
-        .uri(uri)
-        .body(Body::empty())
-        .expect("the request is valid");
-
-    if let Some(user) = user {
-        request
-            .headers_mut()
-            .insert(USER, HeaderValue::from_static(user));
+impl Served {
+    /// The session cache, a singleton of the application.
+    fn sessions(&self) -> Arc<Sessions> {
+        self.runtime
+            .root()
+            .get::<Sessions>()
+            .expect("the session cache is a singleton")
     }
 
-    let response = router
-        .clone()
-        .oneshot(request)
+    /// Runs `work` in a request scope under the session of `user`, or without one under a
+    /// connection opened now, so it runs on the current generation.
+    async fn try_run<W, Targets>(
+        &self,
+        user: Option<&str>,
+        work: W,
+    ) -> Result<W::Output, RunError<W::Error>>
+    where
+        W: TryScopeWork<Targets>,
+    {
+        match user {
+            Some(user) => {
+                let session = self.sessions().session(user).await;
+
+                self.server
+                    .driver()
+                    .requests()
+                    .builder(TestRequest)
+                    .under(&session)
+                    .try_run(work)
+                    .await
+            }
+            None => self.server.connect().await.call(work).await,
+        }
+    }
+
+    /// What the request view reports for a request of `user`.
+    async fn view(&self, user: Option<&str>) -> String {
+        self.try_run(
+            user,
+            |view: Arc<RequestView>| async move { ok(view.describe()) },
+        )
         .await
-        .expect("the router is infallible");
-    let status = response.status();
-    let body = body::to_bytes(response.into_body(), usize::MAX)
+        .expect("the request runs")
+    }
+
+    /// The user of the session client a request of `user` injects optionally, or `root`.
+    async fn client(&self, user: Option<&str>) -> String {
+        self.try_run(user, |client: Option<Arc<SessionClient>>| async move {
+            ok(client.map_or_else(|| String::from("root"), |client| client.user.clone()))
+        })
         .await
-        .expect("the body reads");
-
-    (
-        status,
-        String::from_utf8(body.to_vec()).expect("the body is UTF-8"),
-    )
-}
-
-/// The body of a successful GET to `uri`, as `user` when one is given.
-async fn get(router: &Router, uri: &str, user: Option<&'static str>) -> String {
-    let (status, body) = send(router, uri, user).await;
-
-    assert_eq!(status, StatusCode::OK, "GET {uri} succeeds: {body}");
-
-    body
-}
-
-/// Middleware putting a [`RequestParent`] into every request, registered as plain global
-/// middleware rather than a parent layer.
-async fn stray_parent(mut request: RawRequest, next: Next) -> Response {
-    let sessions = request
-        .extensions()
-        .get::<Arc<Sessions>>()
-        .map(Arc::clone)
-        .expect("the test installs the session cache");
-    let session = sessions.session("stray").await;
-
-    request
-        .extensions_mut()
-        .insert(RequestParent::new(&session));
-
-    next.run(request).await
+        .expect("the request runs")
+    }
 }

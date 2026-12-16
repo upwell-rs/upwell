@@ -6,16 +6,16 @@
 
 use super::*;
 
-/// A scope under the root that requests never open under, ranked below `HttpRequest`.
+/// A scope under the root that requests never open under, ranked below `TestRequest`.
 #[scope(parents = [Root], rank = 50)]
 pub struct Batch;
 
-/// A scope under the root that requests never open under, ranked above `HttpRequest`.
+/// A scope under the root that requests never open under, ranked above `TestRequest`.
 #[scope(parents = [Root], rank = 250)]
 pub struct Archive;
 
 /// A second scope requests may open under, beside [`Session`].
-#[scope(parents = [Root], generations = durable, children = [HttpRequest])]
+#[scope(parents = [Root], generations = durable, children = [TestRequest])]
 pub struct Workspace;
 
 /// Declares a component labelled by the scope that built it, placed in `$first` by its
@@ -63,7 +63,7 @@ fn label_of<T>(value: Option<&Arc<T>>, label: impl Fn(&T) -> &'static str) -> &'
 }
 
 /// A request component reading every twice-placed cache optionally.
-#[component(scope = HttpRequest)]
+#[component(scope = TestRequest)]
 struct CacheView {
     batch_first: Option<Arc<BatchFirst>>,
     session_first: Option<Arc<SessionFirst>>,
@@ -82,35 +82,38 @@ impl CacheView {
 }
 
 /// A request component reading the cache placed in both scopes requests open under.
-#[component(scope = HttpRequest)]
+#[component(scope = TestRequest)]
 struct SharedView {
     shared: Option<Arc<Shared>>,
 }
 
-/// A route reporting what [`CacheView`] resolved.
-#[controller(path = "/caches")]
-struct CacheController;
+/// What [`CacheView`] resolved for a request of `user`.
+async fn view(served: &Served, user: Option<&str>) -> String {
+    served
+        .try_run(
+            user,
+            |view: Arc<CacheView>| async move { ok(view.describe()) },
+        )
+        .await
+        .expect("the request runs")
+}
 
-#[handlers]
-impl CacheController {
-    #[get("/view")]
-    async fn view(&self, Inject(view): Inject<Arc<CacheView>>) -> String {
-        view.describe()
-    }
-
-    #[get("/param")]
-    async fn param(&self, Inject(cache): Inject<Option<Arc<BatchFirst>>>) -> String {
-        label_of(cache.as_ref(), |cache| cache.label).to_owned()
-    }
+/// The label of the [`BatchFirst`] a request of `user` injects optionally.
+async fn param(served: &Served, user: Option<&str>) -> String {
+    served
+        .try_run(user, |cache: Option<Arc<BatchFirst>>| async move {
+            ok(label_of(cache.as_ref(), |cache| cache.label).to_owned())
+        })
+        .await
+        .expect("the request runs")
 }
 
 /// [`with_sessions`] with every scope and twice-placed component of this module.
-fn with_placements(dir: &Path) -> AppBuilder<Axum> {
+fn with_placements(dir: &Path) -> AppBuilder<TestProtocol> {
     with_sessions(dir)
         .scope::<Batch>()
         .scope::<Archive>()
         .scope::<Workspace>()
-        .controller::<CacheController>()
         .component::<BatchFirst>()
         .component::<SessionFirst>()
         .component::<ArchiveFirst>()
@@ -120,20 +123,20 @@ fn with_placements(dir: &Path) -> AppBuilder<Axum> {
 #[tokio::test]
 async fn a_request_reads_the_session_placement_in_either_registration_order() {
     let dir = config_dir(1);
-    let (router, _runtime) = build(with_placements(dir.path())).await;
+    let served = build(with_placements(dir.path())).await;
 
     assert_eq!(
-        get(&router, "/caches/view", Some("ned")).await,
+        view(&served, Some("ned")).await,
         "Session,Session,Session",
         "a request under a session reads the session's placement"
     );
     assert_eq!(
-        get(&router, "/caches/view", None).await,
+        view(&served, None).await,
         "none,none,none",
         "a request under the root reads none"
     );
-    assert_eq!(get(&router, "/caches/param", Some("ned")).await, "Session");
-    assert_eq!(get(&router, "/caches/param", None).await, "none");
+    assert_eq!(param(&served, Some("ned")).await, "Session");
+    assert_eq!(param(&served, None).await, "none");
 }
 
 #[tokio::test]
