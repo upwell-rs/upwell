@@ -22,7 +22,7 @@ di-check = ["di", "upwell-di/di-check"]
 
 [dependencies]
 upwell-client = { workspace = true }
-thiserror = "2"
+thiserror = { workspace = true }
 futures = { workspace = true }
 serde = { workspace = true }
 postcard = { workspace = true }
