@@ -209,7 +209,7 @@ None
   - [x] **T1.5 — Split the trybuild cases** — tier: standard; depends on: T1.1; files:
     `tests/ui.rs`, `tests/ui/**`; port core cases to the test protocol and regenerate their
     `.stderr`, and list the protocol cases for T3 to move; done when: `cargo nextest run -p upwell --test ui` passes
-- [ ] **T2 — Codec, stream codec and status types move into upwell-client** — tier: standard;
+- [x] **T2 — Codec, stream codec and status types move into upwell-client** — tier: standard;
   depends on: T1; files: `crates/client/**`, `crates/transport/**`, codec imports in
   `crates/axum/src/**`, `src/lib.rs` (re-export source only); done when:
   `cargo tree -p upwell-client -e normal` lists no `upwell-transport`, `just test` and the CI clippy
