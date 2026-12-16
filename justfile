@@ -79,6 +79,7 @@ test:
     just test-critical
     just test-extended
     just test-ui
+    just test-feature-gates
     just test-doc
 
 test-critical:
@@ -110,6 +111,10 @@ test-extended:
 test-ui:
     cargo nextest run -p upwell --all-features --locked --test ui
     cargo nextest run -p upwell-rpc --all-features --locked --test ui
+
+# --all-features also enables the protocol crates' own `tooling`, masking a cfg that ignores upwell-app/tooling.
+test-feature-gates:
+    cargo nextest run -p upwell-rpc -p upwell-axum --lib --features upwell-app/tooling --locked
 
 test-doc:
     cargo test --doc --workspace --all-features --locked

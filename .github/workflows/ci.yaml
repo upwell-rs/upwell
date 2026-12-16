@@ -205,6 +205,8 @@ jobs:
         run: cargo nextest archive --workspace --all-features --locked --archive-file nextest-linux.tar.zst
       - name: Compile-fail UI tests
         run: just test-ui
+      - name: Protocol tooling cfg follows upwell-app/tooling
+        run: cargo nextest run -p upwell-rpc -p upwell-axum --lib --features upwell-app/tooling --locked
       - name: Upload nextest archive
         uses: actions/upload-artifact@v4
         with:
