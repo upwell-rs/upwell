@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed (breaking)
+
+- **The `upwell` facade no longer contains any protocol.** Depend on the protocol crate next to
+  `upwell` instead. Every protocol macro roots its own types at its own crate and core types at
+  `::upwell`, so both crates are direct dependencies:
+
+  | Removed facade feature | Depend on instead |
+  |---|---|
+  | `daemon` | `upwell-rpc` |
+  | `axum`, `multipart`, `uuid`, `openapi`, `openapi-swagger-ui`, `openapi-redoc`, `openapi-rapidoc`, `openapi-scalar`, `wasm-ts` | `upwell-axum` with the feature of the same name |
+  | `ws` | `upwell-axum` with `ws` |
+  | `json-ws` | `upwell-axum-json-ws` |
+  | `stomp` | `upwell-axum-stomp` |
+  | `jobs` | `upwell-jobs` |
+  | `reqwest`, `hyper`, `tungstenite`, `client` | the same feature on `upwell-axum` (and `upwell-rpc`, `upwell-axum-json-ws`, `upwell-axum-stomp` for `client`/`tungstenite`) |
+
+  The `?/` forwards from `cli`, `tooling`, `di-check`, `yaml`, `tracing-subscriber`, `watch` and
+  `hybrid-registry` to the protocol crates are gone too: enable those features on the protocol
+  crate as well.
+- The facade modules `upwell::daemon`, `upwell::axum`, `upwell::jobs` and `upwell::transport`
+  are removed; use `upwell_rpc`, `upwell_axum` (and `upwell_axum_json_ws`, `upwell_axum_stomp`),
+  `upwell_jobs` and `upwell_rpc::transport`.
+- `upwell::Request`, `upwell::Connection` (the RPC scopes) and `upwell::scope::{Request,
+  Connection}` are removed; use `upwell_rpc::scope::{Request, Connection}`. The transport
+  re-exports at the facade root (`TcpTransport`, `MemoryClient`, `CallResult`, ...) are removed
+  too; use `upwell_rpc::transport`. `upwell::{StatusCode, PredefinedCode, Flags, StreamEncode,
+  StreamDecode, ...}` stay.
+- The deprecated `upwell::daemon::{Daemon, DaemonBuilder}` aliases are removed.
+- The `facade` features of `upwell-rpc`, `upwell-axum`, `upwell-jobs` and their macro crates are
+  removed.
+
+### Changed (breaking)
+
+- The prelude modules moved with their protocol: `upwell::daemon::prelude` is now
+  `upwell_rpc::prelude`, and `upwell::axum::prelude` is now `upwell_axum::prelude`. Its JSON
+  WebSocket and STOMP items are in `upwell_axum_json_ws::prelude` (`JsonWs`) and
+  `upwell_axum_stomp::prelude` (`Stomp`, `StompSession`, `Publisher`, `Topic`, `topics`, ...).
+- The codecs, stream codecs and status types now live in `upwell-client`, which no longer
+  depends on `upwell-transport`; `upwell-transport` re-exports them.
+- `upwell_client::ClientError` is `#[non_exhaustive]`, and `ClientError::Transport` now holds
+  `upwell_client::TransportError` (a `#[non_exhaustive]` enum) instead of
+  `upwell_transport::Error`.
+
 ## 0.20.0 - 2026-07-22
 
 ### Added

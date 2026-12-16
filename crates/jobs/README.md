@@ -23,11 +23,11 @@ crate (re-exported here), keeping the codegen out of the runtime crate.
 
 ## Usage
 
-Enable the `jobs` feature on the [`upwell`](../../README.md) facade and register
+Depend on this crate next to the [`upwell`](../../README.md) core and register
 [`JobsPlugin`]. Mark `async` methods in a `#[jobs]` impl block:
 
 ```rust
-use upwell::jobs::{JobsPlugin, jobs};
+use upwell_jobs::{JobsPlugin, jobs};
 use upwell::{component, Dep};
 
 #[component]
@@ -67,12 +67,10 @@ process with no request surface. Pair `jobs` with any protocol (its plugin only 
 ## Internal role
 
 Depends on `upwell-app` (the `Plugin` seam, `Startup` hook), `upwell-di` (the
-`RootResolver` each job resolves through), `upwell-hooks`, and `upwell-core`. The
-`upwell` facade re-exports it as `upwell::jobs`.
+`RootResolver` each job resolves through), `upwell-hooks`, and `upwell-core`.
 
 ## Feature flags
 
 | Feature | Effect |
 |---|---|
 | `di-check` | forward the compile-time DI assertions (a `#[jobs]` block may carry `#[init]`) |
-| `facade` | root the macros' generated types at `::upwell::jobs::*` (set by the `upwell` facade); off = the standalone `::upwell_jobs::*` |

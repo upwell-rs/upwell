@@ -19,13 +19,12 @@ surface so a standalone user has one import.
 
 ## Usage
 
-Most users depend on the [`upwell`](../../README.md) facade, which re-exports this crate through
-its `daemon` feature (as `upwell::daemon`) — you rarely name it directly. You can also depend on
-`upwell-rpc` directly for a self-contained RPC framework (the macros' generated code roots at
-`::upwell_rpc::*` unless the `facade` feature switches the root).
+Depend on `upwell-rpc` next to the [`upwell`](../../README.md) core (the macros' generated code
+roots protocol types at `::upwell_rpc::*` and core types at `::upwell::*`).
 
 ```rust
-use upwell::{daemon::prelude::*, prelude::*};
+use upwell::prelude::*;
+use upwell_rpc::prelude::*;
 
 #[service(id = "notifications", version = "0.1")]
 struct Notifications;
@@ -65,9 +64,7 @@ tooling mode, and when to use a custom `main` or direct `App::<Rpc>::builder(..)
 Sits above `upwell-app` (and through it `upwell-di`, `upwell-config`, `upwell-hooks`,
 `upwell-transport`, `upwell-dirs`, `upwell-core`) as the concrete RPC protocol. It pairs
 with `upwell-rpc-macros`, whose generated code targets the types re-exported here, and with
-`upwell-client` for the client side. The `upwell` facade wraps this crate as its `daemon`
-module and turns on the `facade` feature so the macros root generated protocol types at
-`::upwell::daemon::*`.
+`upwell-client` for the client side.
 
 ## Feature flags
 
@@ -78,4 +75,3 @@ module and turns on the `facade` feature so the macros root generated protocol t
 | `yaml` | YAML config sources alongside TOML. |
 | `watch` | Reload config on file change. |
 | `tracing-subscriber` | The `init_tracing` helper. |
-| `facade` | Set by the `upwell` facade: root the macros' generated protocol types at `::upwell::daemon::*`. Off (the default) keeps them at `::upwell_rpc::*` so depending on this crate directly works. |

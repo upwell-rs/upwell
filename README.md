@@ -31,9 +31,9 @@ libraries and fully managed application containers:
 
 * **Compile-time dependency injection** — components and services are field-injected; a missing
   provider is a `cargo check` error (via the default `di-check` feature), not a runtime panic.
-* **Two protocols, one core** — a native **RPC daemon** (`upwell::daemon`) and an **axum/HTTP**
-  plugin (`upwell::axum`), both built on the same protocol-agnostic app/DI core. Run either, or
-  both side by side.
+* **Protocols beside a core** — the protocol-agnostic app/DI core lives here; the native **RPC
+  daemon** (`upwell-rpc`), the **axum/HTTP** protocol (`upwell-axum`) and the job scheduler
+  (`upwell-jobs`) are separate crates built on it. Add the ones you need, side by side.
 * **Typed config** — `#[config]` types bound from a merged TOML/YAML tree, with `#[default]`s,
   `${VAR}`/`${@dir}` templating, and live reload hooks.
 * **Generated typed clients** — every service/controller yields a transport-generic Rust client from
@@ -50,25 +50,28 @@ libraries and fully managed application containers:
 cargo add upwell
 ```
 
-Pick what you need with features (`cli` and `di-check` are enabled by default):
+Protocols are separate crates that depend on `upwell`; add the one you use next to it:
+
+```sh
+cargo add upwell upwell-axum   # HTTP
+cargo add upwell upwell-rpc    # native RPC daemon
+cargo add upwell upwell-jobs   # job scheduler
+```
+
+Each protocol crate carries its own features (`client`, `reqwest`, `hyper`, `tungstenite`, `ws`,
+`multipart`, `openapi*`, `uuid`, `wasm-ts`, ...). `upwell-axum-json-ws` and `upwell-axum-stomp`
+add the JSON-envelope and STOMP WebSocket protocols. The `upwell` crate itself has these features
+(`cli` and `di-check` are enabled by default):
 
 | Feature | Enables |
 |---|---|
 | `cli` *(default)* | generated Clap parsers and `run`/`run_with` for named applications |
 | `tooling` | target-local projection of prepared application metadata; independent of `cli` |
-| `daemon` | the native RPC protocol (`upwell::daemon`) |
-| `axum` | the HTTP protocol (`upwell::axum`): `#[controller]`, routes, DI extractors |
-| `ws` / `stomp` | WebSocket controllers / the STOMP pub/sub broker (imply `axum`) |
-| `client` | generate the typed client SDK for the enabled protocol(s) |
-| `reqwest` / `hyper` | HTTP client backends (pick one or both; `reqwest` also powers the wasm client) |
-| `tungstenite` | the WebSocket/STOMP client transport (native + wasm) |
-| `uuid` | `Uuid` support for templated STOMP topics |
 | `yaml` | YAML config sources alongside TOML |
 | `watch` | reload config on file change |
 | `serde` | serialize redacted runtime transition reports for tooling and telemetry |
 | `tracing-subscriber` | the `init_tracing` helper and the `ScopeLogLayer` scope log capture |
 | `rayon` | carry the invocation context into rayon pools (`upwell::context::rayon`) |
-| `wasm-ts` | opt into the newer `tsify` `Ts<T>` wasm ABI for the browser client |
 | `di-check` *(default)* | compile-time DI graph validation |
 
 ## Cargo tooling
@@ -127,7 +130,7 @@ browser client; keep `main.rs` as a thin bootstrap.
 
 ```rust
 // lib.rs — the app surface
-use upwell::axum::prelude::*;
+use upwell_axum::prelude::*;
 use upwell::prelude::*;
 
 /// A response body. `#[dto]` derives serde (+ TypeScript types on wasm) and marks it wire data.
@@ -159,7 +162,7 @@ impl GreetController {
 
 ```rust
 // main.rs — declare the generated host and delegate the standard process entry
-use upwell::axum::prelude::*;
+use upwell_axum::prelude::*;
 use upwell::prelude::*;
 
 // Anchor the library so its self-registering `#[controller]`s are linked in.
@@ -197,7 +200,7 @@ graceful_shutdown_timeout_ms = 30000
 ## An RPC daemon
 
 ```rust
-use upwell::daemon::{Inject, Payload, handlers, service};
+use upwell_rpc::{Inject, Payload, handlers, service};
 use upwell::{Cfg, Dep};
 use serde::{Deserialize, Serialize};
 
@@ -225,7 +228,7 @@ impl Notifications {
 ```
 
 ```rust
-use upwell::daemon::prelude::*;
+use upwell_rpc::prelude::*;
 use upwell::prelude::*;
 
 app! {
@@ -258,7 +261,7 @@ Every service and controller generates a transport-generic Rust client from its 
 the client can never drift from the server:
 
 ```rust
-use upwell::axum::client::ReqwestClient;
+use upwell_axum::client::ReqwestClient;
 
 let client = GreetControllerClient::new(ReqwestClient::new("http://localhost:3000"));
 let greeting = client.greet("world".into()).await?; // -> Greeting, fully typed
@@ -267,8 +270,8 @@ let greeting = client.greet("world".into()).await?; // -> Greeting, fully typed
 Both native HTTP backends store a generic interceptor value directly:
 
 ```rust
-use upwell::axum::client::{ClientInterceptor, ReqwestClient};
-use upwell::axum::http;
+use upwell_axum::client::{ClientInterceptor, ReqwestClient};
+use upwell_axum::http;
 
 struct Hooks;
 
