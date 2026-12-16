@@ -22,9 +22,9 @@ use upwell_axum::AppRuntime;
 use upwell_axum::axum::body::Bytes;
 #[cfg(not(target_family = "wasm"))]
 use upwell_axum::axum::extract::ws::{Message, Utf8Bytes, WebSocket};
+use upwell_client::CodecError;
 #[cfg(feature = "client")]
 use upwell_client::{ClientError, ErrorBody};
-use upwell_transport::CodecError;
 
 #[cfg(feature = "client")]
 use upwell_axum::MessagingClientProtocol;

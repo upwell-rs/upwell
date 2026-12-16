@@ -1,4 +1,4 @@
-use upwell_transport::{CodecError, Decodes};
+use crate::{CodecError, Decodes};
 
 use super::ErrorBody;
 

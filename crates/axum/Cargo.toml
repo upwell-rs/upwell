@@ -18,7 +18,6 @@ default = []
 # Compile the generated HTTP client SDK: the body/response envelopes and the codec, protocol
 # but transport-agnostic. Pick a backend (`reqwest` / `hyper`) to actually issue requests.
 client = [
-    "dep:upwell-client",
     "dep:http",
     "dep:serde_urlencoded",
     "dep:wasm-bindgen",
@@ -94,10 +93,9 @@ facade = ["upwell-axum-macros/facade"]
 [dependencies]
 # Proc-macro crate — built for the host regardless of target.
 upwell-axum-macros = { workspace = true }
-upwell-client = { workspace = true, optional = true }
-# Non-optional: the client codecs build on its `Encodes`/`Decodes`/`CodecError`, and it is
-# wasm-safe (server IO transports are gated out inside that crate).
-upwell-transport = { workspace = true }
+upwell-client = { workspace = true }
+# Non-optional: the codecs build on its `Encodes`/`Decodes`/`CodecError`, and it is
+# wasm-safe.
 bytes = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

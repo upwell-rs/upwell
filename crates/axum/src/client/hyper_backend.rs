@@ -13,7 +13,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 use serde::de::DeserializeOwned;
 use upwell_client::{ClientError, MaybeSend, Transport, Unary};
-use upwell_transport::{CodecError, Decodes, Encodes, Error as TransportError};
+use upwell_client::{CodecError, Decodes, Encodes, TransportError};
 
 #[cfg(all(feature = "ws", feature = "client"))]
 use super::WebsocketClient;
@@ -454,7 +454,7 @@ fn net_err<T, S, E>(error: T) -> ClientError<S, E>
 where
     T: std::fmt::Display,
 {
-    ClientError::Transport(upwell_transport::Error::Io(std::io::Error::other(
+    ClientError::Transport(upwell_client::TransportError::Io(std::io::Error::other(
         error.to_string(),
     )))
 }

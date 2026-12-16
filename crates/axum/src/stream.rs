@@ -32,7 +32,7 @@ use bytes::{Bytes, BytesMut};
 use futures::{Stream, StreamExt};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use upwell_transport::CodecError;
+use upwell_client::CodecError;
 
 const MAX_NDJSON_LINE_BYTES: usize = 1024 * 1024;
 

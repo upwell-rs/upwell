@@ -23,7 +23,7 @@ use stomp_parser::headers::{HeaderValue, StompVersion, StompVersions};
 use stomp_parser::server::ServerFrame;
 use tokio::sync::{mpsc, oneshot};
 use upwell_client::{ClientError, ErrorBody};
-use upwell_transport::{CodecError, Error as TransportError};
+use upwell_client::{CodecError, TransportError};
 // One unified WebSocket type across native and wasm — the socket naming (`MaybeTlsStream<TcpStream>`
 // on native, the JS `WebSocket` on wasm) is hidden, so this transport is target-agnostic.
 use tokio_tungstenite_wasm::{Error as WsError, Message, WebSocketStream};

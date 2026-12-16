@@ -202,8 +202,9 @@ async fn final_transport_drop_forces_a_stalled_accepted_write_to_release_its_soc
     .expect("stalled writer socket outlived the bounded drain");
     assert!(matches!(
         pending.await.expect("write waiter task"),
-        Err(ClientError::Transport(upwell_transport::Error::Closed))
-            | Err(ClientError::ConnectionClosed)
+        Err(ClientError::Transport(
+            upwell_client::TransportError::Closed
+        )) | Err(ClientError::ConnectionClosed)
     ));
 }
 

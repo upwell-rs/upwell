@@ -14,7 +14,7 @@
 //! [`StompOutcome`](crate::ws::stomp::StompOutcome)) also stay in that module.
 
 use bytes::Bytes;
-use upwell_transport::CodecError;
+use upwell_client::CodecError;
 
 /// The `subscription` header value the server stamps on a request/response reply `MESSAGE`. It is a
 /// sentinel (never a real client subscription id, which are `sub-*`), so the client consults its

@@ -3,8 +3,8 @@
 //!
 //! A generated `{Controller}Client<C>` is transport-generic: `C` is any backend implementing
 //! the [`Unary`](upwell_client::Unary) capability with `Request<B> = http::Request<B>` and
-//! `Response<R> = HttpResponse<R>` (plus the [`Encodes`](upwell_transport::Encodes) /
-//! [`Decodes`](upwell_transport::Decodes) codec). Both bundled backends — [`reqwest`] and
+//! `Response<R> = HttpResponse<R>` (plus the [`Encodes`](upwell_client::Encodes) /
+//! [`Decodes`](upwell_client::Decodes) codec). Both bundled backends — [`reqwest`] and
 //! `hyper` — qualify, so the same client runs over either; pick one with the matching feature.
 
 mod body;
@@ -52,7 +52,7 @@ pub use streaming::{HttpClientStreaming, HttpStreaming, StreamDecode, encode_str
 pub use websocket::*;
 
 /// Re-exported so generated streaming-client code names the codec without a separate dep.
-pub use upwell_transport::{Decodes, Encodes};
+pub use upwell_client::{Decodes, Encodes};
 
 /// Raw unary HTTP exchange used by generated status-aware route clients.
 pub trait HttpExchange: upwell_client::Transport<Status = http::StatusCode> {

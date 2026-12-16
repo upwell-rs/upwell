@@ -34,9 +34,15 @@ use std::marker::PhantomData;
 
 use futures::Stream;
 
-use upwell_transport::Error;
+pub mod codec;
+pub mod status;
+pub mod stream_codec;
+mod transport_error;
 
-pub use upwell_transport::{CodecError, Decodes, Encodes};
+pub use codec::{CodecError, Decodes, Encodes};
+pub use status::{Flags, PredefinedCode, StatusCode};
+pub use stream_codec::{StreamDecode, StreamDecodeError, StreamEncode, StreamEncodeError};
+pub use transport_error::TransportError;
 
 // ---------------------------------------------------------------------------
 // Target-conditional thread-safety markers. Natively the client contract keeps
@@ -175,7 +181,7 @@ impl<S: std::fmt::Debug, T> std::fmt::Debug for ErrorBody<S, T> {
 /// Debug/Display/Error are implemented by hand so no bound is placed on `E` (it lives only as
 /// a phantom marker inside [`ErrorBody`]).
 pub enum ClientError<S, E = Raw> {
-    Transport(Error),
+    Transport(TransportError),
     Encode(String),
     Decode(String),
     Remote(ErrorBody<S, E>),
@@ -279,8 +285,8 @@ impl<S: std::fmt::Debug, E> std::error::Error for ClientError<S, E> {
     }
 }
 
-impl<S, E> From<Error> for ClientError<S, E> {
-    fn from(e: Error) -> Self {
+impl<S, E> From<TransportError> for ClientError<S, E> {
+    fn from(e: TransportError) -> Self {
         ClientError::Transport(e)
     }
 }

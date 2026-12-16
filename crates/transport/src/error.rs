@@ -41,3 +41,22 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+impl From<Error> for upwell_client::TransportError {
+    /// Narrows a wire-transport failure to the client's minimal error: closed and I/O
+    /// failures keep their kind, everything else is reported by its message.
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Closed => Self::Closed,
+            Error::Io(error) => Self::Io(error),
+            Error::Serialization(message) => Self::Serialization(message),
+            other => Self::Io(std::io::Error::other(other.to_string())),
+        }
+    }
+}
+
+impl<S, E> From<Error> for upwell_client::ClientError<S, E> {
+    fn from(error: Error) -> Self {
+        Self::Transport(error.into())
+    }
+}

@@ -8,21 +8,17 @@
 //!
 //! Usually consumed through the `upwell` facade crate.
 
-pub mod codec;
 #[cfg(feature = "di")]
 mod di;
 pub mod error;
 pub mod frame;
 pub mod protocol;
-pub mod status;
-pub mod stream_codec;
 pub mod transport;
 // Concrete socket/in-memory transports drive `tokio::net`/`mio`, unsupported on wasm. The
 // `Transport`/`Connection` traits (in `transport`) stay available; only the impls are gated.
 #[cfg(not(target_family = "wasm"))]
 pub mod transports;
 
-pub use codec::{CodecError, Decodes, Encodes};
 pub use error::{Error, Result};
 pub use frame::{CallId, CallResult, IncomingCall, PeerInfo};
 #[cfg(not(target_family = "wasm"))]
@@ -30,8 +26,6 @@ pub use protocol::codec::{
     DEFAULT_MAX_FRAME_LEN, DEFAULT_READ_IDLE_TIMEOUT, FrameConfig, MessageReader,
 };
 pub use protocol::{WireMessage, WireOutcome, WireRequest, WireResponse};
-pub use status::{Flags, PredefinedCode, StatusCode};
-pub use stream_codec::{StreamDecode, StreamDecodeError, StreamEncode, StreamEncodeError};
 pub use transport::{Connection, Respond, RespondStream, ResponseSink, Transport};
 #[cfg(not(target_family = "wasm"))]
 pub use transports::{
@@ -39,6 +33,10 @@ pub use transports::{
     MemorySink, MemoryTransport, ServerEvent, StreamConfig, StreamConnection, StreamResponder,
     StreamSink, TcpConnection, TcpResponder, TcpTransport,
 };
+pub use upwell_client::{CodecError, Decodes, Encodes};
+pub use upwell_client::{Flags, PredefinedCode, StatusCode};
+pub use upwell_client::{StreamDecode, StreamDecodeError, StreamEncode, StreamEncodeError};
+pub use upwell_client::{codec, status, stream_codec};
 
 #[cfg(unix)]
 pub use transports::{UnixConnection, UnixResponder, UnixTransport};

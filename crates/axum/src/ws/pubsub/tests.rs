@@ -14,7 +14,7 @@ use upwell_app::AppRuntime;
 use super::{Publisher, TopicBus};
 use crate::messaging::{MessagingClientProtocol, MessagingProtocol, Topic, TopicCodec};
 use crate::ws::{PubSubProtocol, WebsocketProtocol, WsControllerDescriptor, WsShutdown};
-use upwell_transport::CodecError;
+use upwell_client::CodecError;
 
 /// A throwaway pub/sub protocol used only to prove genericity. Its body is deliberately *not*
 /// [`StompBody`](crate::stomp::StompBody).

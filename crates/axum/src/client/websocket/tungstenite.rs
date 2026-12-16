@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use futures::{SinkExt, StreamExt};
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite_wasm::Message;
+use upwell_client::TransportError;
 use upwell_client::{ClientError, ErrorBody};
-use upwell_transport::Error as TransportError;
 
 use super::{
     WebsocketClient, WebsocketClientProtocol, WebsocketDecodes, WebsocketEncodes, WsClientFrame,

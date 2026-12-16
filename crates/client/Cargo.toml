@@ -14,5 +14,8 @@ categories.workspace = true
 workspace = true
 
 [dependencies]
-upwell-transport = { workspace = true }
+bitflags = { workspace = true }
 futures = { workspace = true }
+postcard = { workspace = true }
+serde = { workspace = true }
+thiserror = "2"

@@ -126,7 +126,7 @@ pub use messaging::{MessagingClientProtocol, MessagingProtocol, Topic, TopicCode
 /// separate `upwell-transport` dependency. Behind `ws` so a non-STOMP protocol's generated code
 /// names it too.
 #[cfg(feature = "ws")]
-pub use upwell_transport::CodecError;
+pub use upwell_client::CodecError;
 
 /// The `multipart/form-data` request extractor, re-exported from axum under the `multipart` feature
 /// so a handler reaches it through the facade (`upwell::axum::Multipart`) — pairing with the
