@@ -28,6 +28,7 @@ mod parent;
 mod run;
 mod run_error;
 mod seeds;
+mod when_needed;
 mod work;
 
 use builder::{Builds, open_in};

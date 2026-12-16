@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
 use upwell_app::{AppBuilder, RunError};
 use upwell_core::{EntryKey, Scope};
+use upwell_di::Component;
 use upwell_di::context::InvocationContext;
 
 use super::*;
@@ -7,6 +10,7 @@ use crate::{TestEnvironment, ok};
 
 const READS_HEAD: EntryKey = upwell_core::namespaced_id!(EntryKey, "test/reads-head");
 const READS_NOTHING: EntryKey = upwell_core::namespaced_id!(EntryKey, "test/reads-nothing");
+const READS_CLOCK: EntryKey = upwell_core::namespaced_id!(EntryKey, "test/reads-clock");
 const TENANT: &str = "tenant";
 
 fn builder(environment: &TestEnvironment) -> AppBuilder<TestProtocol> {
@@ -15,6 +19,22 @@ fn builder(environment: &TestEnvironment) -> AppBuilder<TestProtocol> {
         .directories(environment.directories())
         .scope_entry::<TestRequest, (TestHead,)>(READS_HEAD)
         .scope_entry::<TestRequest, ()>(READS_NOTHING)
+        .with_component(Clock)
+        .scope_entry::<TestRequest, (Arc<Clock>,)>(READS_CLOCK)
+}
+
+/// A singleton an entry injects.
+struct Clock;
+
+impl Component for Clock {
+    type Handle = Arc<Self>;
+
+    const ID: &'static str = "test-protocol-clock";
+    const NAME: &'static str = "Clock";
+
+    fn into_handle(self) -> Arc<Self> {
+        Arc::new(self)
+    }
 }
 
 async fn driver(environment: &TestEnvironment) -> (TestApp, TestDriver) {
@@ -148,6 +168,54 @@ async fn entered_work_runs_in_the_request_scope_once_it_is_open() {
 
     assert_eq!(scope.scope().id(), TestRequest::ID);
     assert!(context.is_scope(&scope));
+}
+
+#[tokio::test]
+async fn calls_with_and_without_an_entry_run_as_the_test_target() {
+    let environment = TestEnvironment::new("upwell-test-protocol-");
+    let (_app, driver) = driver(&environment).await;
+    let session = driver.connect().await.expect("the connection opens");
+    let target = || async {
+        let context = InvocationContext::capture().expect("a context is entered");
+
+        ok(context.target().downcast_ref::<TestTarget>().copied())
+    };
+
+    let without_entry = session.call(target).await.expect("the call runs");
+    let with_entry = session
+        .request()
+        .entry(READS_NOTHING)
+        .call(target)
+        .await
+        .expect("the entry runs");
+
+    assert_eq!(without_entry, Some(TestTarget));
+    assert_eq!(with_entry, Some(TestTarget));
+}
+
+#[tokio::test]
+async fn an_entry_planning_nothing_reads_its_targets_without_opening_the_scope() {
+    let environment = TestEnvironment::new("upwell-test-protocol-");
+    let (_app, driver) = driver(&environment).await;
+    let session = driver.connect().await.expect("the connection opens");
+    let mut call = session.request().entry(READS_CLOCK).start();
+
+    call.inject::<Arc<Clock>>()
+        .await
+        .expect("the clock resolves");
+
+    assert!(
+        !call.is_open(),
+        "the clock is a singleton, so nothing opened"
+    );
+
+    call.inject::<TestHead>().await.expect("the head resolves");
+
+    assert!(
+        call.is_open(),
+        "the head is the request's, so its container opened"
+    );
+    assert_eq!(call.captures(), 1);
 }
 
 #[tokio::test]

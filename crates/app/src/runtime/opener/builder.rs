@@ -9,8 +9,7 @@ use upwell_di::{BoxedComponent, EntryPlan, Injectable, ScopeContainer};
 
 use super::seeds::boxed_seed;
 use super::{
-    EntryScope, InstanceEnd, OpenScope, OpensUnder, ParentScope, ScopeEndKind, ScopeEntry,
-    ScopeOpener, Seeds,
+    InstanceEnd, OpenScope, OpensUnder, ParentScope, ScopeEndKind, ScopeEntry, ScopeOpener, Seeds,
 };
 use crate::entry::EntryId;
 use crate::logs::{InstanceLogs, LogOptions, ScopeLogSink};
@@ -160,50 +159,6 @@ impl<S: OpensUnder<P>, P: Scope> ScopeBuilder<'_, S, P> {
         self.open_with(Builds::Eager).await
     }
 
-    /// Opens the instance to run `entry` as [`open`](Self::open) does, or without an entry as
-    /// [`open_default`](Self::open_default) does, unless the entry's plan builds nothing and no
-    /// `Current`/`Scoped` accessor it reaches reads the scope (an eager component of the scope
-    /// makes every plan build it): then the container opens the
-    /// first time something resolves from the returned scope, with this builder's seeds.
-    /// Until then, reads that never build see only the scopes it opens under, not the seeds.
-    ///
-    /// # Errors
-    ///
-    /// As [`open`](Self::open). Seeds and components of an entry that plans nothing are
-    /// checked when the container opens.
-    pub async fn open_when_needed(
-        self,
-        entry: Option<&ScopeEntry<S>>,
-    ) -> crate::Result<EntryScope<S>> {
-        use tracing::Instrument;
-
-        let (view, parent) = self.target()?;
-        let builds = match entry {
-            Some(entry) if plans_nothing(&view, entry) => {
-                let (seeds, mut end) = self.into_parts(&view, None, &parent, None);
-
-                end.arm(ScopeEndKind::Released);
-
-                return Ok(EntryScope::deferred(view, parent, entry.id, seeds, end));
-            }
-
-            Some(entry) => Builds::Entry(entry.id),
-            None => Builds::Everything,
-        };
-        let plan =
-            entry.and_then(|entry| view.scope_plan().layouts.shared_entry(entry.id).cloned());
-        let (seeds, mut end) = self.into_parts(&view, None, &parent, None);
-        let container = open_in(view, S::ID, parent, builds, seeds)
-            .instrument(end.span().clone())
-            .await?;
-
-        end.arm(ScopeEndKind::Released);
-
-        let observed = end.retain_in(&container);
-
-        Ok(EntryScope::opened(container, plan, observed))
-    }
-
     /// Opens the instance as `opening` says, adding the seed of type `T` from `source` only when
     /// that opening reads it, on the generation the instance opens on. A seed its producer
     /// would pay for, such as a copy of a request head, then costs nothing when nothing reads
@@ -308,15 +263,6 @@ impl<S: OpensUnder<P>, P: Scope> ScopeBuilder<'_, S, P> {
     }
 }
 
-/// Whether the plan `view` prepared for `entry` builds nothing and no invocation-context
-/// accessor it reaches reads the scope, so its container may wait for a first resolution.
-fn plans_nothing<S: Scope>(view: &RuntimeView, entry: &ScopeEntry<S>) -> bool {
-    view.scope_plan()
-        .layouts
-        .entry(entry.id)
-        .is_some_and(|plan| plan.is_empty() && !plan.is_accessed())
-}
-
 /// The value of an instance of scope `S`, stored in the scope's own slot as the fixed handle
 /// `Arc<S>` reads, since no transition rebinds a scope's value.
 fn params_seed<S: Scope>(params: S) -> BoxedComponent {
@@ -327,7 +273,7 @@ fn params_seed<S: Scope>(params: S) -> BoxedComponent {
 }
 
 /// Whether opening an instance of `scope` on `view` with `builds` reads the seed of type `seed`.
-fn reads_seed(view: &RuntimeView, scope: ScopeId, builds: Builds, seed: TypeId) -> bool {
+pub(super) fn reads_seed(view: &RuntimeView, scope: ScopeId, builds: Builds, seed: TypeId) -> bool {
     let layouts = &view.scope_plan().layouts;
     let Some(layout) = layouts.get(&scope) else {
         return false;

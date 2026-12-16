@@ -5,9 +5,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use upwell_app::{AppRuntime, OpenScope, RunError, ScopeOpener, Seeds, TryScopeWork};
 use upwell_core::EntryKey;
+use upwell_di::context::TargetRef;
 
 use super::call::TestCall;
-use super::scopes::{TestConnection, TestRequest};
+use super::scopes::{TestConnection, TestRequest, TestTarget};
 use super::seeds::{TestHead, TestPeer};
 
 /// Opens [`TestConnection`]s on one application runtime, as a protocol's serve loop does.
@@ -180,10 +181,10 @@ impl<'s> TestRequestBuilder<'s> {
     /// scope when the work finishes (anything the work still shares keeps it alive).
     ///
     /// Without an entry the work is planned like an entry whose targets are its parameters,
-    /// through [`ScopeBuilder::try_run`](upwell_app::ScopeBuilder::try_run). With one, the
+    /// as [`ScopeBuilder::try_run`](upwell_app::ScopeBuilder::try_run) plans it. With one, the
     /// scope opens with the entry's plan and the work resolves its targets from it, as a
     /// protocol's handler does. Either way the head is seeded and the work runs in the
-    /// request's invocation context.
+    /// request's invocation context, whose target is [`TestTarget`].
     ///
     /// # Errors
     ///
@@ -203,7 +204,7 @@ impl<'s> TestRequestBuilder<'s> {
             .under(&self.session.scope)
             .seed(self.head)
             .seeds(self.seeds)
-            .try_run(work)
+            .try_run_as(TargetRef::from_static(&TestTarget), work)
             .await
     }
 }

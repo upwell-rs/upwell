@@ -84,11 +84,13 @@ impl Requests {
         Self { _app: app, session }
     }
 
+    /// Begins a request to `handler` and runs its injections, as a protocol's handler does: a
+    /// request whose entry plans nothing keeps its container closed until something needs it.
     async fn request(&self, handler: Handler) -> bool {
         let mut call = self.session.request().entry(handler.key()).start();
 
         match handler {
-            Handler::Hello => call.open().await.is_ok(),
+            Handler::Hello => call.begin().await.is_ok(),
             Handler::Scoped => call.inject::<Arc<Scoped<0>>>().await.is_ok(),
             Handler::Clock => call.inject::<Arc<Clock>>().await.is_ok(),
         }
@@ -121,8 +123,9 @@ fn a_request_injecting_one_component_costs_its_plan_not_the_scope() {
     );
 }
 
-/// Opening a request scope always allocates its container, so a request that opens none makes
-/// as many allocations as one injecting nothing.
+/// Opening a request scope's container always allocates, so a request whose entry plans nothing
+/// and that reads only a singleton, which opens none, makes as many allocations as one
+/// injecting nothing.
 #[test]
 fn a_request_injecting_a_singleton_opens_no_scope() {
     let hello = measured(UNUSED, Handler::Hello);
