@@ -180,6 +180,8 @@ impl<S: std::fmt::Debug, T> std::fmt::Debug for ErrorBody<S, T> {
 ///
 /// Debug/Display/Error are implemented by hand so no bound is placed on `E` (it lives only as
 /// a phantom marker inside [`ErrorBody`]).
+#[non_exhaustive]
+#[must_use]
 pub enum ClientError<S, E = Raw> {
     Transport(TransportError),
     Encode(String),

@@ -937,7 +937,7 @@ fn to_message(bytes: Vec<u8>) -> Message {
 
 /// Maps a tungstenite error into a transport error.
 fn net_err(error: WsError) -> ClientError<StompStatus> {
-    ClientError::Transport(TransportError::Io(std::io::Error::other(error.to_string())))
+    ClientError::Transport(TransportError::other(error))
 }
 
 /// Builds the CONNECT frame from the public options.

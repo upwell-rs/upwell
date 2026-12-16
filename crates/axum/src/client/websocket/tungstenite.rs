@@ -275,14 +275,16 @@ fn clone_client_error<S: Copy>(error: &ClientError<S>) -> ClientError<S> {
         },
         ClientError::ConnectionClosed => ClientError::ConnectionClosed,
         ClientError::Timeout => ClientError::Timeout,
+        // `ClientError` is non-exhaustive: an unknown failure reaches waiters as a closed connection.
+        _ => ClientError::ConnectionClosed,
     }
 }
 
 fn net_err<S, T>(error: T) -> ClientError<S>
 where
-    T: std::fmt::Display,
+    T: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
-    ClientError::Transport(TransportError::Io(std::io::Error::other(error.to_string())))
+    ClientError::Transport(TransportError::other(error))
 }
 
 #[cfg(test)]

@@ -452,9 +452,7 @@ where
 /// body `E` are inferred from the call site; the transport arm carries neither).
 fn net_err<T, S, E>(error: T) -> ClientError<S, E>
 where
-    T: std::fmt::Display,
+    T: Into<Box<dyn std::error::Error + Send + Sync>>,
 {
-    ClientError::Transport(upwell_client::TransportError::Io(std::io::Error::other(
-        error.to_string(),
-    )))
+    ClientError::Transport(TransportError::other(error))
 }

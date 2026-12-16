@@ -43,17 +43,32 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl From<Error> for upwell_client::TransportError {
-    /// Narrows a wire-transport failure to the client's minimal error: closed and I/O
-    /// failures keep their kind, everything else is reported by its message.
+    /// Narrows a wire-transport failure to the client's minimal error. Closed, I/O and
+    /// serialization failures keep their variant; read and control-write timeouts become an
+    /// I/O error of kind `TimedOut`; every other failure is kept whole as the source of
+    /// [`TransportError::Other`](upwell_client::TransportError::Other), so callers can
+    /// downcast it back to [`Error`].
     fn from(error: Error) -> Self {
         match error {
             Error::Closed => Self::Closed,
             Error::Io(error) => Self::Io(error),
             Error::Serialization(message) => Self::Serialization(message),
-            other => Self::Io(std::io::Error::other(other.to_string())),
+            Error::ReadTimeout { .. } | Error::ControlWriteTimeout { .. } => {
+                Self::Io(std::io::Error::new(std::io::ErrorKind::TimedOut, error))
+            }
+            Error::FrameTooLarge { .. }
+            | Error::FrameAllocation { .. }
+            | Error::TooManyCalls { .. }
+            | Error::DuplicateCallId { .. }
+            | Error::ControlTasksSaturated { .. }
+            | Error::ControlTask(_)
+            | Error::UnexpectedMessage => Self::other(error),
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 impl<S, E> From<Error> for upwell_client::ClientError<S, E> {
     fn from(error: Error) -> Self {
