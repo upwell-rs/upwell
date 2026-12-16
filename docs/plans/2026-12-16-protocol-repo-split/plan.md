@@ -181,32 +181,32 @@ None
 
 ## Tasks
 
-- [ ] **T1 — Test protocol in upwell-test-utils; core tests run on it** — tier: senior;
+- [x] **T1 — Test protocol in upwell-test-utils; core tests run on it** — tier: senior;
   done when: `just test` passes, and
   `grep -rlE 'upwell::(daemon|axum|jobs)|upwell_(rpc|axum|jobs)' <ported files>` prints nothing
-  - [ ] **T1.1 — `upwell_test_utils::protocol` and three proof ports** — tier: senior
+  - [x] **T1.1 — `upwell_test_utils::protocol` and three proof ports** — tier: senior
     (designs a protocol runtime against the scopes API: request and session scopes, seeds,
     eager and planned scopes, scope-end hooks, reload); files: `crates/test-utils/**`,
     `tests/common/`, `tests/scopes.rs`, `tests/hook_lifecycle.rs`, `tests/request_seeds/`;
     copy: `tests/third_party_protocol.rs`; depends on the app and DI crates only, never the
     `upwell` facade; done when: those three test targets pass on the test protocol and
     `cargo test -p upwell-test-utils --features app` passes
-  - [ ] **T1.2 — Port the scope tests** — tier: standard; depends on: T1.1; files:
+  - [x] **T1.2 — Port the scope tests** — tier: standard; depends on: T1.1; files:
     `tests/scopes_eager.rs`, `tests/scopes_on_demand.rs`, `tests/scopes_reload.rs`,
     `tests/scopes_strict.rs`, `tests/scope_capture.rs`, `tests/scoped_access.rs`,
     `tests/scoped_access_planned.rs`, `tests/scope_end_hook/`; keep every assertion, and
     swap only the protocol vehicle; done when: `cargo nextest run -p upwell --test '<each>'`
     passes for each file
-  - [ ] **T1.3 — Port the multi-scope, session and seed tests** — tier: standard;
+  - [x] **T1.3 — Port the multi-scope, session and seed tests** — tier: standard;
     depends on: T1.1; files: `tests/multi_scope_*.rs`, `tests/session_parents/`,
     `tests/user_scopes/`, `tests/context_seeds.rs`; done when: each target passes
-  - [ ] **T1.4 — Port the DI, hook, entry and config tests** — tier: standard;
+  - [x] **T1.4 — Port the DI, hook, entry and config tests** — tier: standard;
     depends on: T1.1; files: `tests/hook_abort.rs`, `tests/factory.rs`,
     `tests/provider_primitives.rs`, `tests/builtins.rs`, `tests/deprecated_aliases.rs`,
     `tests/entry_keys.rs`, `tests/entry_macro.rs`, `tests/type_registration.rs`,
     `tests/config_triggers.rs`, `tests/config_reload_hardening/`,
     `tests/allocation_contracts/` except `http.rs`; done when: each target passes
-  - [ ] **T1.5 — Split the trybuild cases** — tier: standard; depends on: T1.1; files:
+  - [x] **T1.5 — Split the trybuild cases** — tier: standard; depends on: T1.1; files:
     `tests/ui.rs`, `tests/ui/**`; port core cases to the test protocol and regenerate their
     `.stderr`, and list the protocol cases for T3 to move; done when: `cargo nextest run -p upwell --test ui` passes
 - [ ] **T2 — Codec, stream codec and status types move into upwell-client** — tier: standard;
@@ -269,3 +269,45 @@ None
   they point at the new crates.
 
 ## Deviations
+
+- **T1.1:** the facade's dev-dependency on `upwell-test-utils` now enables `features = ["app"]`
+  (the workspace entry turns default features off).
+- **T1.1:** `tests/request_seeds/` lost its HTTP-only checks: the 200/500/404 statuses and
+  `assert_empty_body`, which checks the empty body of a 500 rejection. The seed-ordering
+  semantics are still asserted on the test protocol. T3.2 must carry the original axum version
+  (`git show 03b144f:tests/request_seeds/`) into `crates/axum/tests/request_seeds/`, so that
+  HTTP behaviour keeps its coverage.
+- **T1.1:** `TestCall::open()` does not bind the scope into an outer invocation context.
+  Tests that read `Current<T>` while the scope opens use `call` / `run`, which enter the
+  context.
+- **T1.3:** dropped the axum-only tests and checks from `tests/session_parents/`:
+  - `routing.rs::without_a_parent_layer_a_request_parent_is_ignored`;
+  - `routing.rs::a_request_no_route_matches_never_reaches_a_parent_layer`;
+  - the 200-status check in the `get` helper.
+  
+  The "opens at once vs. lazily" part of `generations.rs` comes from HTTP entry opening, so only
+  its read outcome is covered on the test protocol. T3.2 must carry the original axum suite into
+  `crates/axum/tests/session_parents/` (`git show df84962:tests/session_parents/`).
+- **T1.2:** `scopes_strict`, `scoped_access` and `scoped_access_planned` were axum-only before
+  the port. They lost their HTTP checks: the status codes, the empty error body, the JSON
+  encoding and the `x-seen` header. The strict-mode and planning semantics are kept, as
+  `is_ok`/`is_err` and returned values. T3.2 must carry the axum originals into
+  `crates/axum/tests/` (`git show 8f819ab:tests/{scopes_strict,scoped_access,scoped_access_planned}.rs`).
+- **T1.4 (`deprecated_aliases.rs`):** the file stays unported. It tests the facade aliases
+  `upwell::daemon::{Daemon, DaemonBuilder}` in `src/daemon.rs`, which are marked "removed in
+  1.0.0". Decision: T3.3 deletes them together with the facade's `daemon` module.
+- **T1.4 (`entry_keys.rs`):** the RPC owner prefix (`rpc/calc_service.*`) became core
+  `#[entry]` keys (`app/*`). The unit test `owner_ids_normalize_each_part` still covers owner
+  normalization. T3.2 carries the original into `crates/rpc/tests/`.
+- **T1.4 (`type_registration.rs`):** its RPC `.service::<T>()`/`ServiceRpcs` path was replaced by
+  the neutral `.component`/`.entry` path, and T3.2 carries the original into
+  `crates/rpc/tests/`.
+- **T1.4 (`allocation_contracts`):** `ws.rs` was renamed to `request.rs` and runs on the test
+  protocol. `mod http` is gated on `feature = "axum"` until T3.2 moves it.
+- **T1 verification:** fmt and the CI clippy are clean. The workspace nextest run gave 2130 of
+  2131 passing. The one failure, `cargo-upwell::completions fish_registration_…`, also fails on
+  an unmodified `release/1.0.0` checkout with the local fish 4.9.3, so it comes from the
+  environment and is not caused by this change.
+- **Noticed:** the justfile pins `cargo-nextest 0.9.150`, while 0.9.152 is installed locally, so
+  `just test` fails its version check on this machine. Implementers run the equivalent
+  `cargo nextest run` commands. This is not changed in this plan.
