@@ -212,7 +212,7 @@ async fn open_bound_when_needed(
     let mut asked = false;
     let session = sessions
         .builder(Session)
-        .open_when_needed_with_bound_seed(&entry, || {
+        .open_when_needed_bound(&entry, || {
             asked = true;
 
             Visitor(8)

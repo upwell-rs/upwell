@@ -199,11 +199,7 @@ impl<'s> TestCall<'s> {
             head.clone()
         };
         let scope = match &entry {
-            Some(entry) => {
-                builder
-                    .open_when_needed_with_bound_seed(entry, source)
-                    .await?
-            }
+            Some(entry) => builder.open_when_needed_bound(entry, source).await?,
             None => {
                 let opened = builder
                     .open_with_bound_seed(Opening::OnDemand, source)

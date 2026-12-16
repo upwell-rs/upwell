@@ -42,7 +42,7 @@ impl<S: OpensUnder<P>, P: Scope> ScopeBuilder<'_, S, P> {
     /// # Errors
     ///
     /// As [`open_when_needed`](Self::open_when_needed).
-    pub async fn open_when_needed_with_bound_seed<T: Any + Send + Sync>(
+    pub async fn open_when_needed_bound<T: Any + Send + Sync>(
         mut self,
         entry: &ScopeEntry<S>,
         source: impl FnOnce() -> T,
