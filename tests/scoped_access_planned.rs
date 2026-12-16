@@ -1,28 +1,38 @@
-#![cfg(feature = "axum")]
-
-//! End-to-end tests for an HTTP route that injects only a singleton whose `Current<T>` reads a
-//! request-scoped value built from the request head: the route's entry plans what the accessor
-//! reads, so the head is captured and the value may be built, also under `deny_unplanned`.
+//! End-to-end tests for an entry that injects only a singleton whose `Current<T>` reads a
+//! request-scoped value built from the request head: the entry plans what the accessor reads,
+//! so the head is captured and the value may be built, also under `deny_unplanned`.
+//!
+//! A step a test takes around the request stands in for a protocol's middleware: it injects
+//! components from the request scope before the handler runs. Its injections are part of the
+//! plan of the entry it runs under.
 
 use std::sync::Arc;
 
-use upwell::axum::axum::Router;
-use upwell::axum::axum::body::{self, Body};
-use upwell::axum::axum::extract::Request as RawRequest;
-use upwell::axum::axum::http::{HeaderValue, StatusCode};
-use upwell::axum::axum::middleware::{Next, from_fn};
-use upwell::axum::axum::response::Response;
-use upwell::axum::prelude::*;
-use upwell::axum::tower::ServiceExt;
-use upwell::axum::{Axum, RequestMeta};
 use upwell::context::{Current, ScopedError};
-use upwell::{AppBuilder, DiError, Dynamic, component, methods};
+use upwell::{AppBuilder, DiError, Dynamic, EntryKey, component, methods, namespaced_id};
+use upwell_test_utils::protocol::{
+    TestApp, TestCall, TestDriver, TestHead, TestProtocol, TestProtocolServer, TestRequest,
+    TestSession,
+};
+use upwell_test_utils::{deadline, ok};
 
-/// The header the request's identity comes from.
+/// The head value the request's identity comes from.
 const USER: &str = "x-user";
 
+/// An entry injecting only the singleton desk.
+const DESK_USER: EntryKey = namespaced_id!(EntryKey, "test/desk.user");
+
+/// An entry injecting only the singleton probe.
+const DESK_PROBE: EntryKey = namespaced_id!(EntryKey, "test/desk.probe");
+
+/// An entry injecting only [`Unrelated`], plus what middleware injects ahead of the handler.
+const UNRELATED_REQUEST_DESK: EntryKey = namespaced_id!(EntryKey, "test/desk.unrelated.request");
+const UNRELATED_SINGLETON_DESK: EntryKey =
+    namespaced_id!(EntryKey, "test/desk.unrelated.singleton");
+const UNRELATED_EAGER_DESK: EntryKey = namespaced_id!(EntryKey, "test/desk.unrelated.eager");
+
 /// A request-scoped identity built from the request head.
-#[component(scope = HttpRequest)]
+#[component(scope = TestRequest)]
 struct Identity {
     #[default]
     user: Option<String>,
@@ -31,13 +41,9 @@ struct Identity {
 #[methods]
 impl Identity {
     #[init]
-    async fn init(meta: RequestMeta) -> Self {
+    async fn init(head: TestHead) -> Self {
         Self {
-            user: meta
-                .headers
-                .get(USER)
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_owned),
+            user: head.get(USER).map(str::to_owned),
         }
     }
 }
@@ -54,34 +60,20 @@ impl Desk {
     }
 }
 
-/// The response header middleware reports the user its desk read in.
-const SEEN: &str = "x-seen";
-
 /// A request-scoped desk reading the request's identity on each call, which only middleware
 /// injects.
-#[component(scope = HttpRequest)]
+#[component(scope = TestRequest)]
 struct RequestDesk {
     identity: Current<Arc<Identity>>,
 }
 
 /// A request-scoped component that reads nothing of the request.
-#[component(scope = HttpRequest)]
+#[component(scope = TestRequest)]
 struct Unrelated {}
-
-/// Middleware injecting the request desk and reporting the user it reads.
-async fn read_desk(
-    Inject(desk): Inject<Arc<RequestDesk>>,
-    request: RawRequest,
-    next: Next,
-) -> Response {
-    let user = user_of(&desk.identity).await;
-
-    report(next.run(request).await, &user)
-}
 
 /// An eager request-scoped desk reading the request's identity, which only middleware
 /// injects.
-#[component(scope = HttpRequest, eager)]
+#[component(scope = TestRequest, eager)]
 struct EagerDesk {
     identity: Current<Arc<Identity>>,
 }
@@ -97,50 +89,18 @@ async fn user_of(identity: &Current<Arc<Identity>>) -> String {
         .unwrap_or_default()
 }
 
-/// Middleware injecting the already built singleton [`Desk`] and reporting the user it reads.
-async fn read_singleton_desk(
-    Inject(desk): Inject<Arc<Desk>>,
-    request: RawRequest,
-    next: Next,
-) -> Response {
-    let user = user_of(&desk.identity).await;
-
-    report(next.run(request).await, &user)
-}
-
-/// Middleware injecting the eager [`EagerDesk`] and reporting the user it reads.
-async fn read_eager_desk(
-    Inject(desk): Inject<Arc<EagerDesk>>,
-    request: RawRequest,
-    next: Next,
-) -> Response {
-    let user = user_of(&desk.identity).await;
-
-    report(next.run(request).await, &user)
-}
-
-/// `response` with `user` reported in [`SEEN`].
-fn report(mut response: Response, user: &str) -> Response {
-    response.headers_mut().insert(
-        SEEN,
-        HeaderValue::from_str(user).expect("the user is a header value"),
-    );
-
-    response
-}
-
 /// A type nothing provides.
 struct Absent;
 
 /// A request-scoped component whose construction fails: nothing provides its dynamic
 /// dependency.
-#[component(scope = HttpRequest)]
+#[component(scope = TestRequest)]
 struct Broken {
     _absent: Dynamic<Arc<Absent>>,
 }
 
 /// A request-scoped component no application registers.
-#[component(scope = HttpRequest)]
+#[component(scope = TestRequest)]
 struct Unregistered {}
 
 /// A singleton reading a target that fails to build and one nothing provides.
@@ -150,95 +110,96 @@ struct Probe {
     unregistered: Current<Option<Arc<Unregistered>>>,
 }
 
-/// A route injecting only the singleton.
-#[controller(path = "/desk")]
-struct DeskController;
-
-#[handlers]
-impl DeskController {
-    #[get("/user")]
-    async fn user(&self, Inject(desk): Inject<Arc<Desk>>) -> Json<Option<String>> {
-        Json(desk.user().await.expect("the desk reads the identity"))
-    }
-
-    #[get("/unrelated")]
-    async fn unrelated(&self, Inject(_unrelated): Inject<Arc<Unrelated>>) {}
-
-    #[get("/probe")]
-    async fn probe(&self, Inject(probe): Inject<Arc<Probe>>) -> Json<(bool, bool)> {
-        let broken = probe.broken.get().await;
-        let unregistered = probe.unregistered.get().await;
-        let construction_failed = matches!(
-            broken,
-            Err(ScopedError::Resolution { source, .. })
-                if matches!(*source, DiError::MissingComponent(_))
-        );
-
-        Json((construction_failed, matches!(unregistered, Ok(None))))
-    }
-}
-
-fn app() -> AppBuilder<Axum> {
-    upwell::App::<Axum>::builder("test-scoped-access-planned")
-        .controller::<DeskController>()
+/// An application with every component and the entries reaching them.
+fn app() -> AppBuilder<TestProtocol> {
+    TestApp::builder("test-scoped-access-planned")
         .component::<Identity>()
         .component::<Desk>()
         .component::<Broken>()
         .component::<Probe>()
         .component::<RequestDesk>()
         .component::<Unrelated>()
+        .scope_entry::<TestRequest, (Arc<Desk>,)>(DESK_USER)
+        .scope_entry::<TestRequest, (Arc<Probe>,)>(DESK_PROBE)
+        .scope_entry::<TestRequest, (Arc<Unrelated>, Arc<RequestDesk>)>(UNRELATED_REQUEST_DESK)
+        .scope_entry::<TestRequest, (Arc<Unrelated>, Arc<Desk>)>(UNRELATED_SINGLETON_DESK)
 }
 
-async fn router(app: AppBuilder<Axum>) -> Router {
-    let app = AppBuilder::build(app).await.expect("app builds");
+/// Serves `builder` and opens one connection on it.
+async fn serve(builder: AppBuilder<TestProtocol>) -> (TestProtocolServer, TestSession) {
+    let server = TestProtocolServer::start(builder.build().await.expect("app builds")).await;
+    let session = server.connect().await;
 
-    app.protocol().router().clone()
+    (server, session)
 }
 
-async fn get<T: serde::de::DeserializeOwned>(router: &Router, uri: &str) -> T {
-    let request = RawRequest::builder()
-        .uri(uri)
-        .header(USER, "ada")
-        .body(Body::empty())
-        .expect("the request is valid");
-    let response = router
-        .clone()
-        .oneshot(request)
-        .await
-        .expect("the router is infallible");
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .expect("the body reads");
-
-    serde_json::from_slice(&body).expect("the body decodes")
+/// Starts a request running `entry`, carrying the user `ada` in its head.
+fn request(session: &TestSession, entry: EntryKey) -> TestCall<'_> {
+    session
+        .request()
+        .entry(entry)
+        .head(TestHead::new().with(USER, "ada"))
+        .start()
 }
 
-async fn user(router: &Router) -> Option<String> {
-    get(router, "/desk/user").await
+/// What the singleton desk reads for a request to the `DESK_USER` entry.
+async fn user(session: &TestSession) -> Option<String> {
+    deadline(
+        "user call",
+        session
+            .request()
+            .entry(DESK_USER)
+            .head(TestHead::new().with(USER, "ada"))
+            .call(|desk: Arc<Desk>| async move {
+                ok(desk.user().await.expect("the desk reads the identity"))
+            }),
+    )
+    .await
+    .expect("the user call runs")
 }
 
 #[tokio::test]
 async fn an_accessor_reads_a_value_built_from_the_captured_head() {
-    let router = router(app()).await;
+    let (server, session) = serve(app()).await;
 
-    assert_eq!(user(&router).await.as_deref(), Some("ada"));
+    assert_eq!(user(&session).await.as_deref(), Some("ada"));
+
+    server.shutdown([session]).await;
 }
 
 #[tokio::test]
 async fn an_accessor_read_is_declared_under_deny_unplanned() {
-    let router = router(app().deny_unplanned()).await;
+    let (server, session) = serve(app().deny_unplanned()).await;
 
-    assert_eq!(user(&router).await.as_deref(), Some("ada"));
+    assert_eq!(user(&session).await.as_deref(), Some("ada"));
+
+    server.shutdown([session]).await;
 }
 
 #[tokio::test]
 async fn a_target_that_fails_to_build_keeps_its_source_apart_from_an_absent_one() {
-    let router = router(app()).await;
+    let (server, session) = serve(app()).await;
 
-    let (construction_failed, absent_is_none) = get::<(bool, bool)>(&router, "/desk/probe").await;
+    let (construction_failed, absent_is_none) = deadline(
+        "probe call",
+        session
+            .request()
+            .entry(DESK_PROBE)
+            .head(TestHead::new().with(USER, "ada"))
+            .call(|probe: Arc<Probe>| async move {
+                let broken = probe.broken.get().await;
+                let unregistered = probe.unregistered.get().await;
+                let construction_failed = matches!(
+                    broken,
+                    Err(ScopedError::Resolution { source, .. })
+                        if matches!(*source, DiError::MissingComponent(_))
+                );
+
+                ok((construction_failed, matches!(unregistered, Ok(None))))
+            }),
+    )
+    .await
+    .expect("the probe call runs");
 
     assert!(
         construction_failed,
@@ -248,87 +209,94 @@ async fn a_target_that_fails_to_build_keeps_its_source_apart_from_an_absent_one(
         absent_is_none,
         "an optional target nothing provides is none"
     );
+
+    server.shutdown([session]).await;
 }
 
-/// What the middleware `layer` reported for a request to a route that injects only
-/// [`Unrelated`].
-async fn seen_by_middleware(app: AppBuilder<Axum>) -> String {
-    let router = router(app).await;
-    let request = RawRequest::builder()
-        .uri("/desk/unrelated")
-        .header(USER, "ada")
-        .body(Body::empty())
-        .expect("the request is valid");
-    let response = router
-        .oneshot(request)
+/// What the middleware step reported for a request to `entry`, an entry that injects only
+/// [`Unrelated`] besides what the middleware injects: the user its desk read.
+async fn seen_by_middleware<D, Read>(
+    builder: AppBuilder<TestProtocol>,
+    entry: EntryKey,
+    read: Read,
+) -> String
+where
+    D: upwell::FromContainer,
+    Read: AsyncFnOnce(D) -> String,
+{
+    let (server, session) = serve(builder).await;
+    let mut call = request(&session, entry);
+    let desk = call
+        .inject::<D>()
         .await
-        .expect("the router is infallible");
+        .expect("the middleware injects its desk");
+    let seen = call.enter(read(desk)).await;
 
-    assert_eq!(response.status(), StatusCode::OK);
+    drop(call);
+    server.shutdown([session]).await;
 
-    response
-        .headers()
-        .get(SEEN)
-        .and_then(|value| value.to_str().ok())
-        .map(str::to_owned)
-        .unwrap_or_default()
+    seen
 }
 
 #[tokio::test]
 async fn middleware_injecting_an_accessor_owner_the_route_never_reaches_captures_the_head() {
-    let app = app().layer(from_fn(read_desk));
+    let seen = seen_by_middleware(
+        app(),
+        UNRELATED_REQUEST_DESK,
+        |desk: Arc<RequestDesk>| async move { user_of(&desk.identity).await },
+    )
+    .await;
 
-    assert_eq!(seen_by_middleware(app).await, "ada");
+    assert_eq!(seen, "ada");
 }
 
 #[tokio::test]
 async fn middleware_injecting_a_built_singleton_with_an_accessor_captures_the_head() {
-    let app = app().layer(from_fn(read_singleton_desk));
+    let seen = seen_by_middleware(
+        app(),
+        UNRELATED_SINGLETON_DESK,
+        |desk: Arc<Desk>| async move { user_of(&desk.identity).await },
+    )
+    .await;
 
-    assert_eq!(seen_by_middleware(app).await, "ada");
+    assert_eq!(seen, "ada");
 }
 
 #[tokio::test]
 async fn an_eager_accessor_owner_reads_a_declared_value_under_deny_unplanned() {
-    let app = app()
+    let builder = app()
         .component::<EagerDesk>()
-        .deny_unplanned()
-        .layer(from_fn(read_eager_desk));
+        .scope_entry::<TestRequest, (Arc<Unrelated>, Arc<EagerDesk>)>(UNRELATED_EAGER_DESK)
+        .deny_unplanned();
+    let seen = seen_by_middleware(
+        builder,
+        UNRELATED_EAGER_DESK,
+        |desk: Arc<EagerDesk>| async move { user_of(&desk.identity).await },
+    )
+    .await;
 
-    assert_eq!(seen_by_middleware(app).await, "ada");
+    assert_eq!(seen, "ada");
 }
 
-/// Whether an eager-only opening of the request scope of `app` binds the request head.
-async fn eager_opening_binds_the_head(app: AppBuilder<Axum>) -> bool {
-    let app = AppBuilder::build(app).await.expect("app builds");
-    let opened = app
-        .runtime()
-        .opener::<HttpRequest>()
-        .expect("the request scope is declared")
-        .builder(HttpRequest)
-        .open_with_bound_seed(upwell_app::Opening::OnDemand, || {
-            RequestMeta::from_parts(
-                upwell::axum::axum::http::Method::GET,
-                upwell::axum::axum::http::Uri::from_static("/"),
-                upwell::axum::axum::http::HeaderMap::new(),
-            )
-        })
+/// Whether an eager-only opening of the request scope of `builder` binds the request head.
+async fn eager_opening_binds_the_head(builder: AppBuilder<TestProtocol>) -> bool {
+    let app = builder.build().await.expect("app builds");
+    let driver = TestDriver::new(app.runtime()).expect("the test scopes are declared");
+    let session = driver.connect().await.expect("the connection opens");
+    let scope = session
+        .request()
+        .start()
+        .open()
         .await
         .expect("the request scope opens");
 
-    opened
-        .container()
-        .resolve::<RequestMeta>()
-        .await
-        .ok()
-        .flatten()
-        .is_some()
+    scope.resolve::<TestHead>().await.ok().flatten().is_some()
 }
 
 #[tokio::test]
 async fn an_eager_only_opening_binds_the_seeds_an_accessor_reads_and_only_then() {
     let accessed = app();
-    let plain = upwell::App::<Axum>::builder("test-scoped-access-plain").component::<Identity>();
+    let plain = TestApp::builder("test-scoped-access-plain").component::<Identity>();
 
     assert!(
         eager_opening_binds_the_head(accessed).await,

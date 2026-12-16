@@ -1,141 +1,89 @@
-#![cfg(feature = "axum")]
-
-//! End-to-end tests for `deny_unplanned`: a request scope opened for a route builds on
-//! demand only what the route declares.
+//! End-to-end tests for `deny_unplanned`: a request scope opened for an entry builds on demand
+//! only what the entry declares.
 //!
-//! Path middleware extracts a request-scoped component from the route's request scope. On a
-//! route whose handler injects that component the extraction is declared; on a route whose
-//! handler injects nothing it is drift, which an app built with `deny_unplanned` rejects and
-//! any other app builds on demand.
+//! A step a test takes around the request stands in for path middleware: it extracts a
+//! request-scoped component from the entry's request scope. On an entry that injects that
+//! component the extraction is declared; on an entry that injects nothing it is drift, which an
+//! app built with `deny_unplanned` rejects and any other app builds on demand.
 
 use std::sync::Arc;
 
-use upwell::axum::axum::Router;
-use upwell::axum::axum::body::Body;
-use upwell::axum::axum::extract::Request as RawRequest;
-use upwell::axum::axum::http::StatusCode;
-use upwell::axum::axum::middleware::Next;
-use upwell::axum::axum::response::{IntoResponse, Response};
-use upwell::axum::prelude::*;
-use upwell::axum::tower::ServiceExt;
-use upwell::axum::{AxumMiddleware, RequestMeta, ScopeHandle};
-use upwell::{UnplannedConstruction, component, methods};
+use upwell::{EntryKey, UnplannedConstruction, component, methods, namespaced_id};
+use upwell_test_utils::protocol::{
+    TestApp, TestHead, TestProtocolServer, TestRequest, TestSession,
+};
 
-/// A request-scoped component the declared route injects.
-#[component(scope = HttpRequest)]
+/// An entry injecting [`Audit`].
+const DECLARED: EntryKey = namespaced_id!(EntryKey, "test/audit.declared");
+
+/// An entry injecting nothing.
+const DRIFT: EntryKey = namespaced_id!(EntryKey, "test/audit.drift");
+
+/// A request-scoped component the declared entry injects.
+#[component(scope = TestRequest)]
 struct Audit {}
 
 #[methods]
 impl Audit {
     #[init]
-    async fn init(_meta: RequestMeta) -> Self {
+    async fn init(_head: TestHead) -> Self {
         Self {}
     }
 }
 
-/// Path middleware extracting [`Audit`] from the request scope, answering
-/// `500 Internal Server Error` when the scope refuses to build it.
-#[component]
-struct ReadAudit {}
-
-impl AxumMiddleware for ReadAudit {
-    async fn handle(&self, mut req: RawRequest, next: Next) -> Response {
-        let scope = ScopeHandle::of(&mut req)
-            .await
-            .expect("the middleware opens the request scope");
-
-        match scope.0.extract::<Arc<Audit>>().await {
-            Ok(_) => next.run(req).await,
-            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-        }
-    }
-}
-
-/// Routes reading [`Audit`] through [`ReadAudit`], declared by one handler and not the other.
-#[controller(path = "/audit")]
-struct AuditController;
-
-#[handlers]
-impl AuditController {
-    #[get("/declared", middleware = [ReadAudit])]
-    async fn declared(&self, Inject(_audit): Inject<Arc<Audit>>) {}
-
-    #[get("/drift", middleware = [ReadAudit])]
-    async fn drift(&self) {}
-}
-
-/// The router of an app building undeclared components on demand as `unplanned` allows.
-async fn router(unplanned: UnplannedConstruction) -> Router {
-    let builder = upwell::App::<upwell::axum::Axum>::builder("test-strict").auto_discover();
+/// Serves an app building undeclared components on demand as `unplanned` allows, and opens one
+/// connection on it.
+async fn serve(unplanned: UnplannedConstruction) -> (TestProtocolServer, TestSession) {
+    let builder = TestApp::builder("test-strict")
+        .component::<Audit>()
+        .scope_entry::<TestRequest, (Arc<Audit>,)>(DECLARED)
+        .scope_entry::<TestRequest, ()>(DRIFT);
     let builder = match unplanned {
         UnplannedConstruction::Allow => builder,
         UnplannedConstruction::Deny => builder.deny_unplanned(),
         _ => builder,
     };
-
     let app = builder.build().await.expect("app builds");
+    let server = TestProtocolServer::start(app).await;
+    let session = server.connect().await;
 
-    app.protocol().router().clone()
+    (server, session)
 }
 
-/// The status `router` answers a GET to `uri` with.
-async fn status(router: &Router, uri: &'static str) -> StatusCode {
-    let request = RawRequest::builder()
-        .uri(uri)
-        .body(Body::empty())
-        .expect("the request builds");
-
-    router
-        .clone()
-        .oneshot(request)
+/// Whether the middleware step extracting [`Audit`] from the request scope of `entry` succeeds.
+async fn extracts_audit(session: &TestSession, entry: EntryKey) -> bool {
+    session
+        .request()
+        .entry(entry)
+        .start()
+        .inject::<Arc<Audit>>()
         .await
-        .expect("the router answers")
-        .status()
-}
-
-/// The body bytes a GET to `uri` answers with.
-async fn body_of(router: &Router, uri: &str) -> usize {
-    let request = RawRequest::builder()
-        .uri(uri)
-        .body(Body::empty())
-        .expect("the request is valid");
-    let response = router
-        .clone()
-        .oneshot(request)
-        .await
-        .expect("the router is infallible");
-    let body = upwell::axum::axum::body::to_bytes(response.into_body(), usize::MAX)
-        .await
-        .expect("the body reads");
-
-    body.len()
+        .is_ok()
 }
 
 #[tokio::test]
-async fn a_strict_app_builds_only_what_a_route_declares() {
-    let router = router(UnplannedConstruction::Deny).await;
+async fn a_strict_app_builds_only_what_an_entry_declares() {
+    let (server, session) = serve(UnplannedConstruction::Deny).await;
 
-    let declared = status(&router, "/audit/declared").await;
-    let drift = status(&router, "/audit/drift").await;
+    let declared = extracts_audit(&session, DECLARED).await;
+    let drift = extracts_audit(&session, DRIFT).await;
 
-    assert_eq!(declared, StatusCode::OK);
-    assert_eq!(
-        drift,
-        StatusCode::INTERNAL_SERVER_ERROR,
-        "middleware reading a component the route does not declare is rejected"
+    assert!(declared);
+    assert!(
+        !drift,
+        "middleware reading a component the entry does not declare is rejected"
     );
-    assert_eq!(
-        body_of(&router, "/audit/drift").await,
-        0,
-        "no internal error text reaches the client"
-    );
+
+    server.shutdown([session]).await;
 }
 
 #[tokio::test]
 async fn other_apps_build_undeclared_components_on_demand() {
-    let router = router(UnplannedConstruction::Allow).await;
+    let (server, session) = serve(UnplannedConstruction::Allow).await;
 
-    let drift = status(&router, "/audit/drift").await;
+    let drift = extracts_audit(&session, DRIFT).await;
 
-    assert_eq!(drift, StatusCode::OK);
+    assert!(drift);
+
+    server.shutdown([session]).await;
 }

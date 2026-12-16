@@ -1,4 +1,4 @@
-#![cfg(all(feature = "daemon", feature = "tracing-subscriber"))]
+#![cfg(feature = "tracing-subscriber")]
 
 //! End-to-end tests for the observer-only `ScopeEnded` hook: instances ending through runs and
 //! through opened handles, an observer that fails, and an observer that holds on.
@@ -23,10 +23,10 @@ use tracing::Dispatch;
 use tracing::dispatcher::DefaultGuard;
 use tracing_subscriber::Registry;
 use tracing_subscriber::layer::SubscriberExt;
-use upwell::daemon::App;
 use upwell::logs::{ScopeLog, ScopeLogLayer, ScopeLogStream};
 use upwell::scope::Root;
 use upwell::{AnyScopeEnded, ScopeEnd, ScopeEnded, ScopeOpener, component, methods, scope};
+use upwell_test_utils::protocol::TestApp as App;
 
 /// The tag whose end the failing observer panics on.
 const PANICKING: u64 = 900;
