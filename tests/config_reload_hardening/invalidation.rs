@@ -123,7 +123,7 @@ impl MultiConfigHook {
         &self,
         #[config("changed")] _changed: CfgNext<ChangedHookConfig>,
         #[config("unchanged")] unchanged: CfgNext<UnchangedHookConfig>,
-    ) -> upwell::daemon::Result<HookOutcome> {
+    ) -> Result<HookOutcome, AppError> {
         self.unchanged_seen
             .store(unchanged.value as usize, Ordering::SeqCst);
 

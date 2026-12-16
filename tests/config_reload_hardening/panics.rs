@@ -104,7 +104,7 @@ impl PanicOnceHook {
     async fn on_reload(
         &self,
         #[config("hooked")] _next: CfgNext<HookPanicConfig>,
-    ) -> upwell::daemon::Result<HookOutcome> {
+    ) -> Result<HookOutcome, AppError> {
         if PANIC_ONCE_HOOK_CALLS.fetch_add(1, Ordering::SeqCst) == 0 {
             panic!("sensitive hook panic payload");
         }

@@ -1,29 +1,20 @@
-//! Entry keys derived from Rust names and owner IDs that are not already `snake_case`.
+//! Entry keys derived from Rust names that are not already `snake_case`.
 
-#![cfg(feature = "daemon")]
 #![allow(non_snake_case)]
 
-use upwell::daemon::{App, handlers, service};
+use upwell::entry;
+use upwell_test_utils::protocol::{TestApp as App, TestRequest};
 
-/// A service whose spaced, capitalized ID still forms an entry key.
-#[service(id = "Calc Service")]
-struct CalcService;
+/// An entry whose camel-case name still forms an entry key.
+#[entry(scope = TestRequest)]
+async fn pingAll() {}
 
-#[handlers]
-impl CalcService {
-    #[rpc]
-    async fn pingAll() -> u32 {
-        1
-    }
-
-    #[rpc]
-    async fn r#type() -> u32 {
-        2
-    }
-}
+/// An entry named by a raw identifier forms its key without the prefix.
+#[entry(scope = TestRequest)]
+async fn r#type() {}
 
 #[test]
-fn owner_ids_and_handler_names_normalize_into_entry_keys() {
+fn handler_names_normalize_into_entry_keys() {
     let prepared = App::builder("entry-keys-test")
         .auto_discover()
         .prepare()
@@ -36,5 +27,5 @@ fn owner_ids_and_handler_names_normalize_into_entry_keys() {
         .map(|entry| entry.key.as_str())
         .collect::<Vec<_>>();
 
-    assert_eq!(keys, ["rpc/calc_service.ping_all", "rpc/calc_service.type"]);
+    assert_eq!(keys, ["app/ping_all", "app/type"]);
 }

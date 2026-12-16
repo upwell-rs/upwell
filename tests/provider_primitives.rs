@@ -10,12 +10,11 @@ use std::{
     },
 };
 
-#[cfg(feature = "daemon")]
-use upwell::daemon::App;
 use upwell::{
     ComponentDescriptor, Deferred, Descriptor, Fresh, Lazy, ResolverSet, ScopeContainer,
     ScopeRegistry, component, injectable,
 };
+use upwell_test_utils::protocol::TestApp as App;
 
 static IDS: AtomicU64 = AtomicU64::new(1);
 
@@ -112,7 +111,6 @@ struct RootBuildTransientOwner {
 }
 
 #[tokio::test]
-#[cfg(feature = "daemon")]
 async fn lazy_fresh_and_deferred_follow_their_cache_contracts() {
     let app = App::builder("provider-primitives")
         .auto_discover()
@@ -224,7 +222,6 @@ async fn deferred_hydrates_after_construction_without_retaining_a_cycle() {
 }
 
 #[tokio::test]
-#[cfg(feature = "daemon")]
 async fn deferred_in_transient_built_during_root_build_hydrates_at_attach() {
     let app = App::builder("root-build-transient-deferred")
         .auto_discover()
