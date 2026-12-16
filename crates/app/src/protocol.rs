@@ -70,10 +70,14 @@ pub trait PreparedProtocol: Send + 'static {
     /// may turn on. Gate an override on that feature, not on one of the protocol crate's own: a
     /// local feature can stay off while the hook exists, and the protocol then silently shows as a
     /// generic "Protocol". upwell-app's build script publishes the feature to dependents' build
-    /// scripts as `DEP_UPWELL_APP_TOOLING`; emit a cfg from it and gate the override on that cfg:
+    /// scripts as `DEP_UPWELL_APP_TOOLING`; emit a cfg from it and gate the override on that cfg.
+    ///
+    /// The protocol crate must list `upwell-app` as a direct dependency in its `Cargo.toml`. Cargo
+    /// passes `links` metadata only to direct dependents, so a crate that reaches this trait only
+    /// through the `upwell` facade never sees `DEP_UPWELL_APP_TOOLING`, and its override stays off.
     ///
     /// ```ignore
-    /// // build.rs of a protocol crate that depends on upwell-app directly.
+    /// // build.rs of a protocol crate with upwell-app as a direct dependency.
     /// fn main() {
     ///     println!("cargo::rustc-check-cfg=cfg(upwell_tooling)");
     ///     if std::env::var_os("DEP_UPWELL_APP_TOOLING").is_some() {
