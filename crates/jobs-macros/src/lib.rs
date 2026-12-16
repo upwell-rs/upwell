@@ -1,9 +1,8 @@
-//! The Upwell **job** macros: `#[jobs]` and `#[job]`. They emit `::upwell::jobs::*`
+//! The Upwell **job** macros: `#[jobs]` and `#[job]`. They emit `::upwell_jobs::*`
 //! types, so — like the RPC and axum protocol macros — they live in their own crate built on
 //! the shared [`upwell_macros_core`] codegen, rather than in the core `upwell-macros`.
 //!
-//! Re-exported through the `upwell` facade's `jobs` module (with the `jobs` feature); depend
-//! on the facade, not this crate directly.
+//! Re-exported through `upwell-jobs`; depend on that crate, not this one directly.
 //!
 //! - `#[jobs]` is `MethodArgs<Jobs>` — the base impl macro (`#[methods]`: `#[init]` + `#[hook]`)
 //!   plus the jobs extension, which registers each `#[job]` method into the global `JOBS` slice.
@@ -23,22 +22,13 @@ use upwell_macros_core::methods::MethodArgs;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::run;
 
-/// The default crate roots for the job macros. Core is always the `upwell` facade; the
-/// plugin (own-types) root is `::upwell::jobs` when consumed through the facade (the
-/// `facade` feature, set by the `upwell` crate) and the standalone `::upwell_jobs`
-/// otherwise — so a direct dependant on `upwell-jobs` gets working codegen.
+/// The default crate roots for the job macros. Core is the `upwell` facade; the plugin
+/// (own-types) root is this crate's own runtime, `::upwell_jobs`.
 fn jobs_paths() -> Paths {
-    if cfg!(feature = "facade") {
-        Paths::new(
-            syn::parse_quote!(::upwell),
-            syn::parse_quote!(::upwell::jobs),
-        )
-    } else {
-        Paths::new(
-            syn::parse_quote!(::upwell),
-            syn::parse_quote!(::upwell_jobs),
-        )
-    }
+    Paths::new(
+        syn::parse_quote!(::upwell),
+        syn::parse_quote!(::upwell_jobs),
+    )
 }
 
 /// Registers the `#[job]` methods (and an optional `#[init]` / `#[hook]`s) of an inherent

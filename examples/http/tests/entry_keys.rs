@@ -3,15 +3,16 @@
 
 #![allow(non_snake_case)]
 
-use upwell::axum::prelude::*;
 use upwell::prelude::*;
+use upwell_axum::prelude::*;
+use upwell_axum_json_ws::prelude::*;
 use upwell_test_utils::TestEnvironment;
 
 app! {
     /// Generated host for entry-key derivation tests.
     app EntryKeysTestApplication {
         name: "entry-keys-http",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 

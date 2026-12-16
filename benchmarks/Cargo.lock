@@ -2434,7 +2434,6 @@ dependencies = [
  "serde",
  "tokio",
  "upwell-app",
- "upwell-axum",
  "upwell-client",
  "upwell-config",
  "upwell-core",
@@ -2442,7 +2441,6 @@ dependencies = [
  "upwell-dirs",
  "upwell-hooks",
  "upwell-macros",
- "upwell-transport",
 ]
 
 [[package]]

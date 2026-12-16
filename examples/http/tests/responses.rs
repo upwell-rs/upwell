@@ -1,15 +1,15 @@
 use upwell::app;
-use upwell::axum::axum::Json;
-use upwell::axum::axum::http::StatusCode;
-use upwell::axum::axum::response::{IntoResponse, Response};
-use upwell::axum::client::{HyperClient, ReqwestClient};
-use upwell::axum::prelude::*;
+use upwell_axum::axum::Json;
+use upwell_axum::axum::http::StatusCode;
+use upwell_axum::axum::response::{IntoResponse, Response};
+use upwell_axum::client::{HyperClient, ReqwestClient};
+use upwell_axum::prelude::*;
 use upwell_test_utils::{TestEnvironment, TestServer, deadline};
 
 app! {
     app ResponseTestApplication {
         name: "response-contract-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 
@@ -103,7 +103,7 @@ impl Responses {
     )]
     async fn empty_or_redirect(&self, Path(redirect): Path<bool>) -> Response {
         if redirect {
-            upwell::axum::axum::response::Redirect::to("/responses/empty").into_response()
+            upwell_axum::axum::response::Redirect::to("/responses/empty").into_response()
         } else {
             StatusCode::NO_CONTENT.into_response()
         }

@@ -10,7 +10,8 @@ publish = false
 workspace = true
 
 [dependencies]
-upwell = { path = "../..", features = ["daemon", "tracing-subscriber", "tooling"] }
+upwell = { path = "../..", features = ["tracing-subscriber", "tooling"] }
+upwell-rpc = { workspace = true, features = ["di-check", "tracing-subscriber", "tooling"] }
 clap.workspace = true
 tokio = { workspace = true }
 serde = { workspace = true }

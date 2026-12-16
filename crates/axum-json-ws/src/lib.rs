@@ -7,6 +7,8 @@
 //! socket; a future STOMP protocol would extend the [`WebsocketProtocol`] seam with
 //! subscription/broadcast (server-initiated `MESSAGE` fan-out) without changing it.
 
+pub mod prelude;
+
 #[cfg(not(target_family = "wasm"))]
 use std::collections::HashMap;
 #[cfg(not(target_family = "wasm"))]

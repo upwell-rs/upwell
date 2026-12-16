@@ -4,12 +4,12 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::Deserialize;
-use upwell::daemon::{PreparedRpc, Rpc, RpcRuntime};
 use upwell::{
     AppRegistry, AppRuntime, ContributionId, Plugin, PluginCliRegistrar, PluginContributions,
     PluginId, PluginSlotId, PreBuildContext, PreparedProtocol, ProtocolDefinition,
     ProtocolPluginRegistrar, ValidationContext, config, namespaced_id,
 };
+use upwell_rpc::{PreparedRpc, Rpc, RpcRuntime};
 
 /// Replaceable protocol slot for Homeledger's effective audit policy.
 pub const AUDIT_POLICY_SLOT: PluginSlotId = namespaced_id!(PluginSlotId, "homeledger/audit-policy");
@@ -104,7 +104,7 @@ pub struct HomeledgerRpc {
 
 impl ProtocolDefinition for HomeledgerRpc {
     type Prepared = PreparedHomeledgerRpc;
-    type Error = upwell::daemon::Error;
+    type Error = upwell_rpc::Error;
 
     const ID: upwell::ProtocolId = namespaced_id!(upwell::ProtocolId, "homeledger/rpc");
     const SCOPE_TOPOLOGY: upwell::ScopeTopology = Rpc::SCOPE_TOPOLOGY;
@@ -141,7 +141,7 @@ pub struct PreparedHomeledgerRpc {
 
 impl PreparedProtocol for PreparedHomeledgerRpc {
     type Runtime = RpcRuntime;
-    type Error = upwell::daemon::Error;
+    type Error = upwell_rpc::Error;
 
     fn build(self, runtime: &AppRuntime) -> Result<Self::Runtime, Self::Error> {
         #[cfg(test)]

@@ -11,14 +11,16 @@ use futures::StreamExt;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use upwell::ScopeContainer;
-use upwell::axum::client::ReqwestClient;
-use upwell::axum::prelude::*;
-use upwell::axum::{
-    CodecError, Injected, StompAuthFuture, StompAuthenticationError, StompAuthenticator, StompBody,
-    StompClientTransport, StompCodec, StompConfig, StompConnect, StompConnectOptions,
-    StompPrincipal, TopicCodec,
-};
 use upwell::prelude::*;
+use upwell_axum::client::ReqwestClient;
+use upwell_axum::prelude::*;
+use upwell_axum::{CodecError, TopicCodec};
+use upwell_axum_stomp::prelude::*;
+use upwell_axum_stomp::{
+    Injected, StompAuthFuture, StompAuthenticationError, StompAuthenticator, StompBody,
+    StompClientTransport, StompCodec, StompConfig, StompConnect, StompConnectOptions,
+    StompPrincipal,
+};
 use upwell_test_utils::{TestEnvironment, TestServer, deadline};
 
 mod context_report;
@@ -27,7 +29,7 @@ app! {
     /// Generated host shared by the STOMP integration tests.
     app StompTestApplication {
         name: "stomp-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 

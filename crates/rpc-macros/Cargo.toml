@@ -24,10 +24,6 @@ client = ["upwell-macros-core/client"]
 di-check = ["upwell-macros-core/di-check"]
 # Force the `inventory` registration backend at codegen time. Forwarded to the shared codegen crate.
 hybrid-registry = ["upwell-macros-core/hybrid-registry"]
-# Root generated protocol types at the `upwell` facade (`::upwell::daemon::*`) instead of
-# this protocol crate (`::upwell_rpc::*`). Enabled by the `upwell` facade; off means the
-# standalone `upwell-rpc` is the root. Core vocabulary is always `::upwell` either way.
-facade = []
 
 [dependencies]
 upwell-macros-core = { workspace = true }

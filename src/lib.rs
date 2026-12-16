@@ -5,9 +5,9 @@
 //! engine), `upwell-hooks`, `upwell-dirs`, `upwell-config`, and `upwell-app`
 //! (the protocol-agnostic application core) — plus the procedural macros.
 //!
-//! The native RPC daemon lives in its own `upwell-rpc` crate and is re-exported here
-//! behind the default-on **`daemon`** feature (disable it with `default-features = false`
-//! for a core-framework-only build, or depend on `upwell-rpc` directly).
+//! Protocols (the RPC daemon, HTTP, jobs, ...) live in their own crates, which depend on this
+//! one: depend on `upwell` plus the protocol crate you use (`upwell-rpc`, `upwell-axum`,
+//! `upwell-jobs`).
 
 // ---------------------------------------------------------------------------
 // Leaf vocabulary + resolver model.
@@ -19,14 +19,11 @@ pub use upwell_core::*;
 /// plus the universal marker types. A protocol-scoped component selects a marker from that
 /// protocol's module; a `#[component]` defaults to [`Singleton`].
 ///
-/// The core defines only the universal anchors [`Singleton`] and [`Transient`]; `Connection` and `Request` are RPC-protocol scopes from
-/// `upwell-rpc`, available with the `daemon` feature.
+/// The core defines only the universal anchors [`Singleton`] and [`Transient`]; a protocol
+/// crate defines its own scopes (for example `Connection` and `Request` in `upwell-rpc`).
 #[cfg(not(target_family = "wasm"))]
 pub mod scope {
     pub use upwell_core::scope::{Root, Singleton, Transient};
-
-    #[cfg(feature = "daemon")]
-    pub use upwell_rpc::scope::{Connection, Request}; // should not be here, should be in crate::daemon with the rest of the daemon related items
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -192,22 +189,20 @@ pub use upwell_app::{
 };
 
 // The generic `App<P>` / `AppBuilder<P>` and named `app!` definitions are at the root
-// (protocol-agnostic core). A protocol's own surface (the RPC daemon's services, client, …) lives
-// in its module
-// (`upwell::daemon::*`), so the facade root stays free of protocol-specific names.
+// (protocol-agnostic core). A protocol's own surface lives in its own crate, so the facade root
+// stays free of protocol-specific names.
 
 // ---------------------------------------------------------------------------
 // Wire-contract status types and stream item codecs.
 // ---------------------------------------------------------------------------
-pub use upwell_transport::{
+pub use upwell_client::{
     Flags, PredefinedCode, StatusCode, StreamDecode, StreamDecodeError, StreamEncode,
     StreamEncodeError,
 };
 
 // ---------------------------------------------------------------------------
 // Procedural macros: the core macros (including the protocol-agnostic `app!`) are
-// always available; the RPC daemon macros (`service`/`handlers`/`rpc`) live in the `daemon`
-// module behind the `daemon` feature.
+// always available; a protocol's own macros live in its crate.
 // ---------------------------------------------------------------------------
 pub use upwell_macros::{app, component, config, context, entry, injectable, methods, scope, when};
 
@@ -225,31 +220,10 @@ pub use upwell_di::linkme;
 #[doc(hidden)]
 pub use upwell_di::inventory;
 
-// ---------------------------------------------------------------------------
-// Transport substrate: server endpoints, wire types, custom-transport traits. The RPC
-// *client* lives under `daemon` (it is protocol-specific), not here.
-// ---------------------------------------------------------------------------
-#[cfg(not(target_family = "wasm"))]
-pub use upwell_transport::{
-    CallId, CallResult, Connection, IncomingCall, MemoryCall, MemoryClient, MemoryConnection,
-    MemoryConnectionHandle, MemoryResponder, MemoryTransport, PeerInfo, Respond, RespondStream,
-    ResponseSink, ServerEvent, TcpTransport, Transport, WireMessage, WireOutcome, WireRequest,
-    WireResponse,
-};
-
-#[cfg(unix)]
-pub use upwell_transport::UnixTransport;
-
-/// The full transport substrate, including the framing codec and connection/responder
-/// types for building custom transports.
-pub mod transport {
-    pub use upwell_transport::*;
-}
-
 /// The protocol-agnostic **client** core: the [`Transport`](client::Transport) base and the
 /// per-call-shape capability traits ([`Unary`](client::Unary),
 /// [`ServerStreaming`](client::ServerStreaming), …) generated clients build on.
-/// Always available (like [`app`]-layer items); a protocol (the RPC `daemon`, …) implements
+/// Always available (like [`app`]-layer items); a protocol (RPC, HTTP, …) implements
 /// the capabilities it supports. Generated client code roots here, so it is identical across
 /// protocols.
 pub mod client {
@@ -298,106 +272,11 @@ pub mod builtins {
     pub use upwell_app::builtins::{InitTracingError, init_tracing};
 }
 
-/// The native RPC **daemon** plugin surface, namespaced so plugin items never collide with
-/// the facade root or with other plugins (`upwell::axum::*`, …).
-///
-/// Build an RPC app with `use upwell::prelude::*;` (the core framework) plus
-/// `use upwell::daemon::prelude::*;` (the common RPC items). The daemon macros
-/// (`#[service]`/`#[handlers]`/`#[rpc]`/`app!`) emit `::upwell::daemon::*` paths, so end
-/// users depend only on `upwell` — never on `upwell-rpc` directly.
-#[cfg(all(feature = "daemon", not(target_family = "wasm")))]
-pub mod daemon;
-
-/// The job scheduler: run `async` methods on an interval or cron schedule as supervised
-/// background tasks, or schedule work at run time.
-///
-/// A protocol-agnostic [`Plugin`] — enable the `jobs` feature and register
-/// [`JobsPlugin`](jobs::JobsPlugin) alongside any protocol. Mark methods with
-/// `#[job(every = "..")]` / `#[job(cron = "..")]` (the `#[job]` codegen emits
-/// `::upwell::jobs::*` paths), or inject `Arc<JobScheduler>` and call
-/// [`schedule`](jobs::JobScheduler::schedule) for dynamic jobs.
-#[cfg(all(feature = "jobs", not(target_family = "wasm")))]
-pub mod jobs {
-    pub use upwell_jobs::*;
-}
-
-/// The axum/HTTP protocol surface, namespaced so plugin items never collide with the facade
-/// root or with the RPC `daemon` module.
-///
-/// Build an HTTP app with `use upwell::prelude::*;` (the core framework + `app!`) plus
-/// `use upwell::axum::prelude::*;` (controllers, route attributes, the DI `Inject`
-/// extractor, and the common axum extractors). The controller macros
-/// (`#[controller]`/`#[handlers]`/`#[get]`/…) emit `::upwell::axum::*` paths, so end users
-/// depend only on `upwell` — never on `upwell-axum` directly.
-#[cfg(feature = "axum")]
-pub mod axum {
-    /// The whole `upwell-axum` surface, glob-re-exported so the facade never drifts behind the
-    /// protocol crate: the controller types/macros, the framing wrappers, the `axum` crate and
-    /// `http` re-exports, the `scope` module, and (with the `client` feature) the `client` module
-    /// and `__Stream` the generated client names. The protocol crate's root *is* the curated API.
-    /// With the facade's `axum` feature, `upwell-axum/facade` is on, so the macros' generated
-    /// code roots protocol types at `::upwell::axum::*` and core types at `::upwell::*`.
-    pub use upwell_axum::*;
-    #[cfg(feature = "json-ws")]
-    pub use upwell_axum_json_ws::*;
-    #[cfg(feature = "stomp")]
-    pub use upwell_axum_stomp::*;
-
-    #[cfg(all(feature = "stomp", feature = "client"))]
-    pub mod stomp_client {
-        pub use upwell_axum_stomp::StompStatus;
-
-        #[cfg(feature = "tungstenite")]
-        pub use upwell_axum_stomp::{StompClientTransport, StompConnectOptions};
-    }
-
-    /// Common imports for building an HTTP controller app: `use upwell::axum::prelude::*;`
-    /// (pair with the crate-root `use upwell::prelude::*;` for the core framework + `app!`).
-    ///
-    /// The controller/route macros are available on every target; the server extractors, `Router`,
-    /// `App`, and DI types are the server surface (compiled out on a wasm client build, where the
-    /// generated `{Controller}Client` is used directly rather than the prelude).
-    pub mod prelude {
-        pub use super::{
-            controller, delete, dto, get, handlers, head, options, patch, post, put, route,
-        };
-
-        #[cfg(not(target_family = "wasm"))]
-        pub use super::axum::extract::{Extension, Json, Path, Query, State};
-        #[cfg(not(target_family = "wasm"))]
-        pub use super::axum::response::IntoResponse;
-        #[cfg(not(target_family = "wasm"))]
-        pub use super::axum::{Router, http};
-        #[cfg(not(target_family = "wasm"))]
-        pub use super::scope::HttpRequest;
-        #[cfg(not(target_family = "wasm"))]
-        pub use super::{App, Axum, AxumAppBuilder, AxumAppServe, AxumConfig, Controller, Inject};
-
-        #[cfg(all(feature = "json-ws", not(target_family = "wasm")))]
-        pub use super::JsonWs;
-        /// WebSocket controller imports (`#[controller(ws = ..)]` + `#[message]`) and the explicit
-        /// connection/message scope markers, available with the `ws` feature.
-        #[cfg(all(feature = "ws", not(target_family = "wasm")))]
-        pub use super::scope::{WebsocketConnection, WebsocketMessage};
-        #[cfg(all(feature = "ws", not(target_family = "wasm")))]
-        pub use super::{WebsocketController, WebsocketProtocol, message};
-
-        /// STOMP pub/sub imports (`#[controller(ws = Stomp)]` + `#[topics]`, the typed
-        /// [`Publisher`] and [`Topic`]), available with the
-        /// `stomp` feature.
-        #[cfg(all(feature = "stomp", not(target_family = "wasm")))]
-        pub use super::{
-            Publisher, Stomp, StompAuthenticated, StompConfig, StompConnect, StompPrincipal,
-            StompSession, StompTopicBus, Topic, topics,
-        };
-    }
-}
-
 /// The common imports for the **core framework**: `use upwell::prelude::*;`. Pair with
-/// `use upwell::daemon::prelude::*;` (or another plugin's prelude) for the protocol layer.
+/// the protocol crate's own prelude (for example `upwell_rpc::prelude::*`) for the protocol layer.
 pub mod prelude {
     // The macros are built for the host and usable from any target (their generated server code is
-    // gated out on wasm); the framework *types* are the daemon-stack surface, compiled out on wasm.
+    // gated out on wasm); the framework *types* are the native-stack surface, compiled out on wasm.
     pub use crate::{app, component, config, context, entry, injectable, methods, scope, when};
 
     #[cfg(not(target_family = "wasm"))]

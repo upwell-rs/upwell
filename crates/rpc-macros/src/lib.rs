@@ -1,10 +1,9 @@
 //! The Upwell **RPC daemon** macros: `#[service]`, `#[handlers]`, and `#[rpc]`. They are
-//! RPC-protocol-specific (they emit `::upwell::daemon::*` types), so they live in their own
+//! RPC-protocol-specific (they emit `::upwell_rpc::*` types), so they live in their own
 //! crate rather than the core `upwell-macros`, built on the shared [`upwell_macros_core`]
 //! codegen.
 //!
-//! Re-exported through the `upwell` facade's `daemon` module; depend on the facade, not this
-//! crate directly.
+//! Re-exported through `upwell-rpc`; depend on that crate, not this one directly.
 //!
 //! - `#[service]` is a **router component**: a `#[component]` (field-injected singleton) plus a
 //!   service header, its `{Service}Rpcs` slice, and the generated client struct.
@@ -31,19 +30,10 @@ use upwell_macros_core::methods::MethodArgs;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::run;
 
-/// The default crate roots for the RPC macros. Core is always the `upwell` facade; the
-/// plugin (own-types) root is `::upwell::daemon` when consumed through the facade (the
-/// `facade` feature, set by the `upwell` crate) and the standalone `::upwell_rpc`
-/// otherwise — so a direct dependant on `upwell-rpc` gets working codegen.
+/// The default crate roots for the RPC macros. Core is the `upwell` facade; the plugin
+/// (own-types) root is this protocol's own crate, `::upwell_rpc`.
 fn rpc_paths() -> Paths {
-    if cfg!(feature = "facade") {
-        Paths::new(
-            syn::parse_quote!(::upwell),
-            syn::parse_quote!(::upwell::daemon),
-        )
-    } else {
-        Paths::new(syn::parse_quote!(::upwell), syn::parse_quote!(::upwell_rpc))
-    }
+    Paths::new(syn::parse_quote!(::upwell), syn::parse_quote!(::upwell_rpc))
 }
 
 /// Declares a **service** — a router component exposing RPC methods.

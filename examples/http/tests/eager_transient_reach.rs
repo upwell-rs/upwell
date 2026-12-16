@@ -9,17 +9,20 @@
 use std::sync::Arc;
 
 use upwell::Dynamic;
-use upwell::axum::prelude::*;
-use upwell::axum::{CodecError, StompAuthenticationError};
 use upwell::prelude::*;
 use upwell::scope::{Root, Transient};
+use upwell_axum::CodecError;
+use upwell_axum::prelude::*;
+use upwell_axum_json_ws::prelude::*;
+use upwell_axum_stomp::StompAuthenticationError;
+use upwell_axum_stomp::prelude::*;
 use upwell_test_utils::TestEnvironment;
 
 app! {
     /// Generated host for the transient eager-reach test.
     app EagerTransientReachApplication {
         name: "eager-transient-reach-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 

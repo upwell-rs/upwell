@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use futures::StreamExt;
-use upwell::axum::StompBody;
-use upwell::axum::client::MessageRequest;
-use upwell::axum::{StompClientTransport, StompConnectOptions};
 use upwell::prelude::*;
+use upwell_axum::client::MessageRequest;
+use upwell_axum_stomp::{Stomp, StompBody};
+use upwell_axum_stomp::{StompClientTransport, StompConnectOptions};
 use upwell_test_utils::{TestEnvironment, TestServer, deadline};
 
 use super::*;
@@ -13,7 +13,7 @@ app! {
     /// Generated host shared by the STOMP chat unit tests.
     app ChatTestApplication {
         name: "chat-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 

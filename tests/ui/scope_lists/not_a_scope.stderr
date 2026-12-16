@@ -4,12 +4,16 @@ error[E0277]: the trait bound `std::string::String: upwell::Scope` is not satisf
 12 | #[component(scope = [Local, String])]
    |                             ^^^^^^ the trait `upwell::Scope` is not implemented for `std::string::String`
    |
-   = help: the following other types implement trait `upwell::Scope`:
-             HttpRequest
-             Local
-             WebsocketConnectionScope
-             WebsocketMessageScope
-             upwell::Singleton
-             upwell::Transient
-             upwell::scope::Connection
-             upwell::scope::Request
+help: the following other types implement trait `upwell::Scope`
+  --> tests/ui/scope_lists/not_a_scope.rs:5:1
+   |
+ 5 | impl Scope for Local {
+   | ^^^^^^^^^^^^^^^^^^^^ `Local`
+   |
+  ::: crates/core/src/scope.rs
+   |
+   | impl Scope for Singleton {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `upwell::Singleton`
+...
+   | impl Scope for Transient {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^ `upwell::Transient`

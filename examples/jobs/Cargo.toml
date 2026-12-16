@@ -10,7 +10,9 @@ publish = false
 workspace = true
 
 [dependencies]
-upwell = { path = "../..", features = ["daemon", "jobs", "tooling", "tracing-subscriber"] }
+upwell = { path = "../..", features = ["tooling", "tracing-subscriber"] }
+upwell-rpc = { workspace = true, features = ["di-check", "tooling", "tracing-subscriber"] }
+upwell-jobs = { workspace = true, features = ["cli", "di-check", "tracing-subscriber"] }
 clap.workspace = true
 tokio = { workspace = true }
 thiserror.workspace = true

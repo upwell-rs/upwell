@@ -30,10 +30,10 @@ critical_filter := '''
   | binary_id(=upwell::allocation_contracts)
   | binary_id(=upwell::app_commands)
   | binary_id(=upwell::app_definition)
-  | binary_id(=upwell::axum_middleware)
+  | binary_id(=upwell-axum::axum_middleware)
   | binary_id(=upwell::builtins)
   | binary_id(=upwell::by_value)
-  | binary_id(=upwell::client)
+  | binary_id(=upwell-rpc::client)
   | binary_id(=upwell::config_macro)
   | binary_id(=upwell::config_reload)
   | binary_id(=upwell::config_reload_hardening)
@@ -44,16 +44,16 @@ critical_filter := '''
   | binary_id(=upwell::hook_custom)
   | binary_id(=upwell::hook_lifecycle)
   | binary_id(=upwell::hooks)
-  | binary_id(=upwell::middleware)
+  | binary_id(=upwell-rpc::middleware)
   | binary_id(=upwell::plugin_composition)
   | binary_id(=upwell::provider_primitives)
   | binary_id(=upwell::providers)
-  | binary_id(=upwell::rpc_hardening)
+  | binary_id(=upwell-rpc::rpc_hardening)
   | binary_id(=upwell::scope_local_providers)
   | binary_id(=upwell::scope_capture)
   | binary_id(=upwell::scopes)
-  | binary_id(=upwell::status_codes)
-  | binary_id(=upwell::streaming)
+  | binary_id(=upwell-rpc::status_codes)
+  | binary_id(=upwell-rpc::streaming)
   | binary_id(=upwell::third_party_protocol)
   | binary_id(=upwell::tooling_probe_process)
   | binary_id(=upwell::type_registration)
@@ -106,6 +106,7 @@ test-extended:
 
 test-ui:
     cargo nextest run -p upwell --all-features --locked --test ui
+    cargo nextest run -p upwell-rpc --all-features --locked --test ui
 
 test-doc:
     cargo test --doc --workspace --all-features --locked

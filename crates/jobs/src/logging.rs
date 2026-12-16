@@ -25,7 +25,7 @@ use crate::log::{InMemoryJobLogStore, JobLogConfig, JobLogLayer, JobLogSink, Noo
 /// changes.
 ///
 /// ```ignore
-/// let sink = upwell::jobs::init_tracing(&logging, JobLogConfig::default())?;
+/// let sink = upwell_jobs::init_tracing(&logging, JobLogConfig::default())?;
 /// // … after building the app …
 /// scheduler.set_log_sink(sink);
 /// ```

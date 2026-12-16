@@ -2,16 +2,19 @@
 //! none of them, is mounted beside it (#128): each endpoint is checked only for the handlers it
 //! serves.
 
-use upwell::axum::prelude::*;
-use upwell::axum::{CodecError, StompHeaders, StompSession};
 use upwell::prelude::*;
+use upwell_axum::CodecError;
+use upwell_axum::prelude::*;
+use upwell_axum_json_ws::prelude::*;
+use upwell_axum_stomp::prelude::*;
+use upwell_axum_stomp::{StompHeaders, StompSession};
 use upwell_test_utils::TestEnvironment;
 
 app! {
     /// Generated host for the mixed-endpoint test.
     app MixedEndpointsApplication {
         name: "stomp-beside-json-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 

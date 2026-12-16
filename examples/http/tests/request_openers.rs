@@ -5,19 +5,19 @@
 //! request no route matches or a WebSocket upgrade, which opens the request scope without the
 //! seed, so preparation rejects its requirement.
 
-use upwell::axum::RequestSeeder;
-use upwell::axum::axum::http::StatusCode;
-use upwell::axum::axum::http::request::Parts;
-use upwell::axum::axum::response::{IntoResponse, Response};
-use upwell::axum::prelude::*;
 use upwell::prelude::*;
+use upwell_axum::RequestSeeder;
+use upwell_axum::axum::http::StatusCode;
+use upwell_axum::axum::http::request::Parts;
+use upwell_axum::axum::response::{IntoResponse, Response};
+use upwell_axum::prelude::*;
 use upwell_test_utils::TestEnvironment;
 
 app! {
     /// Generated host for the request-opener test.
     app RequestOpenersApplication {
         name: "request-openers-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 

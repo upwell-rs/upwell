@@ -34,6 +34,7 @@ filter = '''
   | binary_id(=cargo-upwell::probe)
   | binary_id(=upwell::tooling_probe_process)
   | binary_id(=upwell::ui)
+  | binary_id(=upwell-rpc::ui)
 '''
 test-group = "cargo-integration"
 slow-timeout = { period = "300s", terminate-after = 2, grace-period = "10s", on-timeout = "fail" }
@@ -125,7 +126,7 @@ filter = '''
   binary_id(=upwell-rpc)
   | binary_id(=upwell-transport)
   | binary_id(=upwell-di)
-  | binary_id(=upwell::rpc_hardening)
+  | binary_id(=upwell-rpc::rpc_hardening)
   | binary_id(=upwell::dependency_injection)
   | binary_id(=upwell::provider_primitives)
   | binary_id(=upwell::providers)
@@ -135,10 +136,10 @@ filter = '''
   | binary_id(=upwell::scopes_on_demand)
   | binary_id(=upwell::scopes_strict)
   | binary_id(=upwell::scopes_eager)
-  | binary_id(=upwell::scopes_eager_http)
-  | binary_id(=upwell::request_seeds)
+  | binary_id(=upwell-axum::scopes_eager_http)
+  | binary_id(=upwell-axum::request_seeds)
   | binary_id(=upwell::scopes_reload)
-  | binary_id(=upwell::status_codes)
+  | binary_id(=upwell-rpc::status_codes)
   | binary_id(=upwell::config_reload)
   | binary_id(=upwell::config_reload_hardening)
   | binary_id(=upwell::hook_lifecycle)
@@ -168,7 +169,7 @@ priority = 50
 inherits = "default"
 # The trybuild UI suite compiles a fresh project against the registry, so it cannot run from an
 # offline test archive; `just test-ui` and the archive-building CI job run it from source.
-default-filter = "not binary_id(=upwell::ui)"
+default-filter = "not (binary_id(=upwell::ui) | binary_id(=upwell-rpc::ui))"
 slow-timeout = { period = "30s", terminate-after = 4, grace-period = "10s", on-timeout = "fail" }
 global-timeout = "20m"
 
@@ -183,7 +184,7 @@ flaky-fail-status = "failure"
 inherits = "default"
 # The trybuild UI suite compiles a fresh project against the registry, so it cannot run from an
 # offline test archive; `just test-ui` and the archive-building CI job run it from source.
-default-filter = "not binary_id(=upwell::ui)"
+default-filter = "not (binary_id(=upwell::ui) | binary_id(=upwell-rpc::ui))"
 slow-timeout = { period = "60s", terminate-after = 5, grace-period = "10s", on-timeout = "fail" }
 global-timeout = "40m"
 

@@ -7,22 +7,22 @@
 use std::sync::Arc;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use upwell::axum::axum::extract::Request;
-use upwell::axum::axum::http::StatusCode;
-use upwell::axum::axum::http::request::Parts;
-use upwell::axum::axum::middleware::Next;
-use upwell::axum::axum::response::{IntoResponse, Response};
-use upwell::axum::prelude::*;
-use upwell::axum::{AxumMiddleware, RequestSeeder};
 use upwell::context::Current;
 use upwell::prelude::*;
+use upwell_axum::axum::extract::Request;
+use upwell_axum::axum::http::StatusCode;
+use upwell_axum::axum::http::request::Parts;
+use upwell_axum::axum::middleware::Next;
+use upwell_axum::axum::response::{IntoResponse, Response};
+use upwell_axum::prelude::*;
+use upwell_axum::{AxumMiddleware, RequestSeeder};
 use upwell_test_utils::{TestEnvironment, TestServer, deadline};
 
 app! {
     /// Generated host for the route-middleware reach test.
     app RouteMiddlewareReachApplication {
         name: "route-middleware-seed-reach",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 

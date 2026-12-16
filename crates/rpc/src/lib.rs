@@ -2,9 +2,8 @@
 //!
 //! This crate provides the first-class [`Rpc`] protocol definition, router, `FromContext`
 //! extractors, the tower middleware stack, the wire transports, and the serve loop on top
-//! of [`upwell_app`]. Depend on it directly for a self-contained RPC framework
-//! (`upwell` is always present for the core macros + vocabulary), or reach it through
-//! the `upwell` facade's `daemon` feature.
+//! of [`upwell_app`]. Depend on it alongside `upwell`, which provides the core macros and
+//! vocabulary.
 
 #[cfg(feature = "client")]
 pub mod client;
@@ -13,6 +12,7 @@ pub mod error;
 pub mod extract;
 pub mod middleware;
 mod plugin;
+pub mod prelude;
 pub mod protocol;
 pub mod router;
 pub mod routes;
@@ -27,10 +27,8 @@ pub use router::RpcRouter;
 pub use routes::ResolvedService;
 pub use target::RpcTarget;
 /// The RPC daemon macros (`#[service]`, `#[handlers]`, `#[rpc]`), owned by this protocol crate.
-/// Their generated code roots protocol types at this crate (`::upwell_rpc::*`) by default, or
-/// at `::upwell::daemon::*` under the `facade` feature — so they work whether `upwell-rpc`
-/// is used directly or through the `upwell` facade. The core macros (`app!`, `#[component]`,
-/// …) come from `upwell` (the always-present core).
+/// Their generated code roots protocol types at this crate (`::upwell_rpc::*`) and core types
+/// at `::upwell::*`. The core macros (`app!`, `#[component]`, …) come from `upwell`.
 pub use upwell_rpc_macros::{handlers, rpc, service};
 
 pub use descriptors::{

@@ -1,6 +1,6 @@
 [package]
 name = "upwell-jobs-macros"
-description = "The Upwell job macros (#[jobs], #[job]), built on upwell-macros-core. Re-exported through the upwell facade's jobs module; depend on the facade (with the `jobs` feature), not this crate."
+description = "The Upwell job macros (#[jobs], #[job]), built on upwell-macros-core. Re-exported through upwell-jobs; depend on that crate, not this one."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -20,10 +20,6 @@ proc-macro = true
 # Emit the compile-time dependency-injection assertions (forwarded to macros-core, where the
 # `#[init]`/field-injection assertions read the feature). A `#[jobs]` block may carry `#[init]`.
 di-check = ["upwell-macros-core/di-check"]
-# Root generated plugin types at the `upwell` facade (`::upwell::jobs::*`) instead of this
-# plugin crate (`::upwell_jobs::*`). Enabled by the `upwell` facade; off means the
-# standalone `upwell-jobs` is the root. Core vocabulary is always `::upwell` either way.
-facade = []
 
 [dependencies]
 upwell-macros-core = { workspace = true }

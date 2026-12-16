@@ -1,16 +1,12 @@
 //! Deterministic allocation contracts for the per-call scopes of test protocol requests and a
-//! custom scope opened through its [`ScopeOpener`](upwell_app::ScopeOpener); with the `axum`
-//! feature, also those of HTTP requests.
+//! custom scope opened through its [`ScopeOpener`](upwell_app::ScopeOpener).
 //!
 //! What a call allocates must follow what its entry plans, never the number of components
-//! registered in its scope, and an HTTP route that injects nothing must allocate no more than
-//! the same route on raw axum. RPC calls have the same contracts in `upwell-rpc`. Every call
-//! runs on the test thread, to which allocation tracking is scoped.
+//! registered in its scope. HTTP and RPC calls have the same contracts in `upwell-axum` and
+//! `upwell-rpc`. Every call runs on the test thread, to which allocation tracking is scoped.
 
 #[path = "../../crates/di/src/test_support/alloc.rs"]
 mod alloc;
-#[cfg(feature = "axum")]
-mod http;
 mod opener;
 mod request;
 #[path = "../../crates/di/src/test_support/roster.rs"]

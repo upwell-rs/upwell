@@ -5,22 +5,22 @@
 //! real server on an ephemeral port, so a route that classified wrong (no client method, or one that
 //! silently drops an input) fails to compile or round-trips wrong here.
 
-use upwell::axum::Multipart;
-use upwell::axum::axum::Json;
-use upwell::axum::axum::body::Bytes;
-use upwell::axum::axum::extract::{FromRequestParts, Query, RawForm, RawQuery};
-use upwell::axum::axum::http::header::{HeaderMap, HeaderValue};
-use upwell::axum::axum::http::request::Parts;
-use upwell::axum::client::{Multipart as ClientMultipart, ReqwestClient};
-use upwell::axum::prelude::*;
 use upwell::prelude::*;
+use upwell_axum::Multipart;
+use upwell_axum::axum::Json;
+use upwell_axum::axum::body::Bytes;
+use upwell_axum::axum::extract::{FromRequestParts, Query, RawForm, RawQuery};
+use upwell_axum::axum::http::header::{HeaderMap, HeaderValue};
+use upwell_axum::axum::http::request::Parts;
+use upwell_axum::client::{Multipart as ClientMultipart, ReqwestClient};
+use upwell_axum::prelude::*;
 use upwell_test_utils::{TestEnvironment, TestServer, deadline};
 
 app! {
     /// Generated host for extractor integration tests.
     app ExtractorsTestApplication {
         name: "extractors-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 
@@ -379,9 +379,7 @@ async fn extension_extractor_is_public_and_client_treats_it_as_server_context() 
         .expect("app builder")
         .config_source(environment.config())
         .directories(environment.directories())
-        .layer(upwell::axum::axum::Extension(String::from(
-            "from-extension",
-        )))
+        .layer(upwell_axum::axum::Extension(String::from("from-extension")))
         .build()
         .await
         .expect("app builds");

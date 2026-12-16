@@ -30,11 +30,11 @@ use std::time::Duration;
 
 use tracing::info;
 use upwell::config::Toml;
-use upwell::jobs::{
+use upwell::{ConfigManager, app, component, methods};
+use upwell_jobs::{
     JobLogConfig, JobLogSink, JobProgress, JobRunContext, JobScheduler, JobsPlugin, Schedule,
     configure_bootstrap_tracing, jobs,
 };
-use upwell::{ConfigManager, app, component, methods};
 
 /// Failures raised while wiring or serving the jobs application lifecycle.
 #[derive(Debug, thiserror::Error)]
@@ -128,7 +128,7 @@ app! {
     /// Runs scheduled jobs through generated setup, build, and serve lifecycle phases.
     app JobsApplication {
         name: "jobs-example",
-        protocol: upwell::daemon::Rpc,
+        protocol: upwell_rpc::Rpc,
         managers: {
             config: ConfigManager::<Toml>::empty(),
         },
