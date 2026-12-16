@@ -4,6 +4,8 @@
 mod environment;
 mod path;
 mod process;
+#[cfg(feature = "app")]
+pub mod protocol;
 mod result;
 #[cfg(feature = "app")]
 mod server;

@@ -382,7 +382,8 @@ required-features = ["cli", "tooling"]
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 allocation-counter = { workspace = true }
-upwell-test-utils = { workspace = true }
+# The test protocol (`upwell_test_utils::protocol`) the core's integration tests run on.
+upwell-test-utils = { workspace = true, features = ["app"] }
 # The context tests inspect the invocation contexts protocols and hooks establish.
 upwell-di = { workspace = true, features = ["test-support"] }
 tracing = { workspace = true }
