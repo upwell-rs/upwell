@@ -1,14 +1,14 @@
 error: `children` is given more than once
  --> tests/ui/scopes/child_key_repeated.rs:5:53
   |
-5 | #[scope(parents = [Root], children = [HttpRequest], children = [HttpRequest])]
+5 | #[scope(parents = [Root], children = [TestRequest], children = [TestRequest])]
   |                                                     ^^^^^^^^
 
-warning: unused import: `upwell::axum::HttpRequest`
+warning: unused import: `upwell_test_utils::protocol::TestRequest`
  --> tests/ui/scopes/child_key_repeated.rs:1:5
   |
-1 | use upwell::axum::HttpRequest;
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+1 | use upwell_test_utils::protocol::TestRequest;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 

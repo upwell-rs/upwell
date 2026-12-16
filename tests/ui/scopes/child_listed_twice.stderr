@@ -1,14 +1,14 @@
-error: `HttpRequest` is listed as a child more than once
+error: `TestRequest` is listed as a child more than once
  --> tests/ui/scopes/child_listed_twice.rs:5:52
   |
-5 | #[scope(parents = [Root], children = [HttpRequest, HttpRequest])]
+5 | #[scope(parents = [Root], children = [TestRequest, TestRequest])]
   |                                                    ^^^^^^^^^^^
 
-warning: unused import: `upwell::axum::HttpRequest`
+warning: unused import: `upwell_test_utils::protocol::TestRequest`
  --> tests/ui/scopes/child_listed_twice.rs:1:5
   |
-1 | use upwell::axum::HttpRequest;
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+1 | use upwell_test_utils::protocol::TestRequest;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
