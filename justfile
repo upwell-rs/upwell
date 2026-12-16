@@ -20,6 +20,7 @@ critical_filter := '''
   | binary_id(=upwell-dirs)
   | binary_id(=upwell-hooks)
   | binary_id(=upwell-jobs)
+  | binary_id(=upwell-jobs::jobs_macro)
   | binary_id(=upwell-macros-core)
   | binary_id(=upwell-rpc)
   | binary_id(=upwell-rpc::allocation_contracts)
