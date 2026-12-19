@@ -399,10 +399,12 @@ startup or a specific deployment model.
 * `examples/conditional` — conditional components switched at runtime: a config-gated
   `Authenticator` provider, live, reconstructed and state-carrying consumers, transition hooks,
   and rollback when a replacement fails (`cargo run -p upwell-example-conditional`).
-* `examples/daemon` — a complete RPC daemon: cross-module DI, merged config, and build-time
-  DI-graph validation.
-* `examples/http` — a complete HTTP + WebSocket + STOMP app whose library also compiles to a wasm
-  browser client (`wasm-pack build examples/http --target web`).
+* [`examples/daemon`](https://github.com/upwell-rs/upwell-rpc/tree/master/examples/daemon) in
+  `upwell-rpc` — a complete RPC daemon: cross-module DI, merged config, and build-time DI-graph
+  validation.
+* [`examples/http`](https://github.com/upwell-rs/upwell-http/tree/master/examples/http) in
+  `upwell-http` — a complete HTTP + WebSocket + STOMP app whose library also compiles to a wasm
+  browser client (`wasm-pack build examples/http --target web`, run in that repository).
 
 ## License
 
