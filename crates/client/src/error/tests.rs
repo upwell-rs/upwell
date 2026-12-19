@@ -1,3 +1,5 @@
+//! Tests for decoding an `ErrorBody` with the transport's codec.
+
 use super::ErrorBody;
 use crate::{CodecError, Decodes};
 

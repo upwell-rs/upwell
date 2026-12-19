@@ -10,10 +10,13 @@ use upwell_app::{
 #[derive(Default)]
 pub(crate) struct PanicProtocol;
 
+/// The prepared form of [`PanicProtocol`].
 pub(crate) struct PreparedPanicProtocol;
 
+/// The runtime of [`PanicProtocol`], whose serve panics.
 pub(crate) struct PanicRuntime;
 
+/// Where [`PanicRuntime`] panics.
 #[derive(Clone, Copy)]
 pub(crate) enum PanicPhase {
     Construction,
@@ -60,61 +63,5 @@ impl Serve<PanicPhase> for PanicRuntime {
         }
 
         async move { panic!("serve future polling panic") }
-    }
-}
-
-#[derive(Default)]
-pub(crate) struct PanickingProtocol;
-
-pub(crate) struct PreparedPanickingProtocol;
-
-pub(crate) struct PanickingRuntime;
-
-impl ProtocolDefinition for PanickingProtocol {
-    type Prepared = PreparedPanickingProtocol;
-    type Error = upwell_app::Error;
-
-    const ID: upwell::ProtocolId = upwell::namespaced_id!(upwell::ProtocolId, "test/panicking");
-    const SCOPE_TOPOLOGY: upwell::ScopeTopology = upwell::ScopeTopology::empty();
-
-    fn register(&self, _registry: &mut AppRegistry) {}
-
-    fn prepare(
-        self,
-        _context: &upwell::ValidationContext<'_>,
-    ) -> Result<Self::Prepared, Self::Error> {
-        Ok(PreparedPanickingProtocol)
-    }
-}
-
-impl PreparedProtocol for PreparedPanickingProtocol {
-    type Runtime = PanickingRuntime;
-    type Error = upwell_app::Error;
-
-    fn build(self, _runtime: &AppRuntime) -> Result<Self::Runtime, Self::Error> {
-        Ok(PanickingRuntime)
-    }
-
-    #[cfg(feature = "tooling")]
-    fn tooling(&self, contributions: &mut upwell_app::ToolingContributions) {
-        contributions.display(upwell_app::ResourceDisplay {
-            label: Some(String::from("Panicking test protocol")),
-            ..Default::default()
-        });
-    }
-}
-
-impl ProtocolRuntime for PanickingRuntime {
-    type Error = upwell_app::Error;
-}
-
-impl Serve<()> for PanickingRuntime {
-    async fn serve(
-        self,
-        _runtime: AppRuntime,
-        _shutdown: ShutdownSignal,
-        _endpoint: (),
-    ) -> Result<(), Self::Error> {
-        panic!("protocol panic")
     }
 }

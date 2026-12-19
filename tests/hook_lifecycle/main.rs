@@ -13,7 +13,7 @@ use upwell_test_utils::{AbortOnDropTask, deadline};
 
 mod panic_protocol;
 
-use panic_protocol::{PanicPhase, PanicProtocol, PanickingProtocol};
+use panic_protocol::{PanicPhase, PanicProtocol};
 
 /// Records that its startup and shutdown hooks ran.
 #[component]
@@ -190,7 +190,6 @@ async fn startup_and_shutdown_hooks_fire() {
 
     let mut task = AbortOnDropTask::spawn("lifecycle app", app.run());
 
-    // Startup runs at the top of `run`, before it waits for a shutdown signal.
     let mut started = false;
 
     for _ in 0..50 {
@@ -202,7 +201,10 @@ async fn startup_and_shutdown_hooks_fire() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
-    assert!(started, "startup hook fired");
+    assert!(
+        started,
+        "startup hook fired at the top of `run`, before it waits for a shutdown signal"
+    );
     assert_eq!(component.stopped(), 0, "not stopped while running");
 
     shutdown.shutdown();
@@ -302,28 +304,4 @@ async fn later_startup_failure_preserves_cleanup_for_an_already_started_componen
         1,
         "the earlier successful startup kept the component eligible for cleanup"
     );
-}
-
-#[tokio::test]
-async fn protocol_panic_still_runs_shutdown_hooks() {
-    let app = upwell_app::App::<PanickingProtocol>::builder("panic-cleanup-test")
-        .config_source(ConfigManager::<Toml>::empty())
-        .component::<LifecycleComponent>()
-        .build()
-        .await
-        .expect("app builds");
-    let component = app
-        .container()
-        .get::<LifecycleComponent>()
-        .expect("component built");
-
-    let result = deadline(
-        "protocol panic cleanup",
-        std::panic::AssertUnwindSafe(app.serve(())).catch_unwind(),
-    )
-    .await;
-
-    assert!(result.is_err(), "protocol panic is resumed after cleanup");
-    assert_eq!(component.started(), 1);
-    assert_eq!(component.stopped(), 1, "shutdown ran before panic resumed");
 }
