@@ -44,6 +44,7 @@ jobs:
           - config_resolution
           - reload_transition
           - reload_allocations
+          - entry_planning
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6

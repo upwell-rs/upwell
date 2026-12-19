@@ -487,6 +487,21 @@ jobs:
             fi
           done
 
+  # upwell-client promises to compile for the browser; its wasm-only cfg arms build nowhere else.
+  wasm-client:
+    name: Wasm client
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - *cache
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Check upwell-client for wasm32
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        run: cargo check -p upwell-client --target wasm32-unknown-unknown --locked
+
   # Advisories, licences, banned crates and sources, per `deny.toml`.
   deny:
     name: cargo-deny
@@ -496,6 +511,7 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
+          arguments: --workspace --all-features
 
   # Example crates must still compile.
   examples:
