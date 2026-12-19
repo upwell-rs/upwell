@@ -14,8 +14,8 @@ marker="# worktree-setup shim"
 hooks="$(git rev-parse --path-format=absolute --git-common-dir)/hooks"
 hook="$hooks/post-checkout"
 
-if [[ "$(git config --get core.hooksPath || true)" == ".githooks" ]]; then
-    git config --unset core.hooksPath
+if [[ "$(git config --local --get core.hooksPath || true)" == ".githooks" ]]; then
+    git config --local --unset core.hooksPath
 fi
 
 if [[ -e "$hook" ]] && ! grep -qF "$marker" "$hook"; then
@@ -43,3 +43,9 @@ exit 0
 SHIM
 chmod +x "$hook"
 echo "install-hook: installed $hook"
+
+if hooks_path="$(git config --show-origin --get core.hooksPath)"; then
+    echo "install-hook: git will not run $hook while core.hooksPath is set: $hooks_path" >&2
+    echo "install-hook: unset it, or copy the hook into that directory" >&2
+    exit 1
+fi

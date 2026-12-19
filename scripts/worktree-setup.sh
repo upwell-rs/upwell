@@ -34,35 +34,62 @@ setup() {
         note "copied .env from $main"
     fi
 
-    (cd "$target" && mise trust --quiet 2> /dev/null && mise install --quiet 2> /dev/null) || true
+    (cd "$target" && mise trust --quiet) || note "mise trust failed in $target; run: mise trust"
+    (cd "$target" && mise install --quiet) \
+        || note "mise install failed in $target; the pinned codegraph may be missing, run: mise install"
 
     start_codegraph "$target"
 }
 
-# Starts the index with the codegraph that mise.toml pins (else the one on PATH), detached, in its own session and with no inherited descriptors, so a caller such
-# as git neither waits for it nor is held open by it. The parent records the pid, so a second run
-# right after sees the first indexer.
+# True when the pid in `$1` is a live indexer launched from the checkout `$2`, not a reused pid:
+# its working directory is that checkout (Linux), else its command line mentions codegraph.
+indexer_running() {
+    local pid cwd
+
+    [[ -f "$1" ]] && pid="$(cat "$1")" && [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+    kill -0 "$pid" 2> /dev/null || return 1
+
+    if cwd="$(readlink "/proc/$pid/cwd" 2> /dev/null)"; then
+        [[ "$cwd" == "$2" ]]
+    else
+        [[ "$(ps -p "$pid" -o command= 2> /dev/null)" == *codegraph* ]]
+    fi
+}
+
+# Starts the index with the codegraph that mise.toml pins (else the one on PATH), detached in its own
+# session with no inherited descriptors, so a caller such as git neither waits for it nor is held
+# open by it. The pid in `.codegraph/init.pid` is the session and process-group leader, so the whole
+# group (the launcher and the indexer under it) can be stopped; the launcher deletes the file when
+# the indexer exits. The parent writes it too, so a second run right away sees the first indexer.
 start_codegraph() {
     local target="$1" pid_file="$1/.codegraph/init.pid" status codegraph
 
-    codegraph="$(cd "$target" && mise which codegraph 2> /dev/null)" || codegraph="$(command -v codegraph || true)"
-
-    if [[ -z "$codegraph" ]]; then
+    if codegraph="$(cd "$target" && mise which codegraph 2> /dev/null)"; then
+        :
+    elif codegraph="$(command -v codegraph)"; then
+        note "using codegraph from PATH, not the version pinned in mise.toml"
+    else
         note "codegraph not found on PATH; skipping the index (install it, then rerun this script)"
         return 0
     fi
 
-    if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2> /dev/null; then
+    if indexer_running "$pid_file" "$target"; then
         return 0
     fi
 
+    rm -f "$pid_file"
     status="$("$codegraph" status "$target" 2> /dev/null)" || true
 
     if [[ "$status" == *"Not initialized"* ]]; then
         mkdir -p "$target/.codegraph" || return 1
         (
             cd "$target"
-            setsid nohup "$codegraph" init -y . < /dev/null > .codegraph/init.log 2>&1 &
+            setsid nohup sh -c '
+                n=0
+                while [ ! -s .codegraph/init.pid ] && [ "$n" -lt 100 ]; do sleep 0.05; n=$((n + 1)); done
+                "$1" init -y .
+                rm -f .codegraph/init.pid
+            ' sh "$codegraph" < /dev/null > .codegraph/init.log 2>&1 &
             echo $! > .codegraph/init.pid
         )
         note "indexing with codegraph in the background (log: $target/.codegraph/init.log)"

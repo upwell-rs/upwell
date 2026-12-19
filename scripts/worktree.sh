@@ -68,15 +68,33 @@ clone_tree() {
 }
 
 # Stops the CodeGraph indexer that `worktree-setup.sh` started in `$1`, so it isn't writing into a
-# directory that is about to be removed.
+# directory that is about to be removed. The pid is a session leader, so the whole group goes (the
+# launcher and the node indexer under it). A pid file whose process isn't an indexer of this
+# worktree (a reused pid) is only deleted.
 stop_indexer() {
-    local pid_file="$1/.codegraph/init.pid" pid waited=0
+    local pid_file="$1/.codegraph/init.pid" pid cwd waited=0
 
     [[ -f "$pid_file" ]] || return 0
     pid="$(cat "$pid_file")"
-    kill "$pid" 2> /dev/null || return 0
 
-    while kill -0 "$pid" 2> /dev/null && (( waited < 10 )); do
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2> /dev/null; then
+        if cwd="$(readlink "/proc/$pid/cwd" 2> /dev/null)"; then
+            [[ "$cwd" == "$(cd "$1" && pwd -P)" ]] || pid=""
+        else
+            [[ "$(ps -p "$pid" -o command= 2> /dev/null)" == *codegraph* ]] || pid=""
+        fi
+    else
+        pid=""
+    fi
+
+    if [[ -z "$pid" ]]; then
+        rm -f "$pid_file"
+        return 0
+    fi
+
+    kill -- "-$pid" 2> /dev/null || return 0
+
+    while kill -0 -- "-$pid" 2> /dev/null && (( waited < 10 )); do
         sleep 1
         waited=$(( waited + 1 ))
     done
