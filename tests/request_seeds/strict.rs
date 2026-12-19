@@ -5,7 +5,7 @@ use super::*;
 
 #[tokio::test]
 async fn an_undeclared_seed_read_is_allowed_and_an_undeclared_build_is_not() {
-    let (server, session) = serve(app().deny_unplanned()).await;
+    let (server, session) = TestProtocolServer::serve_connected(app().deny_unplanned()).await;
     let mut meta = request(&session, Some(UNDECLARED));
     let mut built_undeclared = request(&session, Some(UNDECLARED));
     let mut built_declared = request(&session, Some(DECLARED));

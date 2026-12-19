@@ -215,7 +215,7 @@ A future Upwell stack may include:
 - `upwell-observability`: optional tracing, metrics, health, and readiness
   helpers once the core metadata model is proven
 - `upwell-config`: optional configuration loading and reload helpers
-- `upwell-jobs`: optional background job registration, progress, cancellation,
+- `upwell-jobs` (now in `upwell-rs/upwell-jobs`): optional background job registration, progress, cancellation,
   and status tracking
 
 This layout is illustrative. The actual crate structure should follow validated

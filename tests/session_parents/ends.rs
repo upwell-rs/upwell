@@ -70,6 +70,28 @@ async fn settled_ends(
     ends.lock().expect("the ends lock is healthy").clone()
 }
 
+/// Opens a request under `user`'s session and drops its last handle, as a response does, so the
+/// request ends released. Returns what the request's view described.
+async fn view_and_release(served: &Served, user: &str) -> String {
+    let session = served.sessions().session(user).await;
+    let request = served
+        .runtime
+        .opener::<TestRequest>()
+        .expect("the protocol declares the request scope")
+        .builder(TestRequest)
+        .under(&session)
+        .open_on_demand()
+        .await
+        .expect("the request opens under the session");
+    let view = request
+        .container()
+        .extract::<Arc<RequestView>>()
+        .await
+        .expect("the view resolves");
+
+    view.describe()
+}
+
 #[tokio::test]
 async fn a_request_under_a_session_ends_once_and_the_session_only_when_released() {
     let dir = config_dir(1);
@@ -77,25 +99,7 @@ async fn a_request_under_a_session_ends_once_and_the_session_only_when_released(
     let runtime = &served.runtime;
     let sessions = served.sessions();
 
-    // Opening the request and dropping its last handle, as a response does, ends it released.
-    {
-        let session = sessions.session("lee").await;
-        let request = runtime
-            .opener::<TestRequest>()
-            .expect("the protocol declares the request scope")
-            .builder(TestRequest)
-            .under(&session)
-            .open_on_demand()
-            .await
-            .expect("the request opens under the session");
-        let view = request
-            .container()
-            .extract::<Arc<RequestView>>()
-            .await
-            .expect("the view resolves");
-
-        assert_eq!(view.describe(), "lee@1");
-    }
+    assert_eq!(view_and_release(&served, "lee").await, "lee@1");
 
     let requests = settled_ends(runtime, &REQUEST_ENDS, 1).await;
 

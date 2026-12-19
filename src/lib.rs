@@ -7,7 +7,7 @@
 //!
 //! Protocols (the RPC daemon, HTTP, jobs, ...) live in their own crates, which depend on this
 //! one: depend on `upwell` plus the protocol crate you use (`upwell-rpc`, `upwell-axum`,
-//! `upwell-jobs`).
+//! `upwell-jobs`), each in its own repository under <https://github.com/upwell-rs>.
 
 // ---------------------------------------------------------------------------
 // Leaf vocabulary + resolver model.

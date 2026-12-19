@@ -1,3 +1,6 @@
+//! Tests of the test protocol: peers and heads, error separation, when the head is copied, and
+//! serving.
+
 use std::sync::Arc;
 
 use upwell_app::{AppBuilder, RunError};
@@ -44,6 +47,15 @@ async fn driver(environment: &TestEnvironment) -> (TestApp, TestDriver) {
     (app, driver)
 }
 
+/// A fresh environment with its app built and one connection opened on it.
+async fn connected() -> (TestEnvironment, TestApp, TestSession) {
+    let environment = TestEnvironment::new("upwell-test-protocol-");
+    let (app, driver) = driver(&environment).await;
+    let session = driver.connect().await.expect("the connection opens");
+
+    (environment, app, session)
+}
+
 fn original() -> TestHead {
     TestHead::new().with(TENANT, "original")
 }
@@ -77,9 +89,7 @@ async fn a_call_sees_its_connections_peer_and_its_own_head() {
 
 #[tokio::test]
 async fn work_errors_and_scope_errors_stay_apart() {
-    let environment = TestEnvironment::new("upwell-test-protocol-");
-    let (_app, driver) = driver(&environment).await;
-    let session = driver.connect().await.expect("the connection opens");
+    let (_environment, _app, session) = connected().await;
 
     let work = session
         .call(|_peer: TestPeer| async move { Err::<(), _>("rejected") })
@@ -99,9 +109,7 @@ async fn work_errors_and_scope_errors_stay_apart() {
 
 #[tokio::test]
 async fn an_entry_that_reads_the_head_copies_it_when_the_scope_opens() {
-    let environment = TestEnvironment::new("upwell-test-protocol-");
-    let (_app, driver) = driver(&environment).await;
-    let session = driver.connect().await.expect("the connection opens");
+    let (_environment, _app, session) = connected().await;
     let mut call = session.request().entry(READS_HEAD).head(original()).start();
 
     call.open().await.expect("the scope opens");
@@ -115,9 +123,7 @@ async fn an_entry_that_reads_the_head_copies_it_when_the_scope_opens() {
 
 #[tokio::test]
 async fn an_undeclared_read_copies_the_head_when_it_first_reads() {
-    let environment = TestEnvironment::new("upwell-test-protocol-");
-    let (_app, driver) = driver(&environment).await;
-    let session = driver.connect().await.expect("the connection opens");
+    let (_environment, _app, session) = connected().await;
     let mut call = session
         .request()
         .entry(READS_NOTHING)
@@ -140,9 +146,7 @@ async fn an_undeclared_read_copies_the_head_when_it_first_reads() {
 
 #[tokio::test]
 async fn a_handle_copies_the_head_when_it_is_handed_out() {
-    let environment = TestEnvironment::new("upwell-test-protocol-");
-    let (_app, driver) = driver(&environment).await;
-    let session = driver.connect().await.expect("the connection opens");
+    let (_environment, _app, session) = connected().await;
     let mut call = session.request().head(original()).start();
 
     call.handle().await.expect("the scope opens");
@@ -156,9 +160,7 @@ async fn a_handle_copies_the_head_when_it_is_handed_out() {
 
 #[tokio::test]
 async fn entered_work_runs_in_the_request_scope_once_it_is_open() {
-    let environment = TestEnvironment::new("upwell-test-protocol-");
-    let (_app, driver) = driver(&environment).await;
-    let session = driver.connect().await.expect("the connection opens");
+    let (_environment, _app, session) = connected().await;
     let mut call = session.request().start();
     let scope = call.open().await.expect("the scope opens");
 
@@ -172,9 +174,7 @@ async fn entered_work_runs_in_the_request_scope_once_it_is_open() {
 
 #[tokio::test]
 async fn calls_with_and_without_an_entry_run_as_the_test_target() {
-    let environment = TestEnvironment::new("upwell-test-protocol-");
-    let (_app, driver) = driver(&environment).await;
-    let session = driver.connect().await.expect("the connection opens");
+    let (_environment, _app, session) = connected().await;
     let target = || async {
         let context = InvocationContext::capture().expect("a context is entered");
 
@@ -195,9 +195,7 @@ async fn calls_with_and_without_an_entry_run_as_the_test_target() {
 
 #[tokio::test]
 async fn an_entry_planning_nothing_reads_its_targets_without_opening_the_scope() {
-    let environment = TestEnvironment::new("upwell-test-protocol-");
-    let (_app, driver) = driver(&environment).await;
-    let session = driver.connect().await.expect("the connection opens");
+    let (_environment, _app, session) = connected().await;
     let mut call = session.request().entry(READS_CLOCK).start();
 
     call.inject::<Arc<Clock>>()

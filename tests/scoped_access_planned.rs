@@ -11,8 +11,8 @@ use std::sync::Arc;
 use upwell::context::{Current, ScopedError};
 use upwell::{AppBuilder, DiError, Dynamic, EntryKey, component, methods, namespaced_id};
 use upwell_test_utils::protocol::{
-    TestApp, TestCall, TestDriver, TestHead, TestProtocol, TestProtocolServer, TestRequest,
-    TestSession,
+    TestApp, TestDriver, TestHead, TestProtocol, TestProtocolServer, TestRequest,
+    TestRequestBuilder, TestSession,
 };
 use upwell_test_utils::{deadline, ok};
 
@@ -125,34 +125,21 @@ fn app() -> AppBuilder<TestProtocol> {
         .scope_entry::<TestRequest, (Arc<Unrelated>, Arc<Desk>)>(UNRELATED_SINGLETON_DESK)
 }
 
-/// Serves `builder` and opens one connection on it.
-async fn serve(builder: AppBuilder<TestProtocol>) -> (TestProtocolServer, TestSession) {
-    let server = TestProtocolServer::start(builder.build().await.expect("app builds")).await;
-    let session = server.connect().await;
-
-    (server, session)
-}
-
-/// Starts a request running `entry`, carrying the user `ada` in its head.
-fn request(session: &TestSession, entry: EntryKey) -> TestCall<'_> {
+/// A request running `entry`, carrying the user `ada` in its head.
+fn request(session: &TestSession, entry: EntryKey) -> TestRequestBuilder<'_> {
     session
         .request()
         .entry(entry)
         .head(TestHead::new().with(USER, "ada"))
-        .start()
 }
 
 /// What the singleton desk reads for a request to the `DESK_USER` entry.
 async fn user(session: &TestSession) -> Option<String> {
     deadline(
         "user call",
-        session
-            .request()
-            .entry(DESK_USER)
-            .head(TestHead::new().with(USER, "ada"))
-            .call(|desk: Arc<Desk>| async move {
-                ok(desk.user().await.expect("the desk reads the identity"))
-            }),
+        request(session, DESK_USER).call(|desk: Arc<Desk>| async move {
+            ok(desk.user().await.expect("the desk reads the identity"))
+        }),
     )
     .await
     .expect("the user call runs")
@@ -160,7 +147,7 @@ async fn user(session: &TestSession) -> Option<String> {
 
 #[tokio::test]
 async fn an_accessor_reads_a_value_built_from_the_captured_head() {
-    let (server, session) = serve(app()).await;
+    let (server, session) = TestProtocolServer::serve_connected(app()).await;
 
     assert_eq!(user(&session).await.as_deref(), Some("ada"));
 
@@ -169,7 +156,7 @@ async fn an_accessor_reads_a_value_built_from_the_captured_head() {
 
 #[tokio::test]
 async fn an_accessor_read_is_declared_under_deny_unplanned() {
-    let (server, session) = serve(app().deny_unplanned()).await;
+    let (server, session) = TestProtocolServer::serve_connected(app().deny_unplanned()).await;
 
     assert_eq!(user(&session).await.as_deref(), Some("ada"));
 
@@ -178,25 +165,21 @@ async fn an_accessor_read_is_declared_under_deny_unplanned() {
 
 #[tokio::test]
 async fn a_target_that_fails_to_build_keeps_its_source_apart_from_an_absent_one() {
-    let (server, session) = serve(app()).await;
+    let (server, session) = TestProtocolServer::serve_connected(app()).await;
 
     let (construction_failed, absent_is_none) = deadline(
         "probe call",
-        session
-            .request()
-            .entry(DESK_PROBE)
-            .head(TestHead::new().with(USER, "ada"))
-            .call(|probe: Arc<Probe>| async move {
-                let broken = probe.broken.get().await;
-                let unregistered = probe.unregistered.get().await;
-                let construction_failed = matches!(
-                    broken,
-                    Err(ScopedError::Resolution { source, .. })
-                        if matches!(*source, DiError::MissingComponent(_))
-                );
+        request(&session, DESK_PROBE).call(|probe: Arc<Probe>| async move {
+            let broken = probe.broken.get().await;
+            let unregistered = probe.unregistered.get().await;
+            let construction_failed = matches!(
+                broken,
+                Err(ScopedError::Resolution { source, .. })
+                    if matches!(*source, DiError::MissingComponent(_))
+            );
 
-                ok((construction_failed, matches!(unregistered, Ok(None))))
-            }),
+            ok((construction_failed, matches!(unregistered, Ok(None))))
+        }),
     )
     .await
     .expect("the probe call runs");
@@ -224,8 +207,8 @@ where
     D: upwell::FromContainer,
     Read: AsyncFnOnce(D) -> String,
 {
-    let (server, session) = serve(builder).await;
-    let mut call = request(&session, entry);
+    let (server, session) = TestProtocolServer::serve_connected(builder).await;
+    let mut call = request(&session, entry).start();
     let desk = call
         .inject::<D>()
         .await

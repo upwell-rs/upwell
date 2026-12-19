@@ -9,34 +9,21 @@ critical_filter := '''
   | binary_id(=upwell-app)
   | binary_id(=upwell-app::third_party_plugin)
   | binary_id(=upwell-app::third_party_protocol)
-  | binary_id(=upwell-axum)
-  | binary_id(=upwell-axum-json-ws)
-  | binary_id(=upwell-axum-macros)
-  | binary_id(=upwell-axum-stomp)
   | binary_id(=upwell-client)
   | binary_id(=upwell-config)
   | binary_id(=upwell-core)
   | binary_id(=upwell-di)
   | binary_id(=upwell-dirs)
   | binary_id(=upwell-hooks)
-  | binary_id(=upwell-jobs)
-  | binary_id(=upwell-jobs::jobs_macro)
   | binary_id(=upwell-macros-core)
-  | binary_id(=upwell-rpc)
-  | binary_id(=upwell-rpc::allocation_contracts)
-  | binary_id(=upwell-axum::allocation_contracts)
-  | binary_id(=upwell-rpc::type_registration)
-  | binary_id(=upwell-transport)
   | binary_id(=upwell-tooling-schema)
   | binary_id(=upwell-test-utils::process)
   | binary_id(=upwell-test-utils::temp)
   | binary_id(=upwell::allocation_contracts)
   | binary_id(=upwell::app_commands)
   | binary_id(=upwell::app_definition)
-  | binary_id(=upwell-axum::axum_middleware)
   | binary_id(=upwell::builtins)
   | binary_id(=upwell::by_value)
-  | binary_id(=upwell-rpc::client)
   | binary_id(=upwell::config_macro)
   | binary_id(=upwell::config_reload)
   | binary_id(=upwell::config_reload_hardening)
@@ -47,16 +34,12 @@ critical_filter := '''
   | binary_id(=upwell::hook_custom)
   | binary_id(=upwell::hook_lifecycle)
   | binary_id(=upwell::hooks)
-  | binary_id(=upwell-rpc::middleware)
   | binary_id(=upwell::plugin_composition)
   | binary_id(=upwell::provider_primitives)
   | binary_id(=upwell::providers)
-  | binary_id(=upwell-rpc::rpc_hardening)
   | binary_id(=upwell::scope_local_providers)
   | binary_id(=upwell::scope_capture)
   | binary_id(=upwell::scopes)
-  | binary_id(=upwell-rpc::status_codes)
-  | binary_id(=upwell-rpc::streaming)
   | binary_id(=upwell::third_party_protocol)
   | binary_id(=upwell::tooling_probe_process)
   | binary_id(=upwell::type_registration)
@@ -64,22 +47,12 @@ critical_filter := '''
   | binary_id(=upwell-config::substitution)
   | binary_id(=upwell-core::resolver_set_performance)
   | binary_id(=upwell-di::memory_contracts)
-  | binary_id(=upwell-example-http)
-  | binary_id(=upwell-example-http::client)
-  | binary_id(=upwell-example-http::extractors)
-  | binary_id(=upwell-example-http::openapi)
-  | binary_id(=upwell-example-http::routes)
-  | binary_id(=upwell-example-http::stomp)
-  | binary_id(=upwell-example-http::topic_generics)
-  | binary_id(=upwell-example-http::ws)
-  | binary_id(=upwell-example-daemon::bin/upwell-example-daemon)
 '''
 
 test:
     just test-critical
     just test-extended
     just test-ui
-    just test-feature-gates
     just test-doc
 
 test-critical:
@@ -110,11 +83,6 @@ test-extended:
 
 test-ui:
     cargo nextest run -p upwell --all-features --locked --test ui
-    cargo nextest run -p upwell-rpc --all-features --locked --test ui
-
-# --all-features also enables the protocol crates' own `tooling`, masking a cfg that ignores upwell-app/tooling.
-test-feature-gates:
-    cargo nextest run -p upwell-rpc -p upwell-axum --lib --features upwell-app/tooling --locked
 
 test-doc:
     cargo test --doc --workspace --all-features --locked
@@ -192,7 +160,7 @@ _ci-test-extended archive workspace:
 # Criterion keeps reports and saved baselines in `benchmarks/criterion` (override with
 # `CRITERION_HOME`), outside `target/`, so `cargo clean` keeps the baselines. Arguments after
 
-# `--` go to Criterion: `just bench http_upwell -- --save-baseline before`.
+# `--` go to Criterion: `just bench di_hot_paths -- --save-baseline before`.
 bench *args:
     #!/usr/bin/env bash
     set -euo pipefail

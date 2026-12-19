@@ -16,7 +16,7 @@ to register the cfg (`rustc-check-cfg`) and activate it on Mach-O targets, or wh
 ## Usage
 
 **Internal only** — a build-dependency of the framework crates that emit or observe backend-specific
-code (`upwell-macros-core`, `upwell-di`, `upwell-rpc`, `upwell-axum`). It is not meant
+code (`upwell-macros-core`, `upwell-di`, and the protocol crates `upwell-rpc` and `upwell-axum` in their own repositories). It is not meant
 for downstream user crates: user code never references `upwell_hybrid`, because the proc-macros
 resolve the backend at expansion time and emit only the chosen backend's tokens.
 

@@ -166,7 +166,7 @@ filter to admit the routing span themselves.
 
 ## Internal role
 
-The protocol crates (`upwell-rpc`, `upwell-axum`) build directly on this crate: each provides definition, prepared, and runtime states plus [`Serve`] implementations, and drives requests through the [`AppRuntime`] handle. The `upwell` facade re-exports the whole surface, and named `app!` declarations (in `upwell-macros`) generate lifecycle hosts whose configured builders target the [`AppBuilder`] here.
+The protocol crates (`upwell-rpc` in [upwell-rs/upwell-rpc](https://github.com/upwell-rs/upwell-rpc), `upwell-axum` in [upwell-rs/upwell-http](https://github.com/upwell-rs/upwell-http)) build directly on this crate: each provides definition, prepared, and runtime states plus [`Serve`] implementations, and drives requests through the [`AppRuntime`] handle. The `upwell` facade re-exports the whole surface, and named `app!` declarations (in `upwell-macros`) generate lifecycle hosts whose configured builders target the [`AppBuilder`] here.
 
 ## Feature flags
 

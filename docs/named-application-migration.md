@@ -15,6 +15,8 @@ Old expression-oriented assembly created a builder inside `main`. That syntax no
 Move the definition to item scope, give the generated host a Rust type name, declare serving, and
 delegate the normal process entry to `run`:
 
+`upwell_rpc` comes from [upwell-rs/upwell-rpc](https://github.com/upwell-rs/upwell-rpc).
+
 ```rust
 use upwell::prelude::*;
 use upwell_rpc::prelude::*;
@@ -272,9 +274,9 @@ or private tooling entry.
 
 Complete current examples:
 
-- [`examples/daemon`](../examples/daemon/src/main.rs): reserved CLI customization, application and
+- [`examples/daemon`](https://github.com/upwell-rs/upwell-rpc/tree/master/examples/daemon): reserved CLI customization, application and
   plugin commands, lifecycle hooks, generated runner, and inline serve DI.
-- [`examples/http`](../examples/http/src/main.rs): protocol-specific builder customization in
+- [`examples/http`](https://github.com/upwell-rs/upwell-http/tree/master/examples/http): protocol-specific builder customization in
   `configure` and generated serving.
 - [`tests/app_definition.rs`](../tests/app_definition.rs): manager forms, lifecycle transitions,
   errors, and tooling no-construction checks.

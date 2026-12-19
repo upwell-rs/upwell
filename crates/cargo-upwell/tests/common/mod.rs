@@ -40,3 +40,34 @@ pub fn workspace_root() -> PathBuf {
 
     panic!("cargo-upwell tests run below the repository workspace")
 }
+
+/// The ledger fixture application the cargo-upwell tests discover, probe and render.
+#[allow(dead_code)]
+pub mod ledger {
+    use std::path::Path;
+    use std::process::Command;
+
+    /// The fixture's manifest, relative to the workspace root.
+    pub const MANIFEST: &str = "crates/cargo-upwell/tests/fixtures/ledger/Cargo.toml";
+    /// The fixture's package name.
+    pub const PACKAGE: &str = "upwell-fixture-ledger";
+    /// The fixture's binary name.
+    pub const BINARY: &str = "upwell-fixture-ledger";
+
+    /// Points a cargo-upwell invocation at the ledger fixture.
+    pub trait LedgerTarget {
+        /// Selects the fixture's manifest, package and binary under `workspace`.
+        fn target_ledger(&mut self, workspace: &Path) -> &mut Self;
+    }
+
+    impl LedgerTarget for Command {
+        fn target_ledger(&mut self, workspace: &Path) -> &mut Self {
+            self.arg("--manifest-path")
+                .arg(workspace.join(MANIFEST))
+                .arg("--package")
+                .arg(PACKAGE)
+                .arg("--bin")
+                .arg(BINARY)
+        }
+    }
+}

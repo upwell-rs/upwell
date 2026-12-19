@@ -14,16 +14,13 @@ struct Plain {
     id: u64,
 }
 
+/// Resolves the request component through a lazy handle injected after the scope is built.
 #[tokio::test]
 async fn a_lazy_handle_injected_after_a_non_capturing_build_resolves() {
-    let app = TestApp::builder("scope-capture-test")
-        .auto_discover()
-        .build()
-        .await
-        .expect("build app");
-    let server = TestProtocolServer::start(app).await;
-    let conn = server.connect().await;
-    // Resolves the request component through a lazy handle injected after the scope is built.
+    let (server, conn) =
+        TestProtocolServer::serve_connected(TestApp::builder("scope-capture-test").auto_discover())
+            .await;
+
     let resolved = deadline(
         "lazy call",
         conn.call(|plain: Lazy<Arc<Plain>>| async move {

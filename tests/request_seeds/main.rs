@@ -59,14 +59,6 @@ fn app() -> AppBuilder<TestProtocol> {
         .scope_entry::<TestRequest, (Arc<Unrelated>,)>(UNDECLARED)
 }
 
-/// Serves `builder` and opens one connection on it.
-async fn serve(builder: AppBuilder<TestProtocol>) -> (TestProtocolServer, TestSession) {
-    let server = TestProtocolServer::start(builder.build().await.expect("app builds")).await;
-    let session = server.connect().await;
-
-    (server, session)
-}
-
 /// Starts a request with the original tenant, running `entry` when it names one.
 fn request(session: &TestSession, entry: Option<EntryKey>) -> TestCall<'_> {
     let request = session

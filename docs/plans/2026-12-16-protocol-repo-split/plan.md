@@ -249,7 +249,7 @@ None
   - [ ] **T4.3 — upwell-jobs** — tier: standard; scratch clone `…/split/upwell-jobs`; paths:
     `crates/jobs`, `crates/jobs-macros`, `examples/jobs`, `docs/jobs-development-guide.md`
     plus earlier names; done when: as T4.1
-- [ ] **T5 — Remove the moved crates from this repository** — tier: standard; depends on: T4;
+- [x] **T5 — Remove the moved crates from this repository** — tier: standard; depends on: T4;
   files: listed under Files to touch (T5); done when: `just test`, the CI clippy and
   `cargo deny check` pass, and `grep -rnE 'upwell-(axum|rpc|jobs|transport)'` across `Cargo.toml`,
   `justfile` and `.github/` prints nothing

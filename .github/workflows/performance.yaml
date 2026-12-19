@@ -42,13 +42,9 @@ jobs:
           - di_graph_memory
           - di_graph_preparation
           - config_resolution
-          - serde_abstraction
-          - rpc_dispatch
-          - ws_pubsub_fanout
           - reload_transition
           - reload_allocations
-          - http_request
-          - scoped_call
+          - entry_planning
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
