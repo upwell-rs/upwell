@@ -60,7 +60,7 @@ dialoguer = { version = "0.12", default-features = false }
 libc = "0.2"
 windows-sys = "0.61.2"
 xattr = "1.6.1"
-wasmtime = { version = "=36.0.13", default-features = false, features = ["std", "runtime", "component-model", "cranelift"] }
+wasmtime = { version = "=36.0.25", default-features = false, features = ["std", "runtime", "component-model", "cranelift"] }
 tokio = { version = "1", features = ["full"] }
 pin-project-lite = "0.2"
 futures = "0.3"
