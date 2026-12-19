@@ -1,6 +1,5 @@
 //! Proof that a rejecting `#[hook(ConfigReload)]` aborts the whole reload (two-phase
 //! all-or-nothing): nothing is committed and the live config keeps its old value.
-#![cfg(feature = "daemon")]
 #![allow(dead_code)]
 
 use std::fs;
@@ -8,13 +7,13 @@ use std::fs;
 use serde::Deserialize;
 use tempfile::TempDir;
 use upwell::config::Toml;
-use upwell::daemon::App;
 use upwell::dirs::{Config, DirectoriesManager};
 use upwell::{
     AppError, Cfg, CfgNext, ConfigManager, ConfigReload, ConfigReloadError, HookOutcome, component,
     config, methods,
 };
 use upwell_config::ResolverChain;
+use upwell_test_utils::protocol::TestApp as App;
 
 #[config(path = "svc")]
 #[derive(Deserialize)]
@@ -41,10 +40,8 @@ impl Rejector {
     async fn on_reload(
         &self,
         #[config("svc")] _next: CfgNext<SvcCfg>,
-    ) -> upwell::daemon::Result<HookOutcome> {
-        Err(upwell::daemon::Error::MissingComponent(
-            "rejected by test hook",
-        ))
+    ) -> Result<HookOutcome, AppError> {
+        Err(AppError::Other("rejected by test hook".into()))
     }
 }
 

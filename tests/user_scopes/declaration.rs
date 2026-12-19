@@ -2,12 +2,14 @@
 
 #![allow(dead_code)]
 
-use upwell::daemon::App;
 use upwell::scope::Root;
 use upwell::{
     AppError, Descriptor, Scope, ScopeDeclaration, ScopeGenerations, ScopeId, ScopeParent,
     ScopeTopologyError, scope,
 };
+use upwell_test_utils::protocol::TestApp as App;
+
+use upwell_test_utils::protocol::TestRequest;
 
 use super::{Batch, CustomerSync};
 
@@ -20,11 +22,11 @@ impl Scope for HandWritten {
     const NAME: &'static str = "HandWritten";
 }
 
-/// A scope claiming the identity the RPC protocol's request scope already has.
+/// A scope claiming the identity the test protocol's request scope already has.
 struct RequestAlias;
 
 impl Scope for RequestAlias {
-    const ID: ScopeId = upwell::scope::Request::ID;
+    const ID: ScopeId = TestRequest::ID;
     const RANK: u8 = 10;
     const NAME: &'static str = "RequestAlias";
 }
@@ -98,11 +100,8 @@ fn topology_error(name: &str, declaration: ScopeDeclaration) -> ScopeTopologyErr
 
     match result {
         Ok(_) => panic!("the declaration is rejected"),
-        Err(upwell::daemon::Error::App(error)) => match *error {
-            AppError::ScopeTopology(error) => error,
-            other => panic!("expected a topology error, got {other}"),
-        },
-        Err(other) => panic!("expected an application error, got {other}"),
+        Err(AppError::ScopeTopology(error)) => error,
+        Err(other) => panic!("expected a topology error, got {other}"),
     }
 }
 

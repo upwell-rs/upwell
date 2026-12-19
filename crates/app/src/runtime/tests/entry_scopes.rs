@@ -200,3 +200,50 @@ async fn an_opening_asks_for_a_bound_seed_only_when_it_reads_it() {
         Some(Visitor(6))
     );
 }
+
+/// Opens a session for `entry` when needed with a bound visitor seed, and reports whether the
+/// opening asked for the seed.
+async fn open_bound_when_needed(
+    runtime: &AppRuntime,
+    entry: &'static str,
+) -> (EntryScope<Session>, bool) {
+    let sessions = runtime.opener::<Session>().expect("session is declared");
+    let entry = sessions.entry(key(entry)).expect("the entry resolves");
+    let mut asked = false;
+    let session = sessions
+        .builder(Session)
+        .open_when_needed_bound(&entry, || {
+            asked = true;
+
+            Visitor(8)
+        })
+        .await
+        .expect("the session begins");
+
+    (session, asked)
+}
+
+#[tokio::test]
+async fn a_deferred_opening_asks_for_a_bound_seed_only_when_its_plan_reads_it() {
+    let runtime = runtime().await;
+
+    let (greet, greet_asked) = open_bound_when_needed(&runtime, "test/greet").await;
+    let (ping, ping_asked) = open_bound_when_needed(&runtime, "test/ping").await;
+
+    assert!(greet_asked, "the entry injects the seed");
+    assert!(
+        greet.is_open(),
+        "the entry plans the seed, so it opens at once"
+    );
+    assert_eq!(greet.extract::<Visitor>().await.ok(), Some(Visitor(8)));
+    assert!(!ping_asked, "the entry injects nothing");
+    assert!(!ping.is_open(), "the entry plans nothing, so it defers");
+
+    let container = ping.container().await.expect("the deferred scope opens");
+
+    container
+        .ensure_seed(|| Visitor(9))
+        .expect("the seed the opening left out is filled later");
+
+    assert_eq!(ping.extract::<Visitor>().await.ok(), Some(Visitor(9)));
+}

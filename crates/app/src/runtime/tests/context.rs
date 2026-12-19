@@ -191,3 +191,22 @@ async fn run_work_runs_in_a_context_on_its_instance() {
         "the run's context ends with its work"
     );
 }
+
+#[tokio::test]
+async fn run_work_as_a_target_runs_in_a_context_for_that_target() {
+    let runtime = runtime().await;
+    let sessions = sessions(&runtime);
+
+    let (is_call, scope) = sessions
+        .builder(Session)
+        .try_run_as(TargetRef::from_static(&Call), || async {
+            let context = captured();
+
+            ok((context.target().is::<Call>(), context.scope_key()))
+        })
+        .await
+        .expect("the run succeeds");
+
+    assert!(is_call, "the run's context carries the given target");
+    assert_eq!(scope, Some(Session::KEY));
+}

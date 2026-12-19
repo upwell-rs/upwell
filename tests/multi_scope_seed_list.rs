@@ -1,4 +1,3 @@
-#![cfg(feature = "daemon")]
 #![allow(dead_code)]
 
 //! A seed has one destination: a manually provided component listing two scopes fails
@@ -6,9 +5,9 @@
 
 extern crate upwell as fork;
 
-use upwell::daemon::App;
 use upwell::scope::Root;
 use upwell::{component, scope};
+use upwell_test_utils::protocol::TestApp as App;
 
 /// The first of two disjoint scopes.
 #[scope(parents = [Root])]

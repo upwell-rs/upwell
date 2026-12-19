@@ -1,5 +1,3 @@
-#![cfg(feature = "daemon")]
-
 //! One component type placed in two disjoint application scopes: each scope builds the
 //! factory declared for it, opened through `ScopeOpener`. Scope lists (`scope = [A, B]` on
 //! `#[component]` and `#[init]`) build one instance per scope instance, and the invocation
@@ -11,10 +9,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use upwell::context::{Current, Scoped, ScopedError};
-use upwell::daemon::App;
 use upwell::scope::Root;
 use upwell::{component, methods, scope};
 use upwell_test_utils::ok;
+use upwell_test_utils::protocol::TestApp as App;
 
 /// The first of two disjoint scopes under the root.
 #[scope(parents = [Root])]

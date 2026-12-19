@@ -1,13 +1,12 @@
-#![cfg(feature = "daemon")]
 #![allow(dead_code)]
 
 //! A component type placed in a scope and in one of its descendants fails preparation.
 
 extern crate upwell as fork;
 
-use upwell::daemon::App;
 use upwell::scope::Root;
 use upwell::{component, methods, scope};
+use upwell_test_utils::protocol::TestApp as App;
 
 /// The outer scope.
 #[scope(parents = [Root])]

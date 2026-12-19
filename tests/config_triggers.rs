@@ -3,18 +3,17 @@
 //! `watch` feature — a file change drives the app runtime's transactional reload.
 #![allow(dead_code)]
 
-#[cfg(any(feature = "daemon", feature = "watch"))]
 use std::fs;
 use std::time::Duration;
 
 use tempfile::TempDir;
-use upwell::ConfigManager;
 use upwell::config::Toml;
-#[cfg(any(feature = "daemon", feature = "watch"))]
 use upwell::dirs::{Config, DirectoriesManager};
+use upwell::{AppError, ConfigManager};
 use upwell_config::ResolverChain;
 #[cfg(feature = "watch")]
 use upwell_test_utils::AbortOnDropTask;
+use upwell_test_utils::protocol::TestApp;
 
 #[cfg(feature = "watch")]
 use serde::Deserialize;
@@ -53,8 +52,7 @@ fn config_manager_carries_its_triggers() {
 }
 
 #[tokio::test]
-#[cfg(feature = "daemon")]
-async fn app_builder_builds_with_a_configured_manager() -> upwell::daemon::Result<()> {
+async fn app_builder_builds_with_a_configured_manager() -> Result<(), AppError> {
     let root = temp_dir("macro");
     let dirs = DirectoriesManager::from_path(root.path().to_path_buf());
 
@@ -69,7 +67,7 @@ async fn app_builder_builds_with_a_configured_manager() -> upwell::daemon::Resul
     .reload_on_sighup()
     .config_reload_debounce(Duration::from_millis(50));
 
-    let built = upwell::App::<upwell::daemon::Rpc>::builder("trigger-builder-test")
+    let built = TestApp::builder("trigger-builder-test")
         .auto_discover()
         .directories(dirs)
         .config_source(config)

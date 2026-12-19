@@ -19,7 +19,7 @@ struct EndRecorder {}
 
 #[methods]
 impl EndRecorder {
-    #[hook(ScopeEnded<HttpRequest>)]
+    #[hook(ScopeEnded<TestRequest>)]
     async fn request_ended(&self, end: ScopeEnd) {
         REQUEST_ENDS
             .lock()
@@ -73,15 +73,31 @@ async fn settled_ends(
 #[tokio::test]
 async fn a_request_under_a_session_ends_once_and_the_session_only_when_released() {
     let dir = config_dir(1);
-    let (router, runtime) = build(with_sessions(dir.path()).component::<EndRecorder>()).await;
-    let sessions = runtime
-        .root()
-        .get::<Sessions>()
-        .expect("the session cache is a singleton");
+    let served = build(with_sessions(dir.path()).component::<EndRecorder>()).await;
+    let runtime = &served.runtime;
+    let sessions = served.sessions();
 
-    assert_eq!(get(&router, "/session/view", Some("lee")).await, "lee@1");
+    // Opening the request and dropping its last handle, as a response does, ends it released.
+    {
+        let session = sessions.session("lee").await;
+        let request = runtime
+            .opener::<TestRequest>()
+            .expect("the protocol declares the request scope")
+            .builder(TestRequest)
+            .under(&session)
+            .open_on_demand()
+            .await
+            .expect("the request opens under the session");
+        let view = request
+            .container()
+            .extract::<Arc<RequestView>>()
+            .await
+            .expect("the view resolves");
 
-    let requests = settled_ends(&runtime, &REQUEST_ENDS, 1).await;
+        assert_eq!(view.describe(), "lee@1");
+    }
+
+    let requests = settled_ends(runtime, &REQUEST_ENDS, 1).await;
 
     assert_eq!(requests.len(), 1, "the request ended once");
     assert_eq!(requests[0].kind, ScopeEndKind::Released);
@@ -95,7 +111,7 @@ async fn a_request_under_a_session_ends_once_and_the_session_only_when_released(
 
     sessions.forget("lee");
 
-    let ended = settled_ends(&runtime, &SESSION_ENDS, 1).await;
+    let ended = settled_ends(runtime, &SESSION_ENDS, 1).await;
 
     assert_eq!(ended.len(), 1, "the session ended once");
     assert_eq!(ended[0].kind, ScopeEndKind::Released);
@@ -110,21 +126,18 @@ async fn a_request_under_a_session_ends_once_and_the_session_only_when_released(
 }
 
 #[tokio::test]
-async fn run_and_try_run_open_under_a_chosen_parent_and_end_as_their_work_did() {
+async fn run_and_try_run_open_under_a_chosen_session_and_end_as_their_work_did() {
     let dir = config_dir(1);
-    let (_router, runtime) = build(with_sessions(dir.path()).component::<EndRecorder>()).await;
-    let sessions = runtime
-        .root()
-        .get::<Sessions>()
-        .expect("the session cache is a singleton");
+    let served = build(with_sessions(dir.path()).component::<EndRecorder>()).await;
+    let runtime = &served.runtime;
     let requests = runtime
-        .opener::<HttpRequest>()
+        .opener::<TestRequest>()
         .expect("the protocol declares the request scope");
-    let parent = RequestParent::new(&sessions.session("mo").await);
+    let session = served.sessions().session("mo").await;
 
     requests
-        .builder(HttpRequest)
-        .under_parent(&parent)
+        .builder(TestRequest)
+        .under(&session)
         .run(|view: Arc<RequestView>| async move {
             assert_eq!(view.describe(), "mo@1", "the work runs under the session");
         })
@@ -132,8 +145,8 @@ async fn run_and_try_run_open_under_a_chosen_parent_and_end_as_their_work_did() 
         .expect("the run completes");
 
     let described = requests
-        .builder(HttpRequest)
-        .under_parent(&parent)
+        .builder(TestRequest)
+        .under(&session)
         .try_run(|view: Arc<RequestView>| async move { Ok::<_, std::io::Error>(view.describe()) })
         .await
         .expect("the work succeeds");
@@ -141,8 +154,8 @@ async fn run_and_try_run_open_under_a_chosen_parent_and_end_as_their_work_did() 
     assert_eq!(described, "mo@1");
 
     let failed = requests
-        .builder(HttpRequest)
-        .under_parent(&parent)
+        .builder(TestRequest)
+        .under(&session)
         .try_run(|_view: Arc<RequestView>| async move {
             Err::<(), _>(std::io::Error::other("the work fails"))
         })
@@ -150,7 +163,7 @@ async fn run_and_try_run_open_under_a_chosen_parent_and_end_as_their_work_did() 
 
     assert!(matches!(failed, Err(RunError::Work(_))));
 
-    let ends = settled_ends(&runtime, &REQUEST_ENDS, 3).await;
+    let ends = settled_ends(runtime, &REQUEST_ENDS, 3).await;
     let completed = ends
         .iter()
         .filter(|end| end.kind == ScopeEndKind::Completed)

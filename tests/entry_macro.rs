@@ -1,15 +1,13 @@
 //! `#[entry]` functions: discovery, explicit registration, keys, scopes and targets.
 
-#![cfg(feature = "daemon")]
-
 use std::sync::Arc;
 
 use upwell::config::Toml;
-use upwell::daemon::{App, Rpc};
-use upwell::scope::{Request, Singleton};
+use upwell::scope::Singleton;
 use upwell::{
     AppBuilder, Cfg, ConfigManager, Descriptor, EntryDescriptor, Scope, component, config, entry,
 };
+use upwell_test_utils::protocol::{TestApp as App, TestProtocol, TestRequest};
 
 /// A singleton every entry injects.
 #[component]
@@ -28,7 +26,7 @@ struct SyncConfig {
 async fn reconcile(_ledger: Arc<Ledger>, _config: Cfg<SyncConfig>) {}
 
 /// Audits one request under an explicit key.
-#[entry(scope = Request, key = "app/ledger.audit")]
+#[entry(scope = TestRequest, key = "app/ledger.audit")]
 fn audit_request(_ledger: Arc<Ledger>) {}
 
 #[test]
@@ -47,7 +45,7 @@ fn discovered_entries_carry_their_keys_scopes_and_targets() {
     assert_eq!(
         entries,
         [
-            ("app/ledger.audit", Request::KEY, vec!["Ledger"]),
+            ("app/ledger.audit", TestRequest::KEY, vec!["Ledger"]),
             (
                 "app/reconcile",
                 Singleton::KEY,
@@ -86,7 +84,7 @@ fn the_marker_records_the_function_declaration() {
     assert_eq!(source.module_path, "entry_macro");
 }
 
-fn builder(name: &str) -> AppBuilder<Rpc> {
+fn builder(name: &str) -> AppBuilder<TestProtocol> {
     let config = ConfigManager::<Toml>::from_str("[sync]\nbatch = 10\n").expect("config parses");
 
     App::builder(name).auto_discover().config_source(config)

@@ -1,79 +1,91 @@
-//! Which head a reader sees when middleware rewrites it around the scope's opening.
+//! Which head a reader sees when steps rewrite it around the scope's opening.
 //!
-//! A read the route declares sees the head as it was when the scope opened. A read it does not
+//! A read the entry declares sees the head as it was when the scope opened. A read it does not
 //! declare captures the head the first time it happens, so it sees rewrites made after the
 //! opening. Before #347 every reader saw the head at the opening.
-
-use upwell::axum::axum::middleware::from_fn;
 
 use super::*;
 
 #[tokio::test]
 async fn a_rewrite_before_the_scope_opens_is_seen() {
-    let router = router(app().layer(from_fn(rewrite))).await;
+    let (server, session) = serve(app()).await;
+    let mut call = request(&session, Some(DECLARED));
 
-    let tenant = declared_tenant(get(&router, "/tenant/declared").await).await;
+    rewrite(&mut call);
 
-    assert_eq!(tenant.as_deref(), Some("rewritten"));
+    assert_eq!(read_reader(&mut call).await.as_deref(), Some("rewritten"));
+
+    drop(call);
+    server.shutdown([session]).await;
 }
 
 #[tokio::test]
 async fn a_declared_read_sees_the_head_from_when_the_scope_opened() {
-    let injected = router(app().layer(from_fn(open_unrelated)).layer(from_fn(rewrite))).await;
-    let handled = router(app().layer(from_fn(open_handle)).layer(from_fn(rewrite))).await;
+    let (server, session) = serve(app()).await;
+    let mut injected = request(&session, Some(DECLARED));
+    let mut handled = request(&session, Some(DECLARED));
 
-    let injected = declared_tenant(get(&injected, "/tenant/declared").await).await;
-    let handled = declared_tenant(get(&handled, "/tenant/declared").await).await;
+    open_unrelated(&mut injected).await;
+    rewrite(&mut injected);
+    open_handle(&mut handled).await;
+    rewrite(&mut handled);
 
     assert_eq!(
-        injected.as_deref(),
+        read_reader(&mut injected).await.as_deref(),
         Some("original"),
         "opened by an injection"
     );
-    assert_eq!(handled.as_deref(), Some("original"), "opened by a handle");
+    assert_eq!(
+        read_reader(&mut handled).await.as_deref(),
+        Some("original"),
+        "opened by a handle"
+    );
+
+    drop((injected, handled));
+    server.shutdown([session]).await;
 }
 
 #[tokio::test]
 async fn an_undeclared_read_sees_the_head_from_when_it_first_reads() {
-    let router = router(
-        app()
-            .layer(from_fn(open_unrelated))
-            .layer(from_fn(rewrite))
-            .layer(from_fn(read_reader)),
-    )
-    .await;
+    let (server, session) = serve(app()).await;
+    let mut call = request(&session, Some(UNDECLARED));
 
-    let response = get(&router, "/tenant/undeclared").await;
+    open_unrelated(&mut call).await;
+    rewrite(&mut call);
 
-    assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
-        seen(&response),
+        read_reader(&mut call).await.as_deref(),
         Some("rewritten"),
-        "the route's opening did not read the head, so the first read captured it"
+        "the entry's opening did not read the head, so the first read captured it"
     );
+
+    drop(call);
+    server.shutdown([session]).await;
 }
 
 #[tokio::test]
 async fn a_handle_captures_the_head_when_it_is_handed_out() {
-    let router = router(
-        app()
-            .layer(from_fn(open_handle))
-            .layer(from_fn(rewrite))
-            .layer(from_fn(read_reader)),
-    )
-    .await;
+    let (server, session) = serve(app()).await;
+    let mut call = request(&session, Some(UNDECLARED));
 
-    let response = get(&router, "/tenant/undeclared").await;
+    open_handle(&mut call).await;
+    rewrite(&mut call);
 
-    assert_eq!(seen(&response), Some("original"));
+    assert_eq!(read_reader(&mut call).await.as_deref(), Some("original"));
+
+    drop(call);
+    server.shutdown([session]).await;
 }
 
 #[tokio::test]
-async fn a_request_no_route_matches_builds_the_whole_scope_from_its_head() {
-    let router = router(app().layer(from_fn(rewrite)).layer(from_fn(read_reader))).await;
+async fn a_request_without_an_entry_builds_the_whole_scope_from_its_head() {
+    let (server, session) = serve(app()).await;
+    let mut call = request(&session, None);
 
-    let response = get(&router, "/nowhere").await;
+    rewrite(&mut call);
 
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
-    assert_eq!(seen(&response), Some("rewritten"));
+    assert_eq!(read_reader(&mut call).await.as_deref(), Some("rewritten"));
+
+    drop(call);
+    server.shutdown([session]).await;
 }

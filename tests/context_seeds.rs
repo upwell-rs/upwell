@@ -1,4 +1,3 @@
-#![cfg(feature = "daemon")]
 #![allow(dead_code)]
 
 //! `#[context]` values (#127) and seed claims (#128): one app-defined value seeded into
@@ -9,10 +8,11 @@ extern crate upwell as fork;
 
 use std::sync::Arc;
 
-use upwell::daemon::App;
 use upwell::scope::{Root, Transient};
 use upwell::{AppError, SeedClaim, component, context, scope};
 use upwell_test_utils::ok;
+use upwell_test_utils::protocol::TestApp as App;
+use upwell_test_utils::protocol::TestProtocol;
 
 /// A unit of work under the root that carries an identity.
 #[scope(parents = [Root])]
@@ -84,7 +84,7 @@ struct StampReader {
 }
 
 /// The builder with the three scopes and the context.
-fn builder(name: &str) -> upwell::AppBuilder<upwell::daemon::Rpc> {
+fn builder(name: &str) -> upwell::AppBuilder<TestProtocol> {
     App::builder(name)
         .scope::<Left>()
         .scope::<Right>()
@@ -140,7 +140,7 @@ async fn a_required_context_without_a_claim_fails_preparation() {
     let message = error.to_string();
 
     assert!(
-        matches!(&error, upwell::daemon::Error::App(app) if matches!(**app, AppError::SeedClaim(_))),
+        matches!(&error, AppError::SeedClaim(_)),
         "a typed seed-claim error: {error:?}"
     );
     assert!(message.contains("Badge"), "{message}");

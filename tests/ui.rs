@@ -72,10 +72,12 @@ fn invalid_contexts_fail_to_compile() {
     cases.compile_fail("tests/ui/context/*.rs");
 }
 
+/// Cases that exercise the RPC protocol's macros (`#[service]`, `#[handlers]`); they move to
+/// the RPC protocol repository with the protocol crates.
 #[cfg(feature = "daemon")]
 #[test]
-fn scope_lists_on_services_fail_to_compile() {
+fn invalid_protocol_declarations_fail_to_compile() {
     let cases = trybuild::TestCases::new();
 
-    cases.compile_fail("tests/ui/scope_lists/daemon/*.rs");
+    cases.compile_fail("tests/ui/protocol/*.rs");
 }

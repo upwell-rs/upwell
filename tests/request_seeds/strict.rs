@@ -1,24 +1,34 @@
 //! Reading the head under `deny_unplanned`: filling the seed is not a construction an entry must
 //! declare, while building an undeclared component that reads it still fails.
 
-use upwell::axum::axum::middleware::from_fn;
-
 use super::*;
 
 #[tokio::test]
 async fn an_undeclared_seed_read_is_allowed_and_an_undeclared_build_is_not() {
-    let meta = router(app().deny_unplanned().layer(from_fn(read_meta))).await;
-    let built = router(app().deny_unplanned().layer(from_fn(read_reader))).await;
+    let (server, session) = serve(app().deny_unplanned()).await;
+    let mut meta = request(&session, Some(UNDECLARED));
+    let mut built_undeclared = request(&session, Some(UNDECLARED));
+    let mut built_declared = request(&session, Some(DECLARED));
 
-    let meta = get(&meta, "/tenant/undeclared").await;
-    let built_undeclared = get(&built, "/tenant/undeclared").await;
-    let built_declared = get(&built, "/tenant/declared").await;
+    let meta = meta.inject::<TestHead>().await;
+    let built_undeclared = built_undeclared.inject::<Arc<Reader>>().await;
+    let built_declared = built_declared.inject::<Arc<Reader>>().await;
 
-    assert_eq!(meta.status(), StatusCode::OK);
-    assert_eq!(seen(&meta), Some("original"));
-    assert_eq!(built_undeclared.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    assert_eq!(built_declared.status(), StatusCode::OK);
-    assert_eq!(seen(&built_declared), Some("original"));
+    assert_eq!(
+        meta.as_ref().map(tenant_of).ok().flatten().as_deref(),
+        Some("original")
+    );
+    assert!(
+        built_undeclared.is_err(),
+        "the entry does not declare the reader"
+    );
+    assert_eq!(
+        built_declared
+            .expect("the entry declares the reader")
+            .tenant
+            .as_deref(),
+        Some("original")
+    );
 
-    assert_empty_body(built_undeclared).await;
+    server.shutdown([session]).await;
 }

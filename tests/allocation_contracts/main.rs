@@ -1,7 +1,6 @@
-#![cfg(feature = "ws")]
-
-//! Deterministic allocation contracts for the per-call scopes of HTTP requests, WebSocket
-//! messages and a custom scope opened through its [`ScopeOpener`](upwell_app::ScopeOpener).
+//! Deterministic allocation contracts for the per-call scopes of test protocol requests and a
+//! custom scope opened through its [`ScopeOpener`](upwell_app::ScopeOpener); with the `axum`
+//! feature, also those of HTTP requests.
 //!
 //! What a call allocates must follow what its entry plans, never the number of components
 //! registered in its scope, and an HTTP route that injects nothing must allocate no more than
@@ -10,11 +9,12 @@
 
 #[path = "../../crates/di/src/test_support/alloc.rs"]
 mod alloc;
+#[cfg(feature = "axum")]
 mod http;
 mod opener;
+mod request;
 #[path = "../../crates/di/src/test_support/roster.rs"]
 mod roster;
-mod ws;
 
 use std::sync::Arc;
 

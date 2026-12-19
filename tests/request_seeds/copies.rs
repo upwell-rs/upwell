@@ -1,87 +1,39 @@
-//! Whether a request copies its headers into `RequestMeta`.
+//! Whether a request copies its head into its scope.
 //!
-//! Middleware puts a header value sharing [`PROBE`]'s bytes on the request. Once [`Copied`] has
-//! removed the request's own value, [`PROBE`] is unique exactly when nothing copied the headers.
-
-use std::sync::LazyLock;
-
-use upwell::axum::axum::body::Bytes;
-use upwell::axum::axum::extract::FromRequestParts;
-use upwell::axum::axum::http::request::Parts;
-use upwell::axum::axum::middleware::from_fn;
+//! [`TestCall::captures`] counts the copies, read after the steps before it.
 
 use super::*;
 
-static PROBE: LazyLock<Bytes> = LazyLock::new(|| Bytes::from(b"probe".to_vec()));
+/// A request injecting only [`Reader`].
+const READER: EntryKey = namespaced_id!(EntryKey, "test/seeds.reader");
 
-/// Whether something copied the headers, read after the extractors before it. It removes the
-/// request's own value first. The scope lives in the request's extensions, which axum drops
-/// before a handler's body runs, so the check has to happen during extraction.
-struct Copied(bool);
-
-impl<S: Send + Sync> FromRequestParts<S> for Copied {
-    type Rejection = std::convert::Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        parts.headers.remove("x-probe");
-
-        Ok(Self(!PROBE.is_unique()))
-    }
-}
-
-/// Routes reporting whether their request copied the headers.
-#[controller(path = "/seeds")]
-struct SeedController;
-
-#[handlers]
-impl SeedController {
-    #[get("/unrelated")]
-    async fn unrelated(
-        &self,
-        Inject(_unrelated): Inject<Arc<Unrelated>>,
-        Copied(copied): Copied,
-    ) -> Json<bool> {
-        Json(copied)
-    }
-
-    #[get("/handle")]
-    async fn handle(&self, _handle: ScopeHandle, Copied(copied): Copied) -> Json<bool> {
-        Json(copied)
-    }
-
-    #[get("/reader")]
-    async fn reader(
-        &self,
-        Inject(_reader): Inject<Arc<Reader>>,
-        Copied(copied): Copied,
-    ) -> Json<bool> {
-        Json(copied)
-    }
-}
-
-async fn probe(mut request: RawRequest, next: Next) -> Response {
-    let value = HeaderValue::from_maybe_shared(PROBE.clone()).expect("the probe is a valid value");
-
-    request.headers_mut().insert("x-probe", value);
-
-    next.run(request).await
-}
-
-async fn copied(router: &Router, uri: &str) -> bool {
-    json(get(router, uri).await).await
-}
+/// A request taking only a handle to its scope.
+const HANDLE: EntryKey = namespaced_id!(EntryKey, "test/seeds.handle");
 
 #[tokio::test]
-async fn only_a_route_reading_the_seed_copies_the_headers() {
-    let router = router(app().controller::<SeedController>().layer(from_fn(probe))).await;
+async fn only_a_request_reading_the_seed_copies_the_head() {
+    let (server, session) = serve(
+        app()
+            .scope_entry::<TestRequest, (Arc<Reader>,)>(READER)
+            .scope_entry::<TestRequest, ()>(HANDLE),
+    )
+    .await;
+    let mut unrelated = request(&session, Some(UNDECLARED));
+    let mut reader = request(&session, Some(READER));
+    let mut handle = request(&session, Some(HANDLE));
 
-    assert!(
-        !copied(&router, "/seeds/unrelated").await,
-        "no read, no copy"
-    );
-    assert!(copied(&router, "/seeds/reader").await);
-    assert!(
-        copied(&router, "/seeds/handle").await,
+    open_unrelated(&mut unrelated).await;
+    read_reader(&mut reader).await;
+    open_handle(&mut handle).await;
+
+    assert_eq!(unrelated.captures(), 0, "no read, no copy");
+    assert_eq!(reader.captures(), 1);
+    assert_eq!(
+        handle.captures(),
+        1,
         "a handle may read anything later, so handing it out copies"
     );
+
+    drop((unrelated, reader, handle));
+    server.shutdown([session]).await;
 }

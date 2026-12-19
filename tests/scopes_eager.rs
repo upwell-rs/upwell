@@ -1,20 +1,18 @@
-//! End-to-end tests for eager scoped components over the in-memory RPC transport.
+//! End-to-end tests for eager scoped components over the test protocol.
 //!
 //! An eager component is built on every opening of its scope, whatever the call injects: an
 //! eager connection component when the connection opens, and an eager request component on
 //! every call, even one whose method injects nothing scoped. A component on the default
 //! on-demand policy whose `#[init]` fails fails only the calls that use it.
-#![cfg(feature = "daemon")]
-
-mod common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use upwell::daemon::{App, Inject, handlers, service};
-use upwell::{CallResult, MemoryConnectionHandle, component, methods};
-
-use common::{MemoryServer, deadline};
+use upwell::{component, methods};
+use upwell_test_utils::protocol::{
+    TestApp, TestConnection, TestProtocolServer, TestRequest, TestSession,
+};
+use upwell_test_utils::{deadline, ok};
 
 static CONNECTION_SPANS: AtomicU64 = AtomicU64::new(0);
 static CALL_SPANS: AtomicU64 = AtomicU64::new(0);
@@ -42,21 +40,21 @@ impl Default for CallBuild {
 }
 
 /// An eager connection-scoped component, built when each connection opens.
-#[component(scope = upwell::daemon::Connection, eager)]
+#[component(scope = TestConnection, eager)]
 struct ConnectionSpan {
     #[default]
     _build: ConnectionBuild,
 }
 
 /// An eager request-scoped component, built on every call.
-#[component(scope = upwell::daemon::Request, eager)]
+#[component(scope = TestRequest, eager)]
 struct CallSpan {
     #[default]
     _build: CallBuild,
 }
 
 /// A request-scoped component whose constructor always fails.
-#[component(scope = upwell::daemon::Request)]
+#[component(scope = TestRequest)]
 struct Broken;
 
 #[methods]
@@ -64,25 +62,6 @@ impl Broken {
     #[init]
     async fn init() -> Result<Self, std::io::Error> {
         Err(std::io::Error::other("the broken component cannot build"))
-    }
-}
-
-/// A service whose methods report which scoped components their calls built.
-#[service(id = "eager", version = "0.1")]
-struct EagerSvc;
-
-#[handlers]
-impl EagerSvc {
-    /// Injects nothing scoped.
-    #[rpc]
-    async fn ping() -> upwell::daemon::Result<(u64, u64)> {
-        Ok(spans())
-    }
-
-    /// Injects the component that cannot build.
-    #[rpc]
-    async fn broken(Inject(_broken): Inject<Arc<Broken>>) -> upwell::daemon::Result<(u64, u64)> {
-        Ok(spans())
     }
 }
 
@@ -94,28 +73,33 @@ fn spans() -> (u64, u64) {
     )
 }
 
-async fn start() -> MemoryServer {
-    let daemon = App::builder("scopes-eager-test")
+async fn start() -> TestProtocolServer {
+    let app = TestApp::builder("scopes-eager-test")
         .auto_discover()
         .deny_unplanned()
         .build()
         .await
-        .expect("build daemon");
+        .expect("build app");
 
-    MemoryServer::start(daemon)
+    TestProtocolServer::start(app).await
 }
 
-/// Calls `method` and returns the span counts it read, or `None` when the call failed.
-async fn call(conn: &MemoryConnectionHandle, method: &str) -> Option<(u64, u64)> {
-    let payload = postcard::to_allocvec(&()).expect("unit encodes");
-
-    match deadline(method, conn.call(method, payload))
+/// Runs a call injecting nothing scoped and returns the span counts it read.
+async fn ping(conn: &TestSession) -> Option<(u64, u64)> {
+    deadline("ping", conn.call(|| async { ok(spans()) }))
         .await
-        .expect("the call returns a response")
-    {
-        CallResult::Ok(body) => Some(postcard::from_bytes(&body).expect("the counts decode")),
-        CallResult::Err { .. } => None,
-    }
+        .ok()
+}
+
+/// Runs a call injecting the component that cannot build, and returns the span counts it
+/// read, or `None` when the call failed.
+async fn broken(conn: &TestSession) -> Option<(u64, u64)> {
+    deadline(
+        "broken",
+        conn.call(|_broken: Arc<Broken>| async { ok(spans()) }),
+    )
+    .await
+    .ok()
 }
 
 #[tokio::test]
@@ -123,8 +107,8 @@ async fn eager_components_are_built_on_every_opening_of_their_scope() {
     let server = start().await;
     let conn = server.connect().await;
 
-    let first = call(&conn, "EagerSvc.ping").await;
-    let second = call(&conn, "EagerSvc.ping").await;
+    let first = ping(&conn).await;
+    let second = ping(&conn).await;
 
     assert_eq!(
         first,
@@ -141,8 +125,8 @@ async fn a_failing_constructor_fails_only_the_calls_that_use_it() {
     let server = start().await;
     let conn = server.connect().await;
 
-    let broken = call(&conn, "EagerSvc.broken").await;
-    let ping = call(&conn, "EagerSvc.ping").await;
+    let broken = broken(&conn).await;
+    let ping = ping(&conn).await;
 
     assert_eq!(
         broken, None,

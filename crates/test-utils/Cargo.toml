@@ -13,15 +13,27 @@ doctest = false
 
 [features]
 default = ["app"]
-app = ["dep:upwell-app", "dep:upwell-config", "dep:upwell-dirs"]
+app = [
+    "dep:upwell-app",
+    "dep:upwell-config",
+    "dep:upwell-core",
+    "dep:upwell-di",
+    "dep:upwell-dirs",
+]
 
 [dependencies]
 command-group = { workspace = true }
 upwell-app = { workspace = true, optional = true }
 upwell-config = { workspace = true, optional = true }
+upwell-core = { workspace = true, optional = true }
+upwell-di = { workspace = true, optional = true }
 upwell-dirs = { workspace = true, optional = true }
 tempfile = { workspace = true }
 tokio = { workspace = true }
+
+[dev-dependencies]
+# The protocol's tests inspect the invocation context its calls run in.
+upwell-di = { workspace = true, features = ["test-support"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }

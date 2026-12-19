@@ -1,16 +1,12 @@
 //! Construction via the `Factory` machinery: `#[init]` constructors driven through
 //! the build-time DI traits. Covers a sync constructor, an async fallible one, and
 //! the newly-enabled non-`Arc` parameter shapes (`Cfg<T>`).
-#![cfg(feature = "daemon")]
-
-mod common;
 
 use std::sync::Arc;
 
-use upwell::daemon::{App, Inject, Payload, handlers, service};
-use upwell::{CallResult, Cfg, component, config, methods};
-
-use common::{MemoryServer, deadline};
+use upwell::{AppError, Cfg, component, config, methods};
+use upwell_test_utils::protocol::{TestApp as App, TestProtocolServer};
+use upwell_test_utils::{deadline, ok};
 
 #[config]
 #[derive(serde::Deserialize)]
@@ -18,8 +14,7 @@ struct FactoryCfg {
     seed: u32,
 }
 
-/// A plain dependency built by a sync `#[init]` (a `#[component]` with a `#[methods]`
-/// counterpart via `#[handlers]`'s `#[init]`).
+/// A plain dependency built by a sync `#[init]`.
 #[component]
 struct Counter {
     #[default]
@@ -29,7 +24,7 @@ struct Counter {
 /// Service constructed by an async, fallible `#[init]` taking both an injected
 /// component (`Arc<Counter>`) and a config binding (`Cfg<FactoryCfg>`) — a parameter
 /// shape the old `Arc<T>`-only `#[init]` could not express.
-#[service(id = "factory_svc", version = "0.1")]
+#[component]
 struct FactorySvc {
     // Set by `#[init]`; `#[default]` so the field-injection default factory (which
     // the macro always emits) still type-checks. `default_factory = false` will
@@ -41,45 +36,16 @@ struct FactorySvc {
 #[methods]
 impl FactorySvc {
     #[init]
-    async fn create(counter: Arc<Counter>, cfg: Cfg<FactoryCfg>) -> upwell::daemon::Result<Self> {
+    async fn create(counter: Arc<Counter>, cfg: Cfg<FactoryCfg>) -> Result<Self, AppError> {
         Ok(Self {
             total: counter.base + cfg.get().seed,
         })
     }
 }
 
-#[handlers]
-impl FactorySvc {
-    /// Returns the total computed at construction, proving the `#[init]` ran with
-    /// both its component and config dependencies resolved.
-    #[rpc]
-    async fn total(&self, Payload(_): Payload<()>) -> u32 {
-        self.total
-    }
-
-    /// Returns the `factory = ..`-built component's label.
-    #[rpc]
-    async fn label(Inject(tagged): Inject<Arc<Tagged>>, Payload(_): Payload<()>) -> String {
-        tagged.label.clone()
-    }
-
-    /// Returns the manually-provided component's note.
-    #[rpc]
-    async fn note(Inject(manual): Inject<Arc<Manual>>, Payload(_): Payload<()>) -> String {
-        manual.note.clone()
-    }
-
-    /// Returns the value computed by the boxed-error `#[init]`, proving that
-    /// constructor's `Box<dyn Error + Send + Sync>` result type was accepted.
-    #[rpc]
-    async fn boxed(Inject(comp): Inject<Arc<BoxedErrComp>>, Payload(_): Payload<()>) -> u32 {
-        comp.value
-    }
-}
-
 /// Built by an async, fallible `#[init]` returning
 /// `Result<Self, Box<dyn Error + Send + Sync>>`, proving an app-defined boxed error
-/// converts into `upwell::daemon::Error` (via the catch-all `Error::Other`) and satisfies the
+/// converts into `AppError` (via the catch-all `AppError::Other`) and satisfies the
 /// factory's `E: Into<Error>` bound. The `?` on a `ParseIntError` exercises that path.
 #[component]
 struct BoxedErrComp {
@@ -124,11 +90,11 @@ struct Manual {
     note: String,
 }
 
-async fn start() -> MemoryServer {
+async fn start() -> TestProtocolServer {
     let config = upwell::ConfigManager::<upwell::config::Toml>::from_str("[factory]\nseed = 100\n")
         .expect("parse config");
 
-    let daemon = App::builder("test")
+    let app = App::builder("test")
         .auto_discover()
         .config::<FactoryCfg>("factory")
         .config_source(config)
@@ -137,17 +103,9 @@ async fn start() -> MemoryServer {
         })
         .build()
         .await
-        .expect("build daemon");
+        .expect("build app");
 
-    MemoryServer::start(daemon)
-}
-
-fn enc<T: serde::Serialize>(value: &T) -> Vec<u8> {
-    postcard::to_allocvec(value).unwrap()
-}
-
-fn dec<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
-    postcard::from_bytes(bytes).unwrap()
+    TestProtocolServer::start(app).await
 }
 
 #[tokio::test]
@@ -155,19 +113,15 @@ async fn init_factory_resolves_component_and_config_params() {
     let server = start().await;
     let conn = server.connect().await;
 
-    let result = deadline(
-        "FactorySvc.total call",
-        conn.call("FactorySvc.total", enc(&())),
+    let value = deadline(
+        "total call",
+        conn.call(|svc: Arc<FactorySvc>| async move { ok(svc.total) }),
     )
     .await
     .expect("total call succeeds");
 
-    match result {
-        // Counter.base defaults to 0; cfg.seed = 100 → total = 100.
-        CallResult::Ok(body) => assert_eq!(dec::<u32>(&body), 100),
-
-        other => panic!("expected ok, got {other:?}"),
-    }
+    // Counter.base defaults to 0; cfg.seed = 100 → total = 100.
+    assert_eq!(value, 100);
 
     server.shutdown([conn]).await;
 }
@@ -177,19 +131,15 @@ async fn explicit_factory_path_constructs() {
     let server = start().await;
     let conn = server.connect().await;
 
-    let result = deadline(
-        "FactorySvc.label call",
-        conn.call("FactorySvc.label", enc(&())),
+    let value = deadline(
+        "label call",
+        conn.call(|tagged: Arc<Tagged>| async move { ok(tagged.label.clone()) }),
     )
     .await
     .expect("label call succeeds");
 
-    match result {
-        // Tagged::make ran with its injected Counter (base 0).
-        CallResult::Ok(body) => assert_eq!(dec::<String>(&body), "tagged-0"),
-
-        other => panic!("expected ok, got {other:?}"),
-    }
+    // Tagged::make ran with its injected Counter (base 0).
+    assert_eq!(value, "tagged-0");
 
     server.shutdown([conn]).await;
 }
@@ -199,18 +149,14 @@ async fn manual_component_is_provided_not_built() {
     let server = start().await;
     let conn = server.connect().await;
 
-    let result = deadline(
-        "FactorySvc.note call",
-        conn.call("FactorySvc.note", enc(&())),
+    let value = deadline(
+        "note call",
+        conn.call(|manual: Arc<Manual>| async move { ok(manual.note.clone()) }),
     )
     .await
     .expect("note call succeeds");
 
-    match result {
-        CallResult::Ok(body) => assert_eq!(dec::<String>(&body), "manual-note"),
-
-        other => panic!("expected ok, got {other:?}"),
-    }
+    assert_eq!(value, "manual-note");
 
     server.shutdown([conn]).await;
 }
@@ -220,19 +166,15 @@ async fn boxed_error_init_constructs() {
     let server = start().await;
     let conn = server.connect().await;
 
-    let result = deadline(
-        "FactorySvc.boxed call",
-        conn.call("FactorySvc.boxed", enc(&())),
+    let value = deadline(
+        "boxed call",
+        conn.call(|comp: Arc<BoxedErrComp>| async move { ok(comp.value) }),
     )
     .await
     .expect("boxed call succeeds");
 
-    match result {
-        // cfg.seed = 100, parsed = 7 → value = 107.
-        CallResult::Ok(body) => assert_eq!(dec::<u32>(&body), 107),
-
-        other => panic!("expected ok, got {other:?}"),
-    }
+    // cfg.seed = 100, parsed = 7 → value = 107.
+    assert_eq!(value, 107);
 
     server.shutdown([conn]).await;
 }

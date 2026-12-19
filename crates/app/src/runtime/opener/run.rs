@@ -7,6 +7,7 @@ use std::task::{Context, Poll};
 
 use pin_project_lite::pin_project;
 use upwell_core::{Scope, ScopeId};
+use upwell_di::context::TargetRef;
 use upwell_di::{EntryPlan, ScopeContainer};
 
 use super::builder::open_planned_in;
@@ -125,7 +126,12 @@ impl<'a, S: OpensUnder<P>, P: Scope> ScopeBuilder<'a, S, P> {
         let logs = Arc::new(RunLogs::new(S::ID, self.logs));
 
         ScopeRun {
-            execution: execute(self, Unit(work), Arc::clone(&logs)),
+            execution: execute(
+                self,
+                Unit(work),
+                Arc::clone(&logs),
+                scope_run_target!(S::ID),
+            ),
             logs,
         }
     }
@@ -158,8 +164,25 @@ impl<'a, S: OpensUnder<P>, P: Scope> ScopeBuilder<'a, S, P> {
     where
         W: TryScopeWork<Targets>,
     {
+        self.try_run_as(scope_run_target!(S::ID), work)
+    }
+
+    /// As [`try_run`](Self::try_run), with `target` as the target of the run's invocation
+    /// context instead of the scope run's own, so a protocol that runs its handlers as planned
+    /// work shows them as its own invocations.
+    #[doc(hidden)]
+    pub fn try_run_as<W, Targets>(
+        self,
+        target: TargetRef,
+        work: W,
+    ) -> ScopeRun<
+        impl Future<Output = Result<W::Output, RunError<W::Error>>> + use<'a, S, P, W, Targets>,
+    >
+    where
+        W: TryScopeWork<Targets>,
+    {
         let logs = Arc::new(RunLogs::new(S::ID, self.logs));
-        let execution = execute(self, Fallible(work), Arc::clone(&logs));
+        let execution = execute(self, Fallible(work), Arc::clone(&logs), target);
 
         ScopeRun {
             execution: async move {
@@ -197,6 +220,7 @@ async fn execute<S: OpensUnder<P>, P: Scope, W: Planned<Targets>, Targets>(
     builder: ScopeBuilder<'_, S, P>,
     work: W,
     run_logs: Arc<RunLogs>,
+    target: TargetRef,
 ) -> crate::Result<W::Output> {
     use tracing::Instrument;
 
@@ -211,7 +235,7 @@ async fn execute<S: OpensUnder<P>, P: Scope, W: Planned<Targets>, Targets>(
             return Err(error);
         }
     };
-    let context = builder.opener.context(scope_run_target!(S::ID));
+    let context = builder.opener.context(target);
 
     if let Some(sink) = &sink {
         logs::describe_sink(sink, &builder.params);

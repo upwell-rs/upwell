@@ -1,23 +1,19 @@
 //! Proof of the builtin `Startup`/`Shutdown` lifecycle hooks: `run()` fires `Startup` before
 //! waiting and `Shutdown` once a graceful stop is triggered.
-#![cfg(feature = "daemon")]
 #![allow(dead_code)]
-
-mod common;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use futures::FutureExt;
 use upwell::config::Toml;
-use upwell::daemon::App;
-use upwell::{ConfigManager, Shutdown, Startup, component, methods};
+use upwell::{AppError, ConfigManager, Shutdown, Startup, component, methods};
 use upwell_app::{
     AppRegistry, AppRuntime, PreparedProtocol, ProtocolDefinition, ProtocolRuntime, ScopeTopology,
     Serve, ShutdownSignal, ValidationContext,
 };
-
-use common::{AbortOnDropTask, deadline};
+use upwell_test_utils::protocol::TestApp as App;
+use upwell_test_utils::{AbortOnDropTask, deadline};
 
 /// Records that its startup and shutdown hooks ran.
 #[component]
@@ -70,7 +66,7 @@ enum PanicPhase {
 
 impl ProtocolDefinition for PanicProtocol {
     type Prepared = PreparedPanicProtocol;
-    type Error = upwell::daemon::Error;
+    type Error = AppError;
 
     const ID: upwell_app::ProtocolId =
         upwell::namespaced_id!(upwell_app::ProtocolId, "test/panic-cleanup");
@@ -85,7 +81,7 @@ impl ProtocolDefinition for PanicProtocol {
 
 impl PreparedProtocol for PreparedPanicProtocol {
     type Runtime = PanicRuntime;
-    type Error = upwell::daemon::Error;
+    type Error = AppError;
 
     fn build(self, _runtime: &AppRuntime) -> Result<Self::Runtime, Self::Error> {
         Ok(PanicRuntime)
@@ -93,7 +89,7 @@ impl PreparedProtocol for PreparedPanicProtocol {
 }
 
 impl ProtocolRuntime for PanicRuntime {
-    type Error = upwell::daemon::Error;
+    type Error = AppError;
 }
 
 impl Serve<PanicPhase> for PanicRuntime {
@@ -109,6 +105,11 @@ impl Serve<PanicPhase> for PanicRuntime {
 
         async move { panic!("serve future polling panic") }
     }
+}
+
+/// A startup hook's own failure.
+fn rejected(reason: &'static str) -> AppError {
+    AppError::Other(reason.into())
 }
 
 impl FailingStartupComponent {
@@ -154,14 +155,14 @@ impl PartiallyStartedComponent {
 #[methods]
 impl LifecycleComponent {
     #[hook(Startup)]
-    async fn on_start(&self) -> upwell::daemon::Result<()> {
+    async fn on_start(&self) -> Result<(), AppError> {
         self.started.fetch_add(1, Ordering::SeqCst);
 
         Ok(())
     }
 
     #[hook(Shutdown)]
-    async fn on_stop(&self) -> upwell::daemon::Result<()> {
+    async fn on_stop(&self) -> Result<(), AppError> {
         self.stopped.fetch_add(1, Ordering::SeqCst);
 
         Ok(())
@@ -171,14 +172,14 @@ impl LifecycleComponent {
 #[methods]
 impl FailingStartupComponent {
     #[hook(Startup)]
-    async fn on_start(&self) -> upwell::daemon::Result<()> {
+    async fn on_start(&self) -> Result<(), AppError> {
         self.started.fetch_add(1, Ordering::SeqCst);
 
-        Err(upwell::daemon::Error::MissingComponent("startup rejected"))
+        Err(rejected("startup rejected"))
     }
 
     #[hook(Shutdown)]
-    async fn on_stop(&self) -> upwell::daemon::Result<()> {
+    async fn on_stop(&self) -> Result<(), AppError> {
         self.stopped.fetch_add(1, Ordering::SeqCst);
 
         Ok(())
@@ -188,14 +189,14 @@ impl FailingStartupComponent {
 #[methods]
 impl NeverStartedComponent {
     #[hook(Startup)]
-    async fn on_start(&self) -> upwell::daemon::Result<()> {
+    async fn on_start(&self) -> Result<(), AppError> {
         self.started.fetch_add(1, Ordering::SeqCst);
 
         Ok(())
     }
 
     #[hook(Shutdown)]
-    async fn on_stop(&self) -> upwell::daemon::Result<()> {
+    async fn on_stop(&self) -> Result<(), AppError> {
         self.stopped.fetch_add(1, Ordering::SeqCst);
 
         Ok(())
@@ -205,23 +206,21 @@ impl NeverStartedComponent {
 #[methods]
 impl PartiallyStartedComponent {
     #[hook(Startup)]
-    async fn first_startup(&self) -> upwell::daemon::Result<()> {
+    async fn first_startup(&self) -> Result<(), AppError> {
         self.startups.fetch_add(1, Ordering::SeqCst);
 
         Ok(())
     }
 
     #[hook(Startup)]
-    async fn second_startup_fails(&self) -> upwell::daemon::Result<()> {
+    async fn second_startup_fails(&self) -> Result<(), AppError> {
         self.startups.fetch_add(1, Ordering::SeqCst);
 
-        Err(upwell::daemon::Error::MissingComponent(
-            "second startup rejected",
-        ))
+        Err(rejected("second startup rejected"))
     }
 
     #[hook(Shutdown)]
-    async fn on_stop(&self) -> upwell::daemon::Result<()> {
+    async fn on_stop(&self) -> Result<(), AppError> {
         self.stopped.fetch_add(1, Ordering::SeqCst);
 
         Ok(())
@@ -230,22 +229,22 @@ impl PartiallyStartedComponent {
 
 #[tokio::test]
 async fn startup_and_shutdown_hooks_fire() {
-    let daemon = upwell::daemon::App::builder("lifecycle-test")
+    let app = App::builder("lifecycle-test")
         .config_source(ConfigManager::<Toml>::empty())
         .component::<LifecycleComponent>()
         .build()
         .await
-        .expect("daemon builds");
+        .expect("app builds");
 
-    let component = daemon
+    let component = app
         .container()
         .get::<LifecycleComponent>()
         .expect("component built");
-    let shutdown = daemon.shutdown_handle();
+    let shutdown = app.shutdown_handle();
 
     assert_eq!(component.started(), 0, "not started before run");
 
-    let mut task = AbortOnDropTask::spawn("lifecycle daemon", daemon.run());
+    let mut task = AbortOnDropTask::spawn("lifecycle app", app.run());
 
     // Startup runs at the top of `run`, before it waits for a shutdown signal.
     let mut started = false;
@@ -265,7 +264,7 @@ async fn startup_and_shutdown_hooks_fire() {
     shutdown.shutdown();
     task.join()
         .await
-        .expect("lifecycle daemon stops without error");
+        .expect("lifecycle app stops without error");
 
     assert_eq!(
         component.stopped(),
@@ -300,29 +299,29 @@ async fn serve_panics_still_run_shutdown_hooks() {
 
 #[tokio::test]
 async fn startup_failure_stops_later_hooks_and_only_shuts_down_started_components() {
-    let daemon = App::builder("startup-failure-cleanup-test")
+    let app = App::builder("startup-failure-cleanup-test")
         .config_source(ConfigManager::<Toml>::empty())
         .component::<LifecycleComponent>()
         .component::<FailingStartupComponent>()
         .component::<NeverStartedComponent>()
         .build()
         .await
-        .expect("daemon builds");
+        .expect("app builds");
 
-    let component = daemon
+    let component = app
         .container()
         .get::<FailingStartupComponent>()
         .expect("component built");
-    let started = daemon
+    let started = app
         .container()
         .get::<LifecycleComponent>()
         .expect("started component built");
-    let never = daemon
+    let never = app
         .container()
         .get::<NeverStartedComponent>()
         .expect("later component built");
 
-    let result = deadline("startup failure cleanup", daemon.run()).await;
+    let result = deadline("startup failure cleanup", app.run()).await;
 
     assert!(result.is_err(), "startup failure is returned");
     assert_eq!(started.started(), 1, "first registered component started");

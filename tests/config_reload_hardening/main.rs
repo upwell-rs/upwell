@@ -1,5 +1,4 @@
 //! Regression coverage for reload invalidation and panic recovery.
-#![cfg(feature = "daemon")]
 #![allow(dead_code)]
 
 use std::borrow::Cow;
@@ -11,12 +10,13 @@ use std::sync::{Arc, RwLock};
 use serde::{Deserialize, Deserializer};
 use tempfile::TempDir;
 use upwell::config::Toml;
-use upwell::daemon::App;
+
 use upwell::{
     AppError, Cfg, CfgNext, ConfigManager, ConfigProperties, ConfigReload, ConfigReloadError,
     HookOutcome, component, config, methods,
 };
 use upwell_config::{Resolver, ResolverChain};
+use upwell_test_utils::protocol::TestApp as App;
 
 fn temp_config(tag: &str, contents: &str) -> (TempDir, PathBuf) {
     let root = tempfile::Builder::new()
