@@ -3417,6 +3417,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "upwell-fixture-ledger"
+version = "0.20.0"
+dependencies = [
+ "clap",
+ "serde",
+ "tokio",
+ "tracing",
+ "upwell",
+ "upwell-test-utils",
+]
+
+[[package]]
 name = "upwell-hooks"
 version = "0.20.0"
 dependencies = [

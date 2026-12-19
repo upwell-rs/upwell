@@ -1,0 +1,20 @@
+[package]
+name = "upwell-fixture-ledger"
+description = "The application the cargo-upwell integration tests discover, probe and render."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+upwell = { path = "../../../../..", features = ["tracing-subscriber", "tooling"] }
+# The protocol the fixture application runs on.
+upwell-test-utils = { workspace = true, features = ["app"] }
+clap.workspace = true
+tokio = { workspace = true }
+serde = { workspace = true }
+tracing.workspace = true

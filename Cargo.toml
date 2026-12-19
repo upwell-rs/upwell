@@ -3,6 +3,7 @@ members = [
     ".",
     "crates/*",
     "examples/conditional",
+    "crates/cargo-upwell/tests/fixtures/ledger",
 ]
 exclude = ["benchmarks"]
 resolver = "3"

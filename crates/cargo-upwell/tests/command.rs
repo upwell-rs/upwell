@@ -16,11 +16,11 @@ fn cargo_subcommand_reports_the_live_homeledger_application() {
             .arg("upwell")
             .arg("check")
             .arg("--manifest-path")
-            .arg(workspace.join("examples/daemon/Cargo.toml"))
+            .arg(workspace.join("crates/cargo-upwell/tests/fixtures/ledger/Cargo.toml"))
             .arg("--package")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .arg("--bin")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .current_dir(&workspace),
     );
 
@@ -32,7 +32,7 @@ fn cargo_subcommand_reports_the_live_homeledger_application() {
 
     let stdout = String::from_utf8(output.stdout).expect("command output is UTF-8");
 
-    assert!(stdout.contains("Application homeledger (homeledger/rpc)"));
+    assert!(stdout.contains("Application homeledger (homeledger/ledger)"));
     assert!(stdout.contains(concat!("Framework Upwell ", env!("CARGO_PKG_VERSION"))));
     assert!(stdout.contains("cargo upwell check passed"));
     assert!(output.stderr.is_empty());
@@ -40,7 +40,7 @@ fn cargo_subcommand_reports_the_live_homeledger_application() {
 
 #[test]
 fn commands_run_from_the_selected_crate_with_workspace_relative_defaults() {
-    let example = workspace_root().join("examples/daemon");
+    let example = workspace_root().join("crates/cargo-upwell/tests/fixtures/ledger");
     let binary = cargo_upwell_binary();
 
     for command in ["check", "doctor"] {
@@ -57,7 +57,7 @@ fn commands_run_from_the_selected_crate_with_workspace_relative_defaults() {
 
         let stdout = String::from_utf8(output.stdout).expect("command output is UTF-8");
 
-        assert!(stdout.contains("Application homeledger (homeledger/rpc)"));
+        assert!(stdout.contains("Application homeledger (homeledger/ledger)"));
         assert!(stdout.contains(&format!("cargo upwell {command} passed")));
         assert!(output.stderr.is_empty());
     }
@@ -265,11 +265,11 @@ utf8 = true
         Command::new(cargo_upwell_binary())
             .args(["inspect", "--format", "custom"])
             .arg("--manifest-path")
-            .arg(workspace.join("examples/daemon/Cargo.toml"))
+            .arg(workspace.join("crates/cargo-upwell/tests/fixtures/ledger/Cargo.toml"))
             .arg("--package")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .arg("--bin")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .env("UPWELL_CATALOG_PATH", fixture.child("catalog.toml"))
             .current_dir(&workspace),
     );
@@ -316,11 +316,11 @@ utf8 = true
         Command::new(cargo_upwell_binary())
             .args(["inspect", "--format", "forbidden"])
             .arg("--manifest-path")
-            .arg(workspace.join("examples/daemon/Cargo.toml"))
+            .arg(workspace.join("crates/cargo-upwell/tests/fixtures/ledger/Cargo.toml"))
             .arg("--package")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .arg("--bin")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .env("UPWELL_CATALOG_PATH", fixture.child("catalog.toml"))
             .current_dir(&workspace),
     );
@@ -388,7 +388,10 @@ fn explain_resolves_exact_id_and_unique_name_in_both_formats() {
             "text",
         ],
     );
-    let unique_name = run_homeledger(&workspace, ["explain", "Connection", "--format", "json"]);
+    let unique_name = run_homeledger(
+        &workspace,
+        ["explain", "TestConnection", "--format", "json"],
+    );
 
     assert!(exact.status.success());
     assert!(exact.stderr.is_empty());
@@ -403,7 +406,10 @@ fn explain_resolves_exact_id_and_unique_name_in_both_formats() {
     let explanation: serde_json::Value =
         serde_json::from_slice(&unique_name.stdout).expect("explanation JSON parses");
 
-    assert_eq!(explanation["resource"]["id"], "scope:upwell/rpc-connection");
+    assert_eq!(
+        explanation["resource"]["id"],
+        "scope:upwell-test/connection"
+    );
     assert!(!unique_name.stdout.windows(2).any(|bytes| bytes == b"\x1b["));
 }
 
@@ -522,11 +528,11 @@ fn document_export_file_matches_stdout_bytes() {
             .arg("--output")
             .arg(&output_path)
             .arg("--manifest-path")
-            .arg(workspace.join("examples/daemon/Cargo.toml"))
+            .arg(workspace.join("crates/cargo-upwell/tests/fixtures/ledger/Cargo.toml"))
             .arg("--package")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .arg("--bin")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .current_dir(&workspace),
     );
     let file_bytes = std::fs::read(&output_path).expect("file export is readable");
@@ -558,11 +564,11 @@ fn replacing_export_preserves_existing_file_permissions() {
             .arg("--output")
             .arg(&output_path)
             .arg("--manifest-path")
-            .arg(workspace.join("examples/daemon/Cargo.toml"))
+            .arg(workspace.join("crates/cargo-upwell/tests/fixtures/ledger/Cargo.toml"))
             .arg("--package")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .arg("--bin")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .current_dir(&workspace),
     );
     let mode = std::fs::metadata(&output_path)
@@ -583,11 +589,11 @@ fn run_homeledger<const N: usize>(workspace: &Path, arguments: [&str; N]) -> std
         Command::new(binary)
             .args(arguments)
             .arg("--manifest-path")
-            .arg(workspace.join("examples/daemon/Cargo.toml"))
+            .arg(workspace.join("crates/cargo-upwell/tests/fixtures/ledger/Cargo.toml"))
             .arg("--package")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .arg("--bin")
-            .arg("upwell-example-daemon")
+            .arg("upwell-fixture-ledger")
             .current_dir(workspace),
     )
 }
