@@ -407,7 +407,7 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// [`examples/http`](https://github.com/upwell-rs/upwell-http/tree/master/examples/http) in
 /// `upwell-http`,
 /// and the
-/// [application tests](https://github.com/upwell-rs/upwell/blob/main/tests/app_definition.rs).
+/// [application tests](https://github.com/upwell-rs/upwell/blob/master/tests/app_definition.rs).
 ///
 /// # Declaration envelope
 ///
@@ -715,7 +715,7 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// Command entries accept doc attributes and a deliberately bounded set of non-structural Clap
 /// `#[command(...)]` settings: help/version/display metadata, aliases and command flags, help
 /// layout/styling, usage text, and local parser behavior. The
-/// [complete allowlist is maintained beside the parser](https://github.com/upwell-rs/upwell/blob/main/crates/macros-core/src/app/command.rs#L315-L427).
+/// [complete allowlist is maintained beside the parser](https://github.com/upwell-rs/upwell/blob/master/crates/macros-core/src/app/command.rs#L315-L427).
 /// `name`, `ignore_errors`, `rename_all`, `rename_all_env`, `flatten`, `subcommand`,
 /// `external_subcommand`, `skip`, `allow_external_subcommands`, and `subcommand_required` are
 /// explicitly rejected because they can replace or bypass generated typed dispatch; settings

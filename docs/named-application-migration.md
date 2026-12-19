@@ -274,9 +274,9 @@ or private tooling entry.
 
 Complete current examples:
 
-- [`examples/daemon`](../examples/daemon/src/main.rs): reserved CLI customization, application and
+- [`examples/daemon`](https://github.com/upwell-rs/upwell-rpc/tree/master/examples/daemon): reserved CLI customization, application and
   plugin commands, lifecycle hooks, generated runner, and inline serve DI.
-- [`examples/http`](../examples/http/src/main.rs): protocol-specific builder customization in
+- [`examples/http`](https://github.com/upwell-rs/upwell-http/tree/master/examples/http): protocol-specific builder customization in
   `configure` and generated serving.
 - [`tests/app_definition.rs`](../tests/app_definition.rs): manager forms, lifecycle transitions,
   errors, and tooling no-construction checks.
