@@ -34,6 +34,10 @@ allow-wildcard-paths = true
 deny = [
     { name = "openssl", wrappers = ["cargo-generate"], reason = "cargo-upwell's `cargo upwell init` uses cargo-generate, whose git transports need OpenSSL on Linux; everything else stays banned" },
     { name = "openssl-sys", wrappers = ["git2", "libgit2-sys", "libssh2-sys", "openssl"], reason = "cargo-upwell's `cargo upwell init` uses cargo-generate, whose git transports need OpenSSL on Linux; everything else stays banned" },
+    { name = "git2", wrappers = ["cargo-generate", "auth-git2"], reason = "cargo-upwell's `cargo upwell init` uses cargo-generate, whose git transports need OpenSSL on Linux; everything else stays banned" },
+    { name = "auth-git2", wrappers = ["cargo-generate"], reason = "cargo-upwell's `cargo upwell init` uses cargo-generate, whose git transports need OpenSSL on Linux; everything else stays banned" },
+    { name = "libgit2-sys", wrappers = ["git2"], reason = "cargo-upwell's `cargo upwell init` uses cargo-generate, whose git transports need OpenSSL on Linux; everything else stays banned" },
+    { name = "libssh2-sys", wrappers = ["libgit2-sys"], reason = "cargo-upwell's `cargo upwell init` uses cargo-generate, whose git transports need OpenSSL on Linux; everything else stays banned" },
 ]
 
 [sources]
