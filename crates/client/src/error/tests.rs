@@ -1,6 +1,5 @@
-use crate::{CodecError, Decodes};
-
 use super::ErrorBody;
+use crate::{CodecError, Decodes};
 
 struct Decimal;
 
