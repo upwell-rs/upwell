@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Git runs this after `git worktree add` and `git clone` with the null SHA as the previous HEAD.
+# Only then set the new checkout up. Never fails the checkout.
+[[ "$1" =~ ^0+$ ]] || exit 0
+"$(git rev-parse --show-toplevel)/scripts/worktree-setup.sh" "$PWD" || true
+exit 0

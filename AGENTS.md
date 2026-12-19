@@ -50,3 +50,11 @@ Most modules with tests therefore gain a `<module>/tests.rs` file.
 - When an issue is discovered outside the immediate change, fix it if the change is low-risk and can
   be verified without regressions. Otherwise record a concrete, discoverable follow-up for future
   work rather than silently ignoring it.
+
+## Worktrees
+
+Run `just setup` once per clone. It sets `core.hooksPath=.githooks`, so every `git worktree add`
+(including the /work mod's and Claude Code's) runs `scripts/worktree-setup.sh`: it copies `.env`
+from the main checkout, runs `mise trust` and starts a background `codegraph init -y`. Run the
+script by hand in any checkout to repeat or repair that; it is idempotent. `just worktree add ...`
+(`scripts/worktree.sh`) additionally seeds `target/`.

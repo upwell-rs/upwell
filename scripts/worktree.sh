@@ -19,7 +19,8 @@
 # another worktree or target directory, `cargo clean -p <crate>` in the new worktree rebuilds it.
 #
 # Worktrees are locked, because `git worktree prune` would otherwise forget them while the drive
-# is unplugged. The gitignored `.env` is copied so `mise exec -- git` commits with the right identity.
+# is unplugged. `worktree-setup.sh` then copies the gitignored `.env` (so `mise exec -- git` commits
+# with the right identity), trusts mise and starts the CodeGraph index.
 
 set -euo pipefail
 
@@ -112,11 +113,7 @@ add() {
     git -C "$repo" worktree add --quiet --no-track -b "$branch" "$path" "$start"
     git -C "$repo" worktree lock --reason "parallel worktree on $root" "$path"
 
-    if [[ -f "$repo/.env" ]]; then
-        cp "$repo/.env" "$path/.env"
-    fi
-
-    (cd "$path" && mise trust --quiet 2> /dev/null) || true
+    "$(dirname "$0")/worktree-setup.sh" "$path"
 
     if [[ -d "$seed" ]]; then
         clone_tree "$seed" "$path/target"
