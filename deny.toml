@@ -1,4 +1,5 @@
-# cargo-deny policy. Run with `cargo deny check`.
+# cargo-deny policy. Run with `cargo deny --workspace --all-features check`.
+# --workspace matters: the root manifest is also a package, so without it only that crate is checked.
 
 [graph]
 all-features = true
