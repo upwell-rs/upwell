@@ -1,9 +1,12 @@
+//! Discovery and probe tests for cargo-upwell against the ledger fixture application.
+
 mod common;
 
 use cargo_upwell::{
     CancellationToken, DiscoveryRequest, FeatureSelection, ProbeOptions, ResourceExplanation,
     run_probe, run_probe_with_options,
 };
+use common::ledger::{BINARY, MANIFEST, PACKAGE};
 use common::{cargo_build_lock, workspace_root};
 use upwell_tooling_schema::{
     ConfigAssignment, PreviewAction, PreviewEvaluation, PreviewOutcome, PreviewStrategy,
@@ -50,10 +53,10 @@ fn builds_and_consumes_a_structured_failure_probe() {
 fn discovers_and_probes_the_homeledger_application() {
     let workspace = workspace_root();
     let request = DiscoveryRequest {
-        manifest_path: Some(workspace.join("crates/cargo-upwell/tests/fixtures/ledger/Cargo.toml")),
+        manifest_path: Some(workspace.join(MANIFEST)),
         current_dir: Some(workspace.clone()),
-        package: Some(String::from("upwell-fixture-ledger")),
-        binary: Some(String::from("upwell-fixture-ledger")),
+        package: Some(String::from(PACKAGE)),
+        binary: Some(String::from(BINARY)),
         ..DiscoveryRequest::default()
     };
     let _lock = cargo_build_lock();
@@ -65,8 +68,8 @@ fn discovers_and_probes_the_homeledger_application() {
     };
 
     assert_eq!(document.identity.application, "homeledger");
-    assert_eq!(result.target.package_name, "upwell-fixture-ledger");
-    assert_eq!(result.target.binary_name, "upwell-fixture-ledger");
+    assert_eq!(result.target.package_name, PACKAGE);
+    assert_eq!(result.target.binary_name, BINARY);
     assert!(result.probe.evidence.status.success);
     assert!(result.probe.evidence.stdout.is_empty());
 }
