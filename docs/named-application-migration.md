@@ -15,6 +15,8 @@ Old expression-oriented assembly created a builder inside `main`. That syntax no
 Move the definition to item scope, give the generated host a Rust type name, declare serving, and
 delegate the normal process entry to `run`:
 
+`upwell_rpc` comes from [upwell-rs/upwell-rpc](https://github.com/upwell-rs/upwell-rpc).
+
 ```rust
 use upwell::prelude::*;
 use upwell_rpc::prelude::*;

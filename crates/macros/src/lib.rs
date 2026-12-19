@@ -402,8 +402,10 @@ pub fn methods(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// This is the authoritative reference for the named `app!` declaration. A complete expansion
 /// needs a real `ProtocolDefinition`, so the examples below that invoke the macro are not doctested;
 /// working end-to-end declarations live in
-/// [`examples/daemon`](https://github.com/upwell-rs/upwell/tree/main/examples/daemon),
-/// [`examples/http`](https://github.com/upwell-rs/upwell/blob/main/examples/http/src/main.rs),
+/// [`examples/daemon`](https://github.com/upwell-rs/upwell-rpc/tree/master/examples/daemon) in
+/// `upwell-rpc`,
+/// [`examples/http`](https://github.com/upwell-rs/upwell-http/tree/master/examples/http) in
+/// `upwell-http`,
 /// and the
 /// [application tests](https://github.com/upwell-rs/upwell/blob/main/tests/app_definition.rs).
 ///

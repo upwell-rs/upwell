@@ -33,7 +33,8 @@ libraries and fully managed application containers:
   provider is a `cargo check` error (via the default `di-check` feature), not a runtime panic.
 * **Protocols beside a core** — the protocol-agnostic app/DI core lives here; the native **RPC
   daemon** (`upwell-rpc`), the **axum/HTTP** protocol (`upwell-axum`) and the job scheduler
-  (`upwell-jobs`) are separate crates built on it. Add the ones you need, side by side.
+  (`upwell-jobs`) are separate crates built on it, in their own repositories:
+  [`upwell-rs/upwell-rpc`](https://github.com/upwell-rs/upwell-rpc), [`upwell-rs/upwell-http`](https://github.com/upwell-rs/upwell-http) and [`upwell-rs/upwell-jobs`](https://github.com/upwell-rs/upwell-jobs). Add the ones you need, side by side.
 * **Typed config** — `#[config]` types bound from a merged TOML/YAML tree, with `#[default]`s,
   `${VAR}`/`${@dir}` templating, and live reload hooks.
 * **Generated typed clients** — every service/controller yields a transport-generic Rust client from
@@ -50,7 +51,7 @@ libraries and fully managed application containers:
 cargo add upwell
 ```
 
-Protocols are separate crates that depend on `upwell`; add the one you use next to it:
+Protocols are separate crates in their own repositories ([`upwell-rs/upwell-rpc`](https://github.com/upwell-rs/upwell-rpc), [`upwell-rs/upwell-http`](https://github.com/upwell-rs/upwell-http), [`upwell-rs/upwell-jobs`](https://github.com/upwell-rs/upwell-jobs)). They depend on `upwell`; add the one you use next to it. Until they are published to crates.io, depend on them as git dependencies (`cargo add --git https://github.com/upwell-rs/upwell-rpc upwell-rpc`):
 
 ```sh
 cargo add upwell upwell-axum   # HTTP
@@ -58,7 +59,7 @@ cargo add upwell upwell-rpc    # native RPC daemon
 cargo add upwell upwell-jobs   # job scheduler
 ```
 
-Each protocol crate carries its own features (`client`, `reqwest`, `hyper`, `tungstenite`, `ws`,
+Each protocol crate carries its own features, documented in its repository (`client`, `reqwest`, `hyper`, `tungstenite`, `ws`,
 `multipart`, `openapi*`, `uuid`, `wasm-ts`, ...). `upwell-axum-json-ws` and `upwell-axum-stomp`
 add the JSON-envelope and STOMP WebSocket protocols. The `upwell` crate itself has these features
 (`cli` and `di-check` are enabled by default):

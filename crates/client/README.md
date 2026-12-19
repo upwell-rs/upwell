@@ -12,6 +12,8 @@ This crate defines the client *contract* and implements no calls itself. It decl
 
 Protocol crates (such as `upwell-axum` and `upwell-rpc`) depend on this crate and re-export what a user needs; you rarely name it directly. You never implement these traits; you meet the contract through a **generated** client (`FooClient<C>`) whose `C` is bound on exactly the capabilities its methods need, so the same generated code runs over any protocol providing them.
 
+The concrete transport comes from a protocol repository, here `upwell-axum` from [upwell-rs/upwell-http](https://github.com/upwell-rs/upwell-http):
+
 ```rust
 use upwell_axum::client::ReqwestClient;
 
