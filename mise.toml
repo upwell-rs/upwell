@@ -3,3 +3,8 @@
 # variables git uses for commit identity. This scopes the personal identity to
 # this directory without touching global git config. Copy .env.example to .env.
 _.file = ".env"
+
+[tools]
+# Indexes the checkout for the CodeGraph MCP tools; scripts/worktree-setup.sh runs it. The npm
+# backend needs Node on PATH, which mise supplies from its own config.
+"npm:@colbymchenry/codegraph" = "1.6.7"

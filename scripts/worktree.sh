@@ -19,7 +19,8 @@
 # another worktree or target directory, `cargo clean -p <crate>` in the new worktree rebuilds it.
 #
 # Worktrees are locked, because `git worktree prune` would otherwise forget them while the drive
-# is unplugged. The gitignored `.env` is copied so `mise exec -- git` commits with the right identity.
+# is unplugged. `worktree-setup.sh` then copies the gitignored `.env` (so `mise exec -- git` commits
+# with the right identity), trusts mise and starts the CodeGraph index.
 
 set -euo pipefail
 
@@ -66,8 +67,42 @@ clone_tree() {
     fi
 }
 
+# Stops the CodeGraph indexer that `worktree-setup.sh` started in `$1`, so it isn't writing into a
+# directory that is about to be removed. The pid is a session leader, so the whole group goes (the
+# launcher and the node indexer under it). A pid file whose process isn't an indexer of this
+# worktree (a reused pid) is only deleted.
+stop_indexer() {
+    local pid_file="$1/.codegraph/init.pid" pid cwd waited=0
+
+    [[ -f "$pid_file" ]] || return 0
+    pid="$(cat "$pid_file")"
+
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2> /dev/null; then
+        if cwd="$(readlink "/proc/$pid/cwd" 2> /dev/null)"; then
+            [[ "$cwd" == "$(cd "$1" && pwd -P)" ]] || pid=""
+        else
+            [[ "$(ps -p "$pid" -o command= 2> /dev/null)" == *codegraph* ]] || pid=""
+        fi
+    else
+        pid=""
+    fi
+
+    if [[ -z "$pid" ]]; then
+        rm -f "$pid_file"
+        return 0
+    fi
+
+    kill -- "-$pid" 2> /dev/null || return 0
+
+    while kill -0 -- "-$pid" 2> /dev/null && (( waited < 10 )); do
+        sleep 1
+        waited=$(( waited + 1 ))
+    done
+}
+
 # Undoes an `add` that failed after registering its worktree, so the slice can be retried.
 rollback_add() {
+    stop_indexer "$adding_path"
     git -C "$repo" worktree unlock "$adding_path" 2> /dev/null || true
     git -C "$repo" worktree remove --force "$adding_path" 2> /dev/null || true
 
@@ -112,11 +147,7 @@ add() {
     git -C "$repo" worktree add --quiet --no-track -b "$branch" "$path" "$start"
     git -C "$repo" worktree lock --reason "parallel worktree on $root" "$path"
 
-    if [[ -f "$repo/.env" ]]; then
-        cp "$repo/.env" "$path/.env"
-    fi
-
-    (cd "$path" && mise trust --quiet 2> /dev/null) || true
+    "$(dirname "$0")/worktree-setup.sh" "$path"
 
     if [[ -d "$seed" ]]; then
         clone_tree "$seed" "$path/target"
@@ -136,7 +167,7 @@ local_ignored_files() {
 
     git -C "$1" status --porcelain --ignored | sed -n 's/^!! //p' | while read -r entry; do
         case "$entry" in
-            target/ | benchmarks/target/) ;;
+            target/ | benchmarks/target/ | .codegraph/ | .codegraph/*) ;;
             .env) cmp -s "$1/.env" "$repo/.env" || echo "$entry" ;;
             *) echo "$entry" ;;
         esac
@@ -162,6 +193,7 @@ remove() {
         [[ -z "$ignored" ]] || fail "$slice holds ignored local files, pass --force to delete them: $ignored"
     fi
 
+    stop_indexer "$path"
     git -C "$repo" worktree unlock "$path"
 
     if ! git -C "$repo" worktree remove ${force:+"$force"} "$path"; then
