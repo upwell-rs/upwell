@@ -14,7 +14,7 @@ use http::header::HeaderMap;
 use http::{Request, Uri};
 use serde::de::DeserializeOwned;
 use upwell_client::{ClientError, MaybeSend, MaybeSync, Transport, Unary};
-use upwell_transport::{CodecError, Decodes, Encodes};
+use upwell_client::{CodecError, Decodes, Encodes, TransportError};
 
 #[cfg(all(feature = "ws", feature = "client", not(target_family = "wasm")))]
 use super::WebsocketClient;
@@ -514,7 +514,5 @@ where
 /// Maps a reqwest network failure onto the transport arm of [`ClientError`] (status `S` and error
 /// body `E` are inferred from the call site; the transport arm carries neither).
 fn net_err<S, E>(error: reqwest::Error) -> ClientError<S, E> {
-    ClientError::Transport(upwell_transport::Error::Io(std::io::Error::other(
-        error.to_string(),
-    )))
+    ClientError::Transport(TransportError::other(error))
 }

@@ -11,7 +11,7 @@
 
 use std::borrow::Cow;
 
-use upwell_transport::CodecError;
+use upwell_client::CodecError;
 
 /// A pub/sub WebSocket protocol's messaging wire vocabulary: the frame body a topic value encodes
 /// to, and the codec used when a topic set names none. A protocol "has topics/messages" by

@@ -1,7 +1,7 @@
 //! Request bodies: a typed wrapper owns its wire format and its `Content-Type`.
 
 use serde::Serialize;
-use upwell_transport::CodecError;
+use upwell_client::CodecError;
 
 /// The fixed `multipart/form-data` boundary the client encoder uses. Fixed (rather than random) so
 /// [`Multipart`]'s `Content-Type` can stay an associated `&'static` const like every other body; the

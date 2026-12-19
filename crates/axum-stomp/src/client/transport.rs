@@ -23,7 +23,7 @@ use stomp_parser::headers::{HeaderValue, StompVersion, StompVersions};
 use stomp_parser::server::ServerFrame;
 use tokio::sync::{mpsc, oneshot};
 use upwell_client::{ClientError, ErrorBody};
-use upwell_transport::{CodecError, Error as TransportError};
+use upwell_client::{CodecError, TransportError};
 // One unified WebSocket type across native and wasm — the socket naming (`MaybeTlsStream<TcpStream>`
 // on native, the JS `WebSocket` on wasm) is hidden, so this transport is target-agnostic.
 use tokio_tungstenite_wasm::{Error as WsError, Message, WebSocketStream};
@@ -937,7 +937,7 @@ fn to_message(bytes: Vec<u8>) -> Message {
 
 /// Maps a tungstenite error into a transport error.
 fn net_err(error: WsError) -> ClientError<StompStatus> {
-    ClientError::Transport(TransportError::Io(std::io::Error::other(error.to_string())))
+    ClientError::Transport(TransportError::other(error))
 }
 
 /// Builds the CONNECT frame from the public options.

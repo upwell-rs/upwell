@@ -4458,7 +4458,6 @@ dependencies = [
  "upwell-hooks",
  "upwell-macros",
  "upwell-test-utils",
- "upwell-transport",
  "utoipa",
  "utoipa-rapidoc",
  "utoipa-redoc",
@@ -4480,7 +4479,6 @@ dependencies = [
  "tracing",
  "upwell-axum",
  "upwell-client",
- "upwell-transport",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]
@@ -4511,7 +4509,6 @@ dependencies = [
  "tracing",
  "upwell-axum",
  "upwell-client",
- "upwell-transport",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]
@@ -4524,8 +4521,11 @@ version = "0.20.0"
 name = "upwell-client"
 version = "0.20.0"
 dependencies = [
+ "bitflags 2.13.1",
  "futures",
- "upwell-transport",
+ "postcard",
+ "serde",
+ "thiserror",
 ]
 
 [[package]]
@@ -4778,7 +4778,6 @@ dependencies = [
 name = "upwell-transport"
 version = "0.20.0"
 dependencies = [
- "bitflags 2.13.1",
  "futures",
  "libc",
  "postcard",
@@ -4787,6 +4786,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "upwell-client",
  "upwell-di",
  "upwell-test-utils",
 ]

@@ -21,8 +21,8 @@ di = ["dep:upwell-di"]
 di-check = ["di", "upwell-di/di-check"]
 
 [dependencies]
-bitflags = { workspace = true }
-thiserror = "2"
+upwell-client = { workspace = true }
+thiserror = { workspace = true }
 futures = { workspace = true }
 serde = { workspace = true }
 postcard = { workspace = true }

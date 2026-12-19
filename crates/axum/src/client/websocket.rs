@@ -5,7 +5,7 @@
 //! `#[message]` clients.
 
 use upwell_client::ClientError;
-use upwell_transport::{CodecError, Error as TransportError};
+use upwell_client::{CodecError, TransportError};
 
 #[cfg(feature = "tungstenite")]
 mod tungstenite;

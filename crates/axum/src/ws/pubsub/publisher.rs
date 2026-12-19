@@ -9,8 +9,8 @@
 
 use std::marker::PhantomData;
 
+use upwell_client::CodecError;
 use upwell_di::{ComponentConstructionContext, DependencyDescriptor, FromContainer};
-use upwell_transport::CodecError;
 
 use crate::messaging::Topic;
 use crate::ws::PubSubProtocol;

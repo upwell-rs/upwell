@@ -15,14 +15,13 @@ workspace = true
 
 [features]
 default = []
-client = ["upwell-axum/client", "dep:upwell-client"]
+client = ["upwell-axum/client"]
 tungstenite = ["client", "upwell-axum/tungstenite", "dep:tokio-tungstenite-wasm"]
 di-check = ["upwell-axum/di-check"]
 
 [dependencies]
 upwell-axum = { workspace = true, features = ["ws"] }
-upwell-client = { workspace = true, optional = true }
-upwell-transport = { workspace = true }
+upwell-client = { workspace = true }
 bytes = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

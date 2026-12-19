@@ -209,7 +209,7 @@ None
   - [x] **T1.5 — Split the trybuild cases** — tier: standard; depends on: T1.1; files:
     `tests/ui.rs`, `tests/ui/**`; port core cases to the test protocol and regenerate their
     `.stderr`, and list the protocol cases for T3 to move; done when: `cargo nextest run -p upwell --test ui` passes
-- [ ] **T2 — Codec, stream codec and status types move into upwell-client** — tier: standard;
+- [x] **T2 — Codec, stream codec and status types move into upwell-client** — tier: standard;
   depends on: T1; files: `crates/client/**`, `crates/transport/**`, codec imports in
   `crates/axum/src/**`, `src/lib.rs` (re-export source only); done when:
   `cargo tree -p upwell-client -e normal` lists no `upwell-transport`, `just test` and the CI clippy
@@ -293,6 +293,19 @@ None
   backend-agnostic upwell-http work (and listed in the deferred-findings issue of #519): check
   whether such an HTTP request opens a container; if it does, switch `request_scope.rs` to
   `open_when_needed_bound` and add the contract to `allocation_contracts/http.rs`.
+- **T2 (14c6f4e):** `upwell-client` has its own `TransportError` (`Closed`, `Io`,
+  `Serialization`); `upwell-transport` converts into it, and every other transport error becomes
+  `Io(io::Error::other(message))`. `ClientError::Transport` now holds `TransportError`, a breaking
+  change that T3.3's CHANGELOG entry must name. `upwell-client` became a non-optional dependency
+  of `upwell-axum`, `upwell-axum-json-ws` and `upwell-axum-stomp`, since their server code uses
+  the codecs. `src/lib.rs` needed no change (it re-exports through `upwell_transport`).
+- **T2 review fix (530802a, rows F3–F9, F20–F25):** `TransportError` and `ClientError` are
+  `#[non_exhaustive]` and `#[must_use]`; `TransportError::Other` keeps the source error and
+  `TransportError::other(..)` builds it. Every `upwell_transport::Error` variant maps explicitly:
+  timeouts become `Io` with kind `TimedOut`, the rest `Other`, so callers can downcast. The
+  hyper, reqwest, tungstenite and STOMP clients keep their error sources the same way. F24: the
+  user confirmed every change here ships as breaking; the `upwell_transport` re-exports of the
+  moved types stay, undeprecated. F22: `thiserror` comes from the workspace dependencies.
 - **T1.3:** dropped the axum-only tests and checks from `tests/session_parents/`:
   - `routing.rs::without_a_parent_layer_a_request_parent_is_ignored`;
   - `routing.rs::a_request_no_route_matches_never_reaches_a_parent_layer`;

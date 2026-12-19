@@ -171,6 +171,7 @@ fn error_kind<E>(error: &ClientError<StatusCode, E>) -> &'static str {
         ClientError::Redirect { .. } => "redirect",
         ClientError::ConnectionClosed => "connectionClosed",
         ClientError::Timeout => "timeout",
+        _ => "unknown",
     }
 }
 

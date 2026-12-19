@@ -26,6 +26,7 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, warn};
 
+use upwell_client::TransportError;
 use upwell_client::{
     BidiStreaming, ClientError, ClientStreaming, ErrorBody, ServerStreaming, StreamArg, Transport,
     Unary, retype,
@@ -1032,7 +1033,7 @@ pub async fn connect_tcp(
 ) -> Result<StreamClientTransport<tokio::net::tcp::OwnedWriteHalf>, ClientError<StatusCode>> {
     let stream = tokio::net::TcpStream::connect(addr)
         .await
-        .map_err(|e| ClientError::Transport(Error::Io(e)))?;
+        .map_err(|e| ClientError::Transport(TransportError::Io(e)))?;
     let (read, write) = stream.into_split();
 
     Ok(StreamClientTransport::new(read, write))
@@ -1045,7 +1046,7 @@ pub async fn connect_unix(
 ) -> Result<StreamClientTransport<tokio::net::unix::OwnedWriteHalf>, ClientError<StatusCode>> {
     let stream = tokio::net::UnixStream::connect(path)
         .await
-        .map_err(|e| ClientError::Transport(Error::Io(e)))?;
+        .map_err(|e| ClientError::Transport(TransportError::Io(e)))?;
     let (read, write) = stream.into_split();
 
     Ok(StreamClientTransport::new(read, write))

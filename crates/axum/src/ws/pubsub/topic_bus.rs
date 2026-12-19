@@ -10,6 +10,7 @@
 use std::future::Future;
 use std::sync::Arc;
 
+use upwell_client::CodecError;
 use upwell_core::{Scope, Singleton, TypeDescriptor};
 use upwell_di::{
     BoxedComponent, Component, ComponentConstructionContext, ComponentDescriptor,
@@ -17,7 +18,6 @@ use upwell_di::{
     Injectable, ScopedConstruction,
 };
 use upwell_hooks::no_hooks;
-use upwell_transport::CodecError;
 
 use crate::messaging::Topic;
 use crate::ws::PubSubProtocol;
