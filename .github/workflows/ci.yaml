@@ -487,6 +487,16 @@ jobs:
             fi
           done
 
+  # Advisories, licences, banned crates and sources, per `deny.toml`.
+  deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+
   # Example crates must still compile.
   examples:
     name: Examples
