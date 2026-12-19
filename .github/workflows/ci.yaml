@@ -78,14 +78,9 @@ jobs:
           - upwell-config
           - upwell-app
           - upwell-dirs
-          - upwell-transport
           - upwell-client
-          - upwell-rpc
           - upwell-macros
           - upwell-macros-core
-          - upwell-rpc-macros
-          - upwell-axum
-          - upwell-axum-macros
           - cargo-upwell
     steps:
       - *checkout
@@ -144,35 +139,6 @@ jobs:
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo check --workspace --all-targets --all-features --locked
 
-  # The axum client is intentionally transport-generic on wasm. Check both the backend-free SDK
-  # surface and the default browser fetch backend so optional dependency and capability bounds do
-  # not regress unnoticed.
-  wasm-client:
-    name: Wasm clients
-    runs-on: ubuntu-latest
-    steps:
-      - *checkout
-      - *cache
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - name: Check transport-generic client
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo check -p upwell-axum --target wasm32-unknown-unknown --no-default-features --features client --locked
-      - name: Check WebSocket-only browser client
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo check -p upwell-axum --target wasm32-unknown-unknown --no-default-features --features tungstenite --locked
-      - name: Check JSON WebSocket browser protocol
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo check -p upwell-axum-json-ws --target wasm32-unknown-unknown --no-default-features --features tungstenite --locked
-      - name: Check STOMP browser protocol
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo check -p upwell-axum-stomp --target wasm32-unknown-unknown --no-default-features --features tungstenite --locked
-      - name: Check reqwest browser client
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo check -p upwell-axum --target wasm32-unknown-unknown --no-default-features --features reqwest --locked
-
   test_archive_linux:
     name: Test archive (Linux)
     runs-on: ubuntu-latest
@@ -205,8 +171,6 @@ jobs:
         run: cargo nextest archive --workspace --all-features --locked --archive-file nextest-linux.tar.zst
       - name: Compile-fail UI tests
         run: just test-ui
-      - name: Protocol tooling cfg follows upwell-app/tooling
-        run: cargo nextest run -p upwell-rpc -p upwell-axum --lib --features upwell-app/tooling --locked
       - name: Upload nextest archive
         uses: actions/upload-artifact@v4
         with:
@@ -532,12 +496,6 @@ jobs:
       - *cache
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-      - name: cargo build -p upwell-example-daemon
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo build -p upwell-example-daemon --locked
-      - name: cargo build -p upwell-example-http
-        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
-        run: cargo build -p upwell-example-http --locked
       - name: cargo run -p upwell-example-conditional
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo run -p upwell-example-conditional --locked

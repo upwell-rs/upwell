@@ -3,9 +3,6 @@ members = [
     ".",
     "crates/*",
     "examples/conditional",
-    "examples/daemon",
-    "examples/http",
-    "examples/jobs",
 ]
 exclude = ["benchmarks"]
 resolver = "3"
@@ -28,20 +25,11 @@ upwell-core = { path = "crates/core", version = "0.20.0" }
 upwell-di = { path = "crates/di", version = "0.20.0" }
 upwell-dirs = { path = "crates/dirs", version = "0.20.0" }
 upwell-hooks = { path = "crates/hooks", version = "0.20.0" }
-upwell-jobs = { path = "crates/jobs", version = "0.20.0" }
-upwell-jobs-macros = { path = "crates/jobs-macros", version = "0.20.0" }
 upwell-app = { path = "crates/app", version = "0.20.0", default-features = false }
 upwell-build = { path = "crates/upwell-build", version = "0.20.0" }
 upwell-client = { path = "crates/client", version = "0.20.0" }
-upwell-rpc = { path = "crates/rpc", version = "0.20.0" }
 upwell-macros = { path = "crates/macros", version = "0.20.0", default-features = false }
 upwell-macros-core = { path = "crates/macros-core", version = "0.20.0", default-features = false }
-upwell-rpc-macros = { path = "crates/rpc-macros", version = "0.20.0" }
-upwell-transport = { path = "crates/transport", version = "0.20.0" }
-upwell-axum = { path = "crates/axum", version = "0.20.0" }
-upwell-axum-macros = { path = "crates/axum-macros", version = "0.20.0" }
-upwell-axum-json-ws = { path = "crates/axum-json-ws", version = "0.20.0" }
-upwell-axum-stomp = { path = "crates/axum-stomp", version = "0.20.0" }
 upwell-tooling-schema = { path = "crates/tooling-schema", version = "0.20.0" }
 upwell-test-utils = { path = "crates/test-utils", version = "0.20.0", default-features = false }
 
@@ -50,44 +38,8 @@ arc-swap = "1.9.1"
 anyhow = "1"
 bitflags = "2"
 clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context", "suggestions", "color"] }
-# The axum HTTP protocol. No TLS feature is enabled, keeping `openssl`/`rsa` out of the
-# dependency tree (project rule); terminate TLS at a reverse proxy instead.
-axum = "0.8"
 semver = "1"
 serde_json = "1"
-serde_urlencoded = "0.7"
-http = "1"
-# Base is the wasm-compatible common subset (json only, fetch backend). Native consumers add
-# `rustls-tls` + `stream` per-target (see crates/axum). No `openssl` — keeps the banned-crate rule.
-reqwest = { version = "0.12", default-features = false, features = ["json"] }
-# hyper as a client: the legacy/util client + body helpers. Plain HTTP connector only (no TLS
-# feature), keeping openssl/rsa out — terminate TLS at a proxy, or use the reqwest backend.
-hyper = { version = "1", features = ["client", "http1"] }
-hyper-util = { version = "0.1", features = ["client", "client-legacy", "http1", "tokio"] }
-http-body-util = "0.1"
-tokio-tungstenite = { version = "0.29", default-features = false, features = ["connect"] }
-# Unified native+wasm WebSocket client for the STOMP transport (one API on both targets). No TLS
-# feature enabled — all TLS backends are opt-in, so plain `ws://` needs nothing (no openssl, nothing
-# for CI to install); terminate TLS at a proxy, or a user enables a `rustls-*` feature themselves.
-tokio-tungstenite-wasm = { version = "0.8", default-features = false }
-wasm-bindgen-futures = "0.4"
-js-sys = "0.3"
-# `File`/`Blob` DOM bindings for the wasm client's ergonomic multipart upload builder. wasm-target
-# only; features are enabled per-crate. Clean dep tree (wasm-bindgen + js-sys) — no openssl/rsa.
-web-sys = "0.3"
-# Converts a decoded STOMP message to a `JsValue` for the subscription callback (any `Serialize`,
-# in both tsify ABIs). wasm-target only.
-serde-wasm-bindgen = "0.6"
-# STOMP 1.2 frame grammar (parse + serialize). Deps: either + nom + paste only — no
-# openssl/rsa/tokio, keeping the project's banned-crate rule intact. Framing only; the broker,
-# serve loop, and client transport are ours.
-stomp-parser = "0.8"
-# `Cookie` header parsing for `RequestMeta`. Default features off: only the base parser is
-# needed, not the signed/private cookie-jar crypto (aes-gcm/hmac/sha2/rand).
-cookie = { version = "0.18", default-features = false }
-# Optional: a `TopicParam` impl for templated STOMP topics (behind the axum `uuid` feature).
-uuid = "1"
-bytes = "1"
 cargo_metadata = "0.23.1"
 cargo-generate = { version = "=0.23.14", features = ["vendored-openssl"] }
 clap_complete = { version = "=4.6.9", features = ["unstable-dynamic"] }
@@ -109,17 +61,10 @@ windows-sys = "0.61.2"
 xattr = "1.6.1"
 wasmtime = { version = "=36.0.13", default-features = false, features = ["std", "runtime", "component-model", "cranelift"] }
 tokio = { version = "1", features = ["full"] }
-tokio-stream = "0.1"
 pin-project-lite = "0.2"
-tokio-util = "0.7"
-tower = { version = "0.5", features = ["util"] }
-# Trailing-slash path normalization for the axum server (applied outside the router so it rewrites
-# the path before route matching). Pure tower/http deps — no openssl/rsa.
-tower-http = { version = "0.6", features = ["normalize-path"] }
 futures = "0.3"
 serde = { version = "1", features = ["derive"] }
 postcard = { version = "1", features = ["use-std"] }
-async-trait = "0.1"
 linkme = "0.3"
 # Alternative registration backend to `linkme`, selected on macOS (or via the `upwell_hybrid`
 # cfg). Uses one shared life-before-main constructor section instead of one custom linker section
@@ -127,22 +72,6 @@ linkme = "0.3"
 inventory = "0.3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "ansi", "json"] }
-# Typed wasm<->JS conversion + TypeScript type generation for `#[dto]` types, so the generated
-# client's arguments/returns are typed in TS (via `Ts<T>`) rather than `any`. Its derive + `Ts<T>`
-# hardcode `::tsify`/`::wasm_bindgen`, so a wasm client crate depends on `tsify` + `wasm-bindgen`
-# directly (see the http example). Clean dep tree (serde + wasm-bindgen + gloo-utils) — no
-# openssl/rsa. Listed here only to pin the version the docs/examples reference.
-tsify = "0.5.6"
-# OpenAPI: utoipa owns the spec model. `#[dto]`/`#[handlers]` emit its `ToSchema`/`#[utoipa::path]`
-# tokens (gated inside our macros); the plugin folds per-route operations + schemas into a
-# `utoipa::openapi::OpenApi`. Pure serde dep tree — no openssl/rsa. `macros` pulls the derive/attr.
-utoipa = { version = "5", features = ["macros"] }
-# OpenAPI UIs, each behind its own axum feature. Swagger-UI bundles a dist; Redoc/RapiDoc/Scalar
-# are lightweight HTML shells. `axum` feature on each gives an axum-mountable router/service.
-utoipa-swagger-ui = { version = "9", features = ["axum", "debug-embed"] }
-utoipa-redoc = { version = "6", features = ["axum"] }
-utoipa-rapidoc = { version = "6", features = ["axum"] }
-utoipa-scalar = { version = "0.3", features = ["axum"] }
 syn = { version = "2", features = ["full"] }
 # Compile-fail UI tests for the macro diagnostics (dev-only; no TLS or crypto deps).
 trybuild = "1"

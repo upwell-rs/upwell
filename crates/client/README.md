@@ -2,7 +2,7 @@
 
 > The Upwell protocol-agnostic client contract: capability traits and the shared error/streaming vocabulary that generated clients build on.
 
-Part of the [Upwell](../../README.md) framework — the wasm-compatible client SDK substrate, built on `upwell-transport`.
+Part of the [Upwell](../../README.md) framework — the wasm-compatible client SDK substrate.
 
 ## Role
 
@@ -22,4 +22,4 @@ let greeting = client.greet("world".into()).await?; // -> Greeting, fully typed
 
 ## Internal role
 
-The protocol crates (`upwell-rpc`, `upwell-axum`) supply the concrete transport that implements these capability traits (`Unary::Request`/`Response`, the streaming `Responses` associated types) and pick the associated `Status` (RPC uses the packed `transport::StatusCode`; HTTP uses `http::StatusCode`). The client-codegen in `upwell-macros` emits `FooClient<C>` types bounded on these traits. Because the crate depends only on `upwell-transport` and `futures` and its unary path uses [`MaybeSend`]/[`MaybeSync`], it compiles to `wasm32-unknown-unknown` for the browser client.
+The protocol crates (`upwell-rpc`, `upwell-axum`) supply the concrete transport that implements these capability traits (`Unary::Request`/`Response`, the streaming `Responses` associated types) and pick the associated `Status` (RPC uses the packed `transport::StatusCode`; HTTP uses `http::StatusCode`). The client-codegen in `upwell-macros` emits `FooClient<C>` types bounded on these traits. Because the crate depends only on `futures` and a few serialization-free helpers (`bitflags`, `postcard`, `serde`, `thiserror`) and its unary path uses [`MaybeSend`]/[`MaybeSync`], it compiles to `wasm32-unknown-unknown` for the browser client.
