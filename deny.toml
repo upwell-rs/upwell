@@ -13,6 +13,7 @@ confidence-threshold = 0.9
 allow = [
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
     "BSD-3-Clause",
     "BSL-1.0",
     "CC0-1.0",
@@ -29,10 +30,10 @@ allow = [
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
-# No OpenSSL in the tree: use rustls if TLS is ever needed.
+# No OpenSSL in the tree except through cargo-upwell's template engine: use rustls if TLS is ever needed.
 deny = [
-    { name = "openssl" },
-    { name = "openssl-sys" },
+    { name = "openssl", wrappers = ["cargo-generate"], reason = "cargo-upwell's `cargo upwell init` uses cargo-generate, whose git transports need OpenSSL on Linux; everything else stays banned" },
+    { name = "openssl-sys", wrappers = ["git2", "libgit2-sys", "libssh2-sys", "openssl"], reason = "cargo-upwell's `cargo upwell init` uses cargo-generate, whose git transports need OpenSSL on Linux; everything else stays banned" },
 ]
 
 [sources]
