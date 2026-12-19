@@ -11,9 +11,9 @@
 #     checkout has no index yet; the output goes to `.codegraph/init.log` (ignored), so creating a
 #     worktree is never held up by the indexing. Without `codegraph` it prints one line and goes on.
 #
-# `.githooks/post-checkout` runs this for every new worktree once `just setup` has set
-# `core.hooksPath`; `scripts/worktree.sh add` runs it too. Nothing here is specific to one
-# repository, so the same files serve its sibling repositories.
+# `just setup` installs a shim in the clone's hooks directory (scripts/install-hook.sh) that runs
+# this for every new worktree, whatever commit it starts from; `scripts/worktree.sh add` runs it
+# too. Nothing here is specific to one repository, so the same files serve its sibling repositories.
 
 set -euo pipefail
 
@@ -24,12 +24,13 @@ note() {
 setup() {
     local target common main
 
-    target="$(cd "${1:-.}" && pwd -P)"
-    common="$(git -C "$target" rev-parse --path-format=absolute --git-common-dir)"
+    target="$(cd "${1:-.}" 2> /dev/null && pwd -P)" || { note "no such directory: ${1:-.}"; return 1; }
+    common="$(git -C "$target" rev-parse --path-format=absolute --git-common-dir 2> /dev/null)" \
+        || { note "not a git checkout: $target"; return 1; }
     main="$(dirname "$common")"
 
     if [[ ! -e "$target/.env" && "$target" != "$main" && -f "$main/.env" ]]; then
-        cp "$main/.env" "$target/.env"
+        cp "$main/.env" "$target/.env" || return 1
         note "copied .env from $main"
     fi
 
@@ -38,26 +39,29 @@ setup() {
     start_codegraph "$target"
 }
 
+# Starts the index detached, in its own session and with no inherited descriptors, so a caller such
+# as git neither waits for it nor is held open by it. The parent records the pid, so a second run
+# right after sees the first indexer.
 start_codegraph() {
-    local target="$1" pid_file="$1/.codegraph/init.pid"
+    local target="$1" pid_file="$1/.codegraph/init.pid" status
 
     if ! command -v codegraph > /dev/null 2>&1; then
         note "codegraph not found on PATH; skipping the index (install it, then rerun this script)"
         return 0
     fi
 
-    if [[ -d "$target/.codegraph" && -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2> /dev/null; then
+    if [[ -f "$pid_file" ]] && kill -0 "$(cat "$pid_file")" 2> /dev/null; then
         return 0
     fi
 
-    if codegraph status "$target" 2> /dev/null | grep -q "Not initialized"; then
-        mkdir -p "$target/.codegraph"
-        # Detached with its own session and no inherited descriptors, so a caller such as git
-        # neither waits for it nor is held open by it.
+    status="$(codegraph status "$target" 2> /dev/null)" || true
+
+    if [[ "$status" == *"Not initialized"* ]]; then
+        mkdir -p "$target/.codegraph" || return 1
         (
             cd "$target"
-            setsid nohup bash -c 'echo $$ > .codegraph/init.pid; exec codegraph init -y .' \
-                < /dev/null > .codegraph/init.log 2>&1 &
+            setsid nohup codegraph init -y . < /dev/null > .codegraph/init.log 2>&1 &
+            echo $! > .codegraph/init.pid
         )
         note "indexing with codegraph in the background (log: $target/.codegraph/init.log)"
     fi

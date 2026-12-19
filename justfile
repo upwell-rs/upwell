@@ -214,10 +214,10 @@ bench *args:
 
     cargo bench --manifest-path benchmarks/Cargo.toml --locked "${targets[@]}" -- "${criterion[@]}"
 
-# Once per clone: runs new worktrees through scripts/worktree-setup.sh (a post-checkout hook) and
-# sets up this checkout. `core.hooksPath` is shared by every worktree of the clone.
+# Once per clone: installs a post-checkout hook in the shared hooks directory that runs
+# scripts/worktree-setup.sh for every new worktree, and sets up this checkout.
 setup:
-    git config core.hooksPath .githooks
+    scripts/install-hook.sh
     scripts/worktree-setup.sh
 
 # Parallel worktrees: `just worktree add <slice> <branch> <base>`, `remove <slice> [--force]`,

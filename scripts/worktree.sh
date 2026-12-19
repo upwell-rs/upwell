@@ -67,8 +67,24 @@ clone_tree() {
     fi
 }
 
+# Stops the CodeGraph indexer that `worktree-setup.sh` started in `$1`, so it isn't writing into a
+# directory that is about to be removed.
+stop_indexer() {
+    local pid_file="$1/.codegraph/init.pid" pid waited=0
+
+    [[ -f "$pid_file" ]] || return 0
+    pid="$(cat "$pid_file")"
+    kill "$pid" 2> /dev/null || return 0
+
+    while kill -0 "$pid" 2> /dev/null && (( waited < 10 )); do
+        sleep 1
+        waited=$(( waited + 1 ))
+    done
+}
+
 # Undoes an `add` that failed after registering its worktree, so the slice can be retried.
 rollback_add() {
+    stop_indexer "$adding_path"
     git -C "$repo" worktree unlock "$adding_path" 2> /dev/null || true
     git -C "$repo" worktree remove --force "$adding_path" 2> /dev/null || true
 
@@ -133,7 +149,7 @@ local_ignored_files() {
 
     git -C "$1" status --porcelain --ignored | sed -n 's/^!! //p' | while read -r entry; do
         case "$entry" in
-            target/ | benchmarks/target/) ;;
+            target/ | benchmarks/target/ | .codegraph/ | .codegraph/*) ;;
             .env) cmp -s "$1/.env" "$repo/.env" || echo "$entry" ;;
             *) echo "$entry" ;;
         esac
@@ -159,6 +175,7 @@ remove() {
         [[ -z "$ignored" ]] || fail "$slice holds ignored local files, pass --force to delete them: $ignored"
     fi
 
+    stop_indexer "$path"
     git -C "$repo" worktree unlock "$path"
 
     if ! git -C "$repo" worktree remove ${force:+"$force"} "$path"; then
