@@ -24,14 +24,6 @@ pub mod runtime;
 pub mod scope;
 #[cfg(test)]
 mod test_support;
-/// Whether upwell-app's own `tooling` feature is on.
-///
-/// Exists so protocol crates can check their build-script cfg: a test asserting
-/// `cfg!(upwell_tooling) == upwell_app::TOOLING_FEATURE` fails when the crate's `build.rs` stops
-/// calling `upwell_build::configure_tooling()`, which would otherwise silently drop the gated tests.
-#[doc(hidden)]
-pub const TOOLING_FEATURE: bool = cfg!(feature = "tooling");
-
 #[cfg(feature = "tooling")]
 pub mod tooling;
 pub mod transition;
@@ -111,6 +103,31 @@ pub use upwell_core::{EntryKey, Scope, ScopeId, ScopeKey, namespaced_id};
 
 #[cfg(feature = "tooling")]
 pub use upwell_tooling_schema as tooling_schema;
+
+/// Whether upwell-app's own `tooling` feature is on.
+///
+/// Exists so protocol crates can check their build-script cfg through [`assert_tooling_cfg`].
+#[doc(hidden)]
+pub const TOOLING_FEATURE: bool = cfg!(feature = "tooling");
+
+/// Asserts a protocol crate's `upwell_tooling` cfg equals upwell-app's `tooling` feature.
+///
+/// Call it as `upwell_app::assert_tooling_cfg(cfg!(upwell_tooling))` from an ungated test: it
+/// fails, instead of silently dropping the gated tests, when the crate's `build.rs` stops calling
+/// `upwell_build::configure_tooling()`.
+///
+/// # Panics
+///
+/// Panics when the cfg and the feature differ.
+#[doc(hidden)]
+#[track_caller]
+pub fn assert_tooling_cfg(upwell_tooling: bool) {
+    assert_eq!(
+        upwell_tooling, TOOLING_FEATURE,
+        "`upwell_tooling` cfg differs from upwell-app's `tooling` feature: this crate's build.rs \
+         must call `upwell_build::configure_tooling()` and list upwell-app as a direct dependency"
+    );
+}
 
 #[cfg(feature = "cli")]
 pub use clap;

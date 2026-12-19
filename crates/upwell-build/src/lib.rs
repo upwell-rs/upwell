@@ -1,4 +1,10 @@
-//! Build-script helper for Upwell's registration-backend seam.
+//! Build-script helpers for Upwell framework crates.
+//!
+//! - [`configure`] registers and activates the `upwell_hybrid` cfg (the registration-backend seam).
+//! - [`configure_tooling`] registers and activates the `upwell_tooling` cfg, which mirrors
+//!   upwell-app's `tooling` feature. Protocol crates call it from their `build.rs`.
+//!
+//! # Registration backend
 //!
 //! The framework registers per-component metadata into distributed slices. On targets whose object
 //! format is scarce in custom linker sections — Apple/Mach-O caps them at ~255 per segment — the
@@ -64,7 +70,7 @@ pub fn configure() {
 /// `upwell` facade never sees the variable and the cfg stays off.
 pub fn configure_tooling() {
     let enabled = env::var_os("DEP_UPWELL_APP_TOOLING").is_some();
-    emit_tooling(&mut io::stdout(), enabled).expect("failed to write cargo directives to stdout");
+    emit_tooling(&mut io::stdout(), enabled).expect("stdout accepts cargo directives");
 }
 
 fn emit_tooling(out: &mut impl Write, enabled: bool) -> io::Result<()> {
