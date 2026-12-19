@@ -15,7 +15,7 @@ ansi = false
 household = "Maple Street"
 currency = "USD"
 
-# Supplied by the compliance policy replacing Homeledger RPC's household default.
+# Supplied by the compliance policy replacing HomeledgerProtocol's household default.
 [homeledger.audit]
 retention_days = 2555
 require_review_ticket = true

@@ -1,3 +1,5 @@
+//! The `inspect registry` command: prints the validated plan without building components.
+
 use crate::LedgerApplication;
 use crate::commands::OutputArgs;
 use crate::lifecycle::StartupProvenance;

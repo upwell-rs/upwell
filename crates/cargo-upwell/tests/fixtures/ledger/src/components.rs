@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use serde::Deserialize;
 use upwell::{component, config, methods};
 
+/// Homeledger server settings at `homeledger.server`, with a templated socket default.
 #[allow(dead_code)]
 #[config(path = "homeledger.server")]
 #[derive(Deserialize)]

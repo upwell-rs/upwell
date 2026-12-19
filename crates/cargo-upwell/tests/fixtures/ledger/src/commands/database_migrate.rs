@@ -1,3 +1,5 @@
+//! The `database migrate` command: builds Homeledger and migrates its schema without serving.
+
 use crate::LedgerApplication;
 use crate::components::Database;
 use crate::lifecycle::BuildReadiness;
