@@ -77,6 +77,9 @@ pub trait PreparedProtocol: Send + 'static {
     /// passes `links` metadata only to direct dependents, so a crate that reaches this trait only
     /// through the `upwell` facade never sees the feature, and its override stays off.
     ///
+    /// Also add an ungated test asserting `cfg!(upwell_tooling) == upwell_app::TOOLING_FEATURE`:
+    /// gated tests vanish silently if the build script stops setting the cfg, this one fails.
+    ///
     /// ```ignore
     /// // build.rs of a protocol crate with upwell-app as a direct dependency.
     /// fn main() {

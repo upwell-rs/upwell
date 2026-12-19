@@ -239,3 +239,15 @@ async fn peer_info_seeds_the_connection_scope_a_request_opens_under() {
         <RequestScope as Scope>::ID
     );
 }
+
+/// The crate's `upwell_tooling` cfg must equal upwell-app's `tooling` feature. Ungated, so it fails
+/// (instead of silently dropping the gated tests) when `build.rs` stops calling
+/// `upwell_build::configure_tooling()`.
+#[test]
+fn tooling_cfg_matches_upwell_app_tooling_feature() {
+    assert_eq!(
+        cfg!(upwell_tooling),
+        upwell_app::TOOLING_FEATURE,
+        "`upwell_tooling` cfg differs from upwell-app's `tooling` feature: this crate's build.rs must call `upwell_build::configure_tooling()` and list upwell-app as a direct dependency"
+    );
+}

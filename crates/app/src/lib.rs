@@ -24,6 +24,14 @@ pub mod runtime;
 pub mod scope;
 #[cfg(test)]
 mod test_support;
+/// Whether upwell-app's own `tooling` feature is on.
+///
+/// Exists so protocol crates can check their build-script cfg: a test asserting
+/// `cfg!(upwell_tooling) == upwell_app::TOOLING_FEATURE` fails when the crate's `build.rs` stops
+/// calling `upwell_build::configure_tooling()`, which would otherwise silently drop the gated tests.
+#[doc(hidden)]
+pub const TOOLING_FEATURE: bool = cfg!(feature = "tooling");
+
 #[cfg(feature = "tooling")]
 pub mod tooling;
 pub mod transition;
