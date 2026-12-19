@@ -7,22 +7,16 @@ use upwell_test_utils::protocol::{TestApp as App, TestProtocolServer};
 use upwell_test_utils::{deadline, ok};
 
 async fn start() -> TestProtocolServer {
-    let app = App::builder("builtins-test")
-        .auto_discover()
-        .build()
-        .await
-        .expect("build app");
-
-    TestProtocolServer::start(app).await
+    TestProtocolServer::serve(App::builder("builtins-test").auto_discover()).await
 }
 
+/// Resolves the seeded `ShutdownHandle` from the call scope and echoes back a marker, proving the
+/// builtin is injectable from inside a handler.
 #[tokio::test]
 async fn handler_can_inject_shutdown_handle() {
     let server = start().await;
     let conn = server.connect().await;
 
-    // Resolves the seeded `ShutdownHandle` from the call scope and echoes back a marker,
-    // proving the builtin is injectable from inside a handler.
     let value = deadline(
         "ping call",
         conn.call(|_shutdown: ShutdownHandle| async move { ok(41u32 + 1) }),

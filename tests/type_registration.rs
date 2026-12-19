@@ -60,8 +60,9 @@ async fn typed_increment(_svc: Arc<TypedSvc>) {}
 #[entry(scope = TestRequest)]
 async fn typed_double(_svc: Arc<TypedSvc>) {}
 
+/// The app without `auto_discover()`: the component, its factory and both entries come from the
+/// type alone.
 fn builder() -> upwell::AppBuilder<upwell_test_utils::protocol::TestProtocol> {
-    // No auto_discover(): the component, its factory and both entries come from the type alone.
     App::builder("test")
         .component::<TypedSvc>()
         .entry::<TypedIncrement>()

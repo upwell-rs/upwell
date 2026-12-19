@@ -8,7 +8,7 @@ use super::*;
 
 #[tokio::test]
 async fn a_rewrite_before_the_scope_opens_is_seen() {
-    let (server, session) = serve(app()).await;
+    let (server, session) = TestProtocolServer::serve_connected(app()).await;
     let mut call = request(&session, Some(DECLARED));
 
     rewrite(&mut call);
@@ -21,7 +21,7 @@ async fn a_rewrite_before_the_scope_opens_is_seen() {
 
 #[tokio::test]
 async fn a_declared_read_sees_the_head_from_when_the_scope_opened() {
-    let (server, session) = serve(app()).await;
+    let (server, session) = TestProtocolServer::serve_connected(app()).await;
     let mut injected = request(&session, Some(DECLARED));
     let mut handled = request(&session, Some(DECLARED));
 
@@ -47,7 +47,7 @@ async fn a_declared_read_sees_the_head_from_when_the_scope_opened() {
 
 #[tokio::test]
 async fn an_undeclared_read_sees_the_head_from_when_it_first_reads() {
-    let (server, session) = serve(app()).await;
+    let (server, session) = TestProtocolServer::serve_connected(app()).await;
     let mut call = request(&session, Some(UNDECLARED));
 
     open_unrelated(&mut call).await;
@@ -65,7 +65,7 @@ async fn an_undeclared_read_sees_the_head_from_when_it_first_reads() {
 
 #[tokio::test]
 async fn a_handle_captures_the_head_when_it_is_handed_out() {
-    let (server, session) = serve(app()).await;
+    let (server, session) = TestProtocolServer::serve_connected(app()).await;
     let mut call = request(&session, Some(UNDECLARED));
 
     open_handle(&mut call).await;
@@ -79,7 +79,7 @@ async fn a_handle_captures_the_head_when_it_is_handed_out() {
 
 #[tokio::test]
 async fn a_request_without_an_entry_builds_the_whole_scope_from_its_head() {
-    let (server, session) = serve(app()).await;
+    let (server, session) = TestProtocolServer::serve_connected(app()).await;
     let mut call = request(&session, None);
 
     rewrite(&mut call);

@@ -12,7 +12,7 @@ const HANDLE: EntryKey = namespaced_id!(EntryKey, "test/seeds.handle");
 
 #[tokio::test]
 async fn only_a_request_reading_the_seed_copies_the_head() {
-    let (server, session) = serve(
+    let (server, session) = TestProtocolServer::serve_connected(
         app()
             .scope_entry::<TestRequest, (Arc<Reader>,)>(READER)
             .scope_entry::<TestRequest, ()>(HANDLE),

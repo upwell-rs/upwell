@@ -1,8 +1,8 @@
 //! Serving a [`TestApp`] on a task the test owns.
 
-use upwell_app::ShutdownHandle;
+use upwell_app::{AppBuilder, ShutdownHandle};
 
-use super::definition::{TestApp, TestEndpoint};
+use super::definition::{TestApp, TestEndpoint, TestProtocol};
 use super::driver::{TestDriver, TestSession};
 use crate::{AbortOnDropTask, deadline};
 
@@ -41,6 +41,24 @@ impl TestProtocolServer {
             shutdown,
             task,
         }
+    }
+
+    /// Builds `builder` and serves the app, as [`start`](Self::start) does.
+    ///
+    /// # Panics
+    ///
+    /// When the app fails to build, or as [`start`](Self::start) does.
+    pub async fn serve(builder: AppBuilder<TestProtocol>) -> Self {
+        Self::start(builder.build().await.expect("the test app builds")).await
+    }
+
+    /// Builds and serves `builder` as [`serve`](Self::serve) does, and opens one connection on
+    /// it, as [`connect`](Self::connect) does.
+    pub async fn serve_connected(builder: AppBuilder<TestProtocol>) -> (Self, TestSession) {
+        let server = Self::serve(builder).await;
+        let session = server.connect().await;
+
+        (server, session)
     }
 
     /// The driver opening scopes on the served runtime.

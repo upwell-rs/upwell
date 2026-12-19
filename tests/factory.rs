@@ -100,12 +100,9 @@ async fn start() -> TestProtocolServer {
         .config_source(config)
         .with_component(Manual {
             note: "manual-note".to_string(),
-        })
-        .build()
-        .await
-        .expect("build app");
+        });
 
-    TestProtocolServer::start(app).await
+    TestProtocolServer::serve(app).await
 }
 
 #[tokio::test]
@@ -120,8 +117,7 @@ async fn init_factory_resolves_component_and_config_params() {
     .await
     .expect("total call succeeds");
 
-    // Counter.base defaults to 0; cfg.seed = 100 → total = 100.
-    assert_eq!(value, 100);
+    assert_eq!(value, 100, "Counter.base defaults to 0 and cfg.seed is 100");
 
     server.shutdown([conn]).await;
 }
@@ -138,8 +134,10 @@ async fn explicit_factory_path_constructs() {
     .await
     .expect("label call succeeds");
 
-    // Tagged::make ran with its injected Counter (base 0).
-    assert_eq!(value, "tagged-0");
+    assert_eq!(
+        value, "tagged-0",
+        "Tagged::make ran with its injected Counter (base 0)"
+    );
 
     server.shutdown([conn]).await;
 }
@@ -173,8 +171,7 @@ async fn boxed_error_init_constructs() {
     .await
     .expect("boxed call succeeds");
 
-    // cfg.seed = 100, parsed = 7 → value = 107.
-    assert_eq!(value, 107);
+    assert_eq!(value, 107, "cfg.seed 100 plus the parsed 7");
 
     server.shutdown([conn]).await;
 }

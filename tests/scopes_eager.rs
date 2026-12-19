@@ -74,14 +74,12 @@ fn spans() -> (u64, u64) {
 }
 
 async fn start() -> TestProtocolServer {
-    let app = TestApp::builder("scopes-eager-test")
-        .auto_discover()
-        .deny_unplanned()
-        .build()
-        .await
-        .expect("build app");
-
-    TestProtocolServer::start(app).await
+    TestProtocolServer::serve(
+        TestApp::builder("scopes-eager-test")
+            .auto_discover()
+            .deny_unplanned(),
+    )
+    .await
 }
 
 /// Runs a call injecting nothing scoped and returns the span counts it read.

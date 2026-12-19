@@ -62,13 +62,7 @@ fn builds() -> (u64, u64) {
 }
 
 async fn start() -> TestProtocolServer {
-    let app = TestApp::builder("scopes-on-demand-test")
-        .auto_discover()
-        .build()
-        .await
-        .expect("build app");
-
-    TestProtocolServer::start(app).await
+    TestProtocolServer::serve(TestApp::builder("scopes-on-demand-test").auto_discover()).await
 }
 
 /// Runs a call injecting nothing scoped and returns the build counts it read.

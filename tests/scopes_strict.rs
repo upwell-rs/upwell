@@ -43,11 +43,8 @@ async fn serve(unplanned: UnplannedConstruction) -> (TestProtocolServer, TestSes
         UnplannedConstruction::Deny => builder.deny_unplanned(),
         _ => builder,
     };
-    let app = builder.build().await.expect("app builds");
-    let server = TestProtocolServer::start(app).await;
-    let session = server.connect().await;
 
-    (server, session)
+    TestProtocolServer::serve_connected(builder).await
 }
 
 /// Whether the middleware step extracting [`Audit`] from the request scope of `entry` succeeds.

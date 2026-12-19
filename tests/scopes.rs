@@ -129,13 +129,7 @@ impl ScopedMarker for RequestMarker {
 /// Builds the app, serves it on the test protocol, and returns the server so the test can open
 /// several independent connections.
 async fn start() -> TestProtocolServer {
-    let app = TestApp::builder("scopes-test")
-        .auto_discover()
-        .build()
-        .await
-        .expect("build app");
-
-    TestProtocolServer::start(app).await
+    TestProtocolServer::serve(TestApp::builder("scopes-test").auto_discover()).await
 }
 
 /// Returns (connection id, request id) for one call.
@@ -276,13 +270,13 @@ async fn a_factory_falling_back_to_its_async_path_builds_its_defaults_once() {
     server.shutdown([conn]).await;
 }
 
+/// Replaces the request state behind one live handle, and reads whether a second live handle onto
+/// the same component still reads the instance the request built.
 #[tokio::test]
 async fn live_handles_onto_a_request_component_do_not_share_a_cell() {
     let server = start().await;
     let conn = server.connect().await;
 
-    // Replaces the request state behind one live handle, and reads whether a second live
-    // handle onto the same component still reads the instance the request built.
     let unchanged = deadline(
         "live_handles call",
         conn.call(|first: Dep<ReqState>, second: Dep<ReqState>| async move {
