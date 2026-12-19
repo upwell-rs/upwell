@@ -69,20 +69,21 @@ pub trait PreparedProtocol: Send + 'static {
     /// This hook exists only under upwell-app's `tooling` feature, which any crate in the graph
     /// may turn on. Gate an override on that feature, not on one of the protocol crate's own: a
     /// local feature can stay off while the hook exists, and the protocol then silently shows as a
-    /// generic "Protocol". upwell-app's build script publishes the feature to dependents' build
-    /// scripts as `DEP_UPWELL_APP_TOOLING`; emit a cfg from it and gate the override on that cfg.
+    /// generic "Protocol". Call `upwell_build::configure_tooling()` from the protocol crate's
+    /// `build.rs` to turn upwell-app's feature into the `upwell_tooling` cfg, and gate the override
+    /// on that cfg.
     ///
     /// The protocol crate must list `upwell-app` as a direct dependency in its `Cargo.toml`. Cargo
     /// passes `links` metadata only to direct dependents, so a crate that reaches this trait only
-    /// through the `upwell` facade never sees `DEP_UPWELL_APP_TOOLING`, and its override stays off.
+    /// through the `upwell` facade never sees the feature, and its override stays off.
+    ///
+    /// Also add an ungated test calling `upwell_app::assert_tooling_cfg(cfg!(upwell_tooling))`:
+    /// gated tests vanish silently if the build script stops setting the cfg, this one fails.
     ///
     /// ```ignore
     /// // build.rs of a protocol crate with upwell-app as a direct dependency.
     /// fn main() {
-    ///     println!("cargo::rustc-check-cfg=cfg(upwell_tooling)");
-    ///     if std::env::var_os("DEP_UPWELL_APP_TOOLING").is_some() {
-    ///         println!("cargo::rustc-cfg=upwell_tooling");
-    ///     }
+    ///     upwell_build::configure_tooling();
     /// }
     /// ```
     #[cfg(feature = "tooling")]

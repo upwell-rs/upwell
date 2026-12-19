@@ -239,3 +239,10 @@ async fn peer_info_seeds_the_connection_scope_a_request_opens_under() {
         <RequestScope as Scope>::ID
     );
 }
+
+/// The crate's `upwell_tooling` cfg must equal upwell-app's `tooling` feature. Ungated, so it fails
+/// when `build.rs` stops calling `upwell_build::configure_tooling()`.
+#[test]
+fn tooling_cfg_matches_upwell_app_tooling_feature() {
+    upwell_app::assert_tooling_cfg(cfg!(upwell_tooling));
+}

@@ -1,6 +1,6 @@
 [package]
 name = "upwell-build"
-description = "Build-script helper for the Upwell registration-backend seam: registers and (on linker-section-scarce targets, or when forced) activates the `upwell_hybrid` cfg that selects the `inventory` backend over `linkme`."
+description = "Build-script helpers for Upwell framework crates: the `upwell_hybrid` cfg that selects the `inventory` registration backend over `linkme` on linker-section-scarce targets, and the `upwell_tooling` cfg that mirrors upwell-app's `tooling` feature for protocol crates."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

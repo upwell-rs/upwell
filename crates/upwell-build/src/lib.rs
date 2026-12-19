@@ -1,4 +1,10 @@
-//! Build-script helper for Upwell's registration-backend seam.
+//! Build-script helpers for Upwell framework crates.
+//!
+//! - [`configure`] registers and activates the `upwell_hybrid` cfg (the registration-backend seam).
+//! - [`configure_tooling`] registers and activates the `upwell_tooling` cfg, which mirrors
+//!   upwell-app's `tooling` feature. Protocol crates call it from their `build.rs`.
+//!
+//! # Registration backend
 //!
 //! The framework registers per-component metadata into distributed slices. On targets whose object
 //! format is scarce in custom linker sections — Apple/Mach-O caps them at ~255 per segment — the
@@ -14,6 +20,10 @@
 //! force (or the `hybrid-registry` feature the macro reads directly).
 
 use std::env;
+use std::io::{self, Write};
+
+#[cfg(test)]
+mod tests;
 
 /// Registers the `upwell_hybrid` cfg and decides whether to activate it.
 ///
@@ -42,4 +52,33 @@ pub fn configure() {
     if enable {
         println!("cargo::rustc-cfg=upwell_hybrid");
     }
+}
+
+/// Registers the `upwell_tooling` cfg and activates it exactly when upwell-app's `tooling`
+/// feature is on.
+///
+/// Emits `cargo::rustc-check-cfg=cfg(upwell_tooling)` always, and `cargo::rustc-cfg=upwell_tooling`
+/// when the `DEP_UPWELL_APP_TOOLING` variable is set. upwell-app's build script publishes that
+/// variable through its `links` metadata whenever the feature is enabled anywhere in the graph.
+///
+/// A protocol's `PreparedProtocol::tooling` override must follow the feature that defines the hook,
+/// not the protocol crate's own `tooling` feature, which feature unification can leave off while
+/// another crate turns upwell-app's on. Gate the override on `#[cfg(upwell_tooling)]`.
+///
+/// The calling crate must list `upwell-app` as a **direct** dependency: Cargo passes `links`
+/// metadata only to direct dependents, so a crate that reaches upwell-app only through the
+/// `upwell` facade never sees the variable and the cfg stays off.
+pub fn configure_tooling() {
+    let enabled = env::var_os("DEP_UPWELL_APP_TOOLING").is_some();
+    emit_tooling(&mut io::stdout(), enabled).expect("stdout accepts cargo directives");
+}
+
+fn emit_tooling(out: &mut impl Write, enabled: bool) -> io::Result<()> {
+    writeln!(out, "cargo::rustc-check-cfg=cfg(upwell_tooling)")?;
+
+    if enabled {
+        writeln!(out, "cargo::rustc-cfg=upwell_tooling")?;
+    }
+
+    Ok(())
 }

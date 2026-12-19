@@ -330,3 +330,10 @@ fn joined_route_paths_match_the_router() {
         "a route path ending in `/` keeps it, as the router matches it"
     );
 }
+
+/// The crate's `upwell_tooling` cfg must equal upwell-app's `tooling` feature. Ungated, so it fails
+/// when `build.rs` stops calling `upwell_build::configure_tooling()`.
+#[test]
+fn tooling_cfg_matches_upwell_app_tooling_feature() {
+    upwell_app::assert_tooling_cfg(cfg!(upwell_tooling));
+}
