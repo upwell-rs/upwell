@@ -160,7 +160,7 @@ _ci-test-extended archive workspace:
 # Criterion keeps reports and saved baselines in `benchmarks/criterion` (override with
 # `CRITERION_HOME`), outside `target/`, so `cargo clean` keeps the baselines. Arguments after
 
-# `--` go to Criterion: `just bench http_upwell -- --save-baseline before`.
+# `--` go to Criterion: `just bench di_hot_paths -- --save-baseline before`.
 bench *args:
     #!/usr/bin/env bash
     set -euo pipefail
