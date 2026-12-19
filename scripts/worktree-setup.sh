@@ -6,8 +6,8 @@
 #
 #   - copies the gitignored `.env` from the main checkout when the target has none (it carries the
 #     commit identity that `mise exec -- git` loads);
-#   - runs `mise trust`;
-#   - starts `codegraph init -y` detached in the background when `codegraph` is installed and the
+#   - runs `mise trust` and `mise install` (mise.toml pins codegraph);
+#   - starts `codegraph init -y` detached in the background when codegraph is found and the
 #     checkout has no index yet; the output goes to `.codegraph/init.log` (ignored), so creating a
 #     worktree is never held up by the indexing. Without `codegraph` it prints one line and goes on.
 #
@@ -34,18 +34,20 @@ setup() {
         note "copied .env from $main"
     fi
 
-    (cd "$target" && mise trust --quiet 2> /dev/null) || true
+    (cd "$target" && mise trust --quiet 2> /dev/null && mise install --quiet 2> /dev/null) || true
 
     start_codegraph "$target"
 }
 
-# Starts the index detached, in its own session and with no inherited descriptors, so a caller such
+# Starts the index with the codegraph that mise.toml pins (else the one on PATH), detached, in its own session and with no inherited descriptors, so a caller such
 # as git neither waits for it nor is held open by it. The parent records the pid, so a second run
 # right after sees the first indexer.
 start_codegraph() {
-    local target="$1" pid_file="$1/.codegraph/init.pid" status
+    local target="$1" pid_file="$1/.codegraph/init.pid" status codegraph
 
-    if ! command -v codegraph > /dev/null 2>&1; then
+    codegraph="$(cd "$target" && mise which codegraph 2> /dev/null)" || codegraph="$(command -v codegraph || true)"
+
+    if [[ -z "$codegraph" ]]; then
         note "codegraph not found on PATH; skipping the index (install it, then rerun this script)"
         return 0
     fi
@@ -54,13 +56,13 @@ start_codegraph() {
         return 0
     fi
 
-    status="$(codegraph status "$target" 2> /dev/null)" || true
+    status="$("$codegraph" status "$target" 2> /dev/null)" || true
 
     if [[ "$status" == *"Not initialized"* ]]; then
         mkdir -p "$target/.codegraph" || return 1
         (
             cd "$target"
-            setsid nohup codegraph init -y . < /dev/null > .codegraph/init.log 2>&1 &
+            setsid nohup "$codegraph" init -y . < /dev/null > .codegraph/init.log 2>&1 &
             echo $! > .codegraph/init.pid
         )
         note "indexing with codegraph in the background (log: $target/.codegraph/init.log)"
