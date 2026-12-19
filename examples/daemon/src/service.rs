@@ -7,8 +7,8 @@ use crate::components::{DatabaseConfig, DatabaseConnection, LedgerConfig};
 use crate::operations::OperationsRegistry;
 use crate::protocol::AuditPolicyConfig;
 use serde::{Deserialize, Serialize};
-use upwell::daemon::{Inject, Payload, handlers, service};
 use upwell::{Cfg, CfgNext, ConfigReload, Dep, HookOutcome, ServerConfig, ShutdownHandle};
+use upwell_rpc::{Inject, Payload, handlers, service};
 
 /// A request to record one categorized household transaction.
 #[derive(Serialize, Deserialize)]
@@ -110,7 +110,7 @@ impl LedgerService {
     async fn on_ledger_reload(
         &self,
         #[config("homeledger.ledger")] next: CfgNext<LedgerConfig>,
-    ) -> upwell::daemon::Result<HookOutcome> {
+    ) -> upwell_rpc::Result<HookOutcome> {
         tracing::info!(
             target: "homeledger::config",
             household = %next.household,

@@ -7,21 +7,22 @@
 use std::sync::Arc;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use upwell::axum::axum::http::StatusCode;
-use upwell::axum::axum::http::request::Parts;
-use upwell::axum::axum::response::{IntoResponse, Response};
-use upwell::axum::prelude::*;
-use upwell::axum::{
-    CodecError, RequestSeeder, StompAuthenticationError, StompClientTransport, StompConnectOptions,
-};
 use upwell::prelude::*;
+use upwell_axum::axum::http::StatusCode;
+use upwell_axum::axum::http::request::Parts;
+use upwell_axum::axum::response::{IntoResponse, Response};
+use upwell_axum::prelude::*;
+use upwell_axum::{CodecError, RequestSeeder};
+use upwell_axum_json_ws::prelude::*;
+use upwell_axum_stomp::prelude::*;
+use upwell_axum_stomp::{StompAuthenticationError, StompClientTransport, StompConnectOptions};
 use upwell_test_utils::{TestEnvironment, TestServer, deadline};
 
 app! {
     /// Generated host shared by the identity tests.
     app IdentityApplication {
         name: "context-identity-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 
@@ -49,7 +50,7 @@ impl Greeting {
 /// never builds one there.
 #[component(scope = HttpRequest, eager)]
 struct Audit {
-    meta: upwell::axum::RequestMeta,
+    meta: upwell_axum::RequestMeta,
 }
 
 /// Seeds the identity from the `x-user` header, rejecting a request without one.
@@ -162,7 +163,7 @@ fn builder(
     environment: &TestEnvironment,
     seed_requests: bool,
     claim_connections: bool,
-) -> upwell::AppBuilder<upwell::axum::Axum> {
+) -> upwell::AppBuilder<upwell_axum::Axum> {
     let builder = IdentityApplication::builder()
         .expect("app builder")
         .config_source(environment.config())

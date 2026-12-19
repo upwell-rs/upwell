@@ -9,9 +9,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
-use upwell::axum::dto;
-use upwell::axum::prelude::*;
 use upwell::prelude::*;
+use upwell_axum::dto;
+use upwell_axum::prelude::*;
 
 /// Example configuration bound from `application.toml`'s `example` table (server-side).
 #[config(path = "example")]

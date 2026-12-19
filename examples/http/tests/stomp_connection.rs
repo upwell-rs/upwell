@@ -5,20 +5,19 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use upwell::axum::prelude::*;
-use upwell::axum::{
-    CodecError, StompAuthenticationError, StompClientTransport, StompConnectOptions,
-    WebsocketConnectionScope,
-};
 use upwell::prelude::*;
 use upwell::{ComponentDescriptor, Scope, TypeDescriptor};
+use upwell_axum::prelude::*;
+use upwell_axum::{CodecError, WebsocketConnectionScope};
+use upwell_axum_stomp::prelude::*;
+use upwell_axum_stomp::{StompAuthenticationError, StompClientTransport, StompConnectOptions};
 use upwell_test_utils::{TestEnvironment, TestServer, deadline};
 
 app! {
     /// Generated host shared by the STOMP connection tests.
     app StompConnectionApplication {
         name: "stomp-connection-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 
@@ -127,7 +126,7 @@ async fn tenant_authenticator(
 async fn build(
     environment: &TestEnvironment,
     config: StompConfig,
-) -> Result<upwell::App<upwell::axum::Axum>, impl std::fmt::Debug> {
+) -> Result<upwell::App<upwell_axum::Axum>, impl std::fmt::Debug> {
     StompConnectionApplication::builder()
         .expect("app builder")
         .config_source(environment.config())

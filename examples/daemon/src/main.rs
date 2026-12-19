@@ -51,7 +51,8 @@ use crate::operations::HomeledgerOperationsPlugin;
 use crate::protocol::{
     AUDIT_EXPORT_SLOT, AUDIT_POLICY_SLOT, ComplianceAuditPolicyPlugin, HomeledgerRpc,
 };
-use upwell::{Cfg, LogFormat, LoggingConfig, ServerConfig, TcpTransport, app};
+use upwell::{Cfg, LogFormat, LoggingConfig, ServerConfig, app};
+use upwell_rpc::transport::TcpTransport;
 
 app! {
     /// A generated Homeledger daemon host with lifecycle-aware administration commands.
@@ -133,7 +134,7 @@ app! {
 
             app.serve(transport).await?;
 
-            Ok::<(), upwell::daemon::Error>(())
+            Ok::<(), upwell_rpc::Error>(())
         },
     }
 }

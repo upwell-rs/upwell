@@ -11,16 +11,16 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use upwell::axum::axum::Json;
-use upwell::axum::axum::body::Body;
-use upwell::axum::axum::extract::Request;
-use upwell::axum::axum::http::{StatusCode, header};
-use upwell::axum::axum::middleware::Next;
-use upwell::axum::axum::response::{IntoResponse, Redirect, Response};
-use upwell::axum::client::HttpBody;
-use upwell::axum::prelude::*;
-use upwell::axum::{AxumMiddleware, HttpRequest, RequestMeta};
 use upwell::{component, methods};
+use upwell_axum::axum::Json;
+use upwell_axum::axum::body::Body;
+use upwell_axum::axum::extract::Request;
+use upwell_axum::axum::http::{StatusCode, header};
+use upwell_axum::axum::middleware::Next;
+use upwell_axum::axum::response::{IntoResponse, Redirect, Response};
+use upwell_axum::client::HttpBody;
+use upwell_axum::prelude::*;
+use upwell_axum::{AxumMiddleware, HttpRequest, RequestMeta};
 
 /// A plain `axum::middleware::from_fn` closure — standard, un-wrapped axum middleware,
 /// registered globally in `main.rs` via `.layer(...)` alongside the DI-backed kind below.
@@ -160,7 +160,7 @@ impl MeController {
 
 #[cfg(test)]
 mod tests {
-    use upwell::axum::client::{HttpResponse, ReqwestClient};
+    use upwell_axum::client::{HttpResponse, ReqwestClient};
 
     use super::{MeControllerClient, WhoAmI};
 
@@ -169,7 +169,7 @@ mod tests {
     ) -> impl Future<
         Output = Result<
             HttpResponse<WhoAmI>,
-            upwell::client::ClientError<upwell::axum::http::StatusCode>,
+            upwell::client::ClientError<upwell_axum::http::StatusCode>,
         >,
     > + '_ {
         client.login_callback()

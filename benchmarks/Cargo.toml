@@ -36,7 +36,7 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 # The framework comparison: the Upwell facade for macro-built apps, and summer-rs. summer-web's
 # default `http2` feature is off so every framework serves the same axum build.
-upwell = { path = "..", default-features = false, features = ["axum"] }
+upwell = { path = "..", default-features = false }
 summer = "0.7"
 summer-web = { version = "0.7", default-features = false }
 

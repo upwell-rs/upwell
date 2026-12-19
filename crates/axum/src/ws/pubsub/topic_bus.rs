@@ -199,5 +199,4 @@ pub fn register_topic_bus<P: PubSubProtocol>(registry: &mut upwell_app::AppRegis
     registry.components.push(topic_bus_descriptor::<P>());
 }
 
-#[cfg(feature = "di-check")]
 impl<P: PubSubProtocol> upwell_di::Provided<TopicBus<P>> for upwell_di::Wiring {}

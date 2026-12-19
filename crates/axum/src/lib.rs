@@ -4,7 +4,7 @@
 //! [`axum::Router`] from `#[controller]`
 //! components, bridges the framework's dependency injection into axum via the [`Inject`]
 //! extractor (so route handlers mix native axum extractors with DI), and serves over HTTP.
-//! Depend on it directly, or reach it through the `upwell` facade's `axum` feature.
+//! Depend on it alongside `upwell`, which provides the core macros and vocabulary.
 //!
 //! The DI bridge is deliberately thin and one-directional: nothing in `upwell-di` or
 //! `upwell-core` knows axum exists. A per-request scope layer threads an
@@ -50,6 +50,7 @@ pub mod middleware;
 pub mod openapi;
 #[cfg(not(target_family = "wasm"))]
 mod plugin;
+pub mod prelude;
 #[cfg(not(target_family = "wasm"))]
 pub mod protocol;
 #[cfg(not(target_family = "wasm"))]
@@ -86,7 +87,7 @@ pub use controller::{
 pub use error::{Error, Result};
 /// The `utoipa` crate, re-exported so `#[dto]`/`#[handlers]` generated OpenAPI code names its
 /// derive (`ToSchema`), attribute (`path`), and traits through a stable protocol path
-/// (`::upwell_axum::utoipa` / `::upwell::axum::utoipa`) without the user crate depending on
+/// (`::upwell_axum::utoipa`) without the user crate depending on
 /// `utoipa` directly. Native + `openapi` only.
 #[cfg(all(feature = "openapi", not(target_family = "wasm")))]
 #[doc(hidden)]
@@ -129,7 +130,7 @@ pub use messaging::{MessagingClientProtocol, MessagingProtocol, Topic, TopicCode
 pub use upwell_client::CodecError;
 
 /// The `multipart/form-data` request extractor, re-exported from axum under the `multipart` feature
-/// so a handler reaches it through the facade (`upwell::axum::Multipart`) — pairing with the
+/// so a handler reaches it through this crate (`upwell_axum::Multipart`) — pairing with the
 /// client-side [`client::Multipart`] body builder used to send the upload.
 #[cfg(all(feature = "multipart", not(target_family = "wasm")))]
 pub use axum::extract::Multipart;
@@ -157,9 +158,8 @@ pub use stream::{Ndjson, RawStream, StreamEncode, chunk_u8};
 pub use upwell_axum_macros::topics;
 /// The axum controller macros (`#[controller]`, `#[handlers]`, the route attributes), owned by
 /// this protocol crate. Their generated code roots protocol types at this crate
-/// (`::upwell_axum::*`) by default, or at `::upwell::axum::*` under the `facade` feature —
-/// so they work whether `upwell-axum` is used directly or through the `upwell` facade. The
-/// core macros (`app!`, `#[component]`, …) come from `upwell` (the always-present core).
+/// (`::upwell_axum::*`) and core types at `::upwell::*`. The core macros (`app!`,
+/// `#[component]`, …) come from `upwell`.
 pub use upwell_axum_macros::{
     controller, delete, get, handlers, head, message, options, patch, post, put, route,
 };

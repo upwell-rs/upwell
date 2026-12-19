@@ -16,7 +16,8 @@ Move the definition to item scope, give the generated host a Rust type name, dec
 delegate the normal process entry to `run`:
 
 ```rust
-use upwell::{daemon::prelude::*, prelude::*};
+use upwell::prelude::*;
+use upwell_rpc::prelude::*;
 
 app! {
     app NotifyApplication {

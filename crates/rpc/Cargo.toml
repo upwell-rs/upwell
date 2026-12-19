@@ -27,11 +27,9 @@ hybrid-registry = ["upwell-rpc-macros/hybrid-registry"]
 yaml = ["upwell-app/yaml", "upwell-config/yaml"]
 watch = ["upwell-app/watch", "upwell-config/watch"]
 tracing-subscriber = ["upwell-app/tracing-subscriber"]
+# Turns on upwell-app's `tooling`. The tooling override follows upwell-app's feature (the
+# `upwell_tooling` cfg from build.rs), so it is active whichever crate enables it.
 tooling = ["upwell-app/tooling"]
-# Set by the `upwell` facade: root the macros' generated protocol types at
-# `::upwell::daemon::*`. Off (the default) keeps them at this standalone crate
-# (`::upwell_rpc::*`), so depending on `upwell-rpc` directly works.
-facade = ["upwell-rpc-macros/facade"]
 
 [dependencies]
 upwell-app = { workspace = true }
@@ -64,6 +62,15 @@ libc = { workspace = true }
 
 [dev-dependencies]
 allocation-counter = { workspace = true }
+# Generated code names core items through `::upwell`.
+upwell = { path = "../..", default-features = false }
+upwell-di = { workspace = true, features = ["test-support"] }
+upwell-test-utils = { workspace = true, features = ["app"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+trybuild = { workspace = true }
 
 [build-dependencies]
 upwell-build = { workspace = true }

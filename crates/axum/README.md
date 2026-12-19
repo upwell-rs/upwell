@@ -76,13 +76,12 @@ transport-generic generated client (`crate::client`) that also compiles to wasm/
 
 ## Usage
 
-Most users depend on the [`upwell`](../../README.md) facade, which re-exports this crate under
-`upwell::axum` — you rarely name it directly. Enable the `axum` feature; it pulls in the HTTP
-protocol plus the controller macros. Declare `#[controller]`/`#[handlers]` with route attributes,
+Depend on this crate next to the [`upwell`](../../README.md) core; it carries the HTTP protocol
+plus the controller macros. Declare `#[controller]`/`#[handlers]` with route attributes,
 then build an [`App`] (an `App<Axum>`) and serve.
 
 ```rust
-use upwell::axum::prelude::*;
+use upwell_axum::prelude::*;
 use upwell::prelude::*;
 
 #[dto]
@@ -113,7 +112,7 @@ Native (server) builds depend on `upwell-app`, `upwell-core`, `upwell-di`,
 app surface (`App`, `AppBuilder`, `ProtocolDefinition`, `Serve`, …) so a standalone `upwell-axum`
 user has a single import. The macros come from the sibling `upwell-axum-macros` crate (re-exported
 here: `controller`, `handlers`, the route attrs, `dto`, `topics`), and codecs build on
-`upwell-transport`. The `upwell` facade re-exports everything under `upwell::axum`. Because
+`upwell-transport`. Because
 the generated client must build for wasm, the client/DTO/stream/STOMP-wire modules are wasm-safe,
 while the server modules (controller, plugin, protocol, ws broker, extractors) are gated to non-wasm.
 
@@ -132,4 +131,3 @@ while the server modules (controller, plugin, protocol, ws broker, extractors) a
 | `wasm-ts` | Opt into the newer `tsify` `Ts<T>` wasm ABI for the browser client (needs unreleased `tsify`). |
 | `yaml` / `watch` / `tracing-subscriber` | Forwarded config extras: YAML sources / reload on change / `init_tracing`. |
 | `di-check` | Compile-time DI-graph validation (forwarded across app/di/config/macros). |
-| `facade` | Set by the `upwell` facade: root the macros' generated protocol types at `::upwell::axum::*` instead of the standalone `::upwell_axum::*`. |

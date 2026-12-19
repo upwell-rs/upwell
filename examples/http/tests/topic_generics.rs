@@ -11,8 +11,9 @@
 
 use std::borrow::Cow;
 
-use upwell::axum::StompClientTransport;
-use upwell::axum::*;
+use upwell_axum::prelude::*;
+use upwell_axum_stomp::StompClientTransport;
+use upwell_axum_stomp::prelude::*;
 
 #[dto]
 #[derive(Clone, PartialEq, Debug)]

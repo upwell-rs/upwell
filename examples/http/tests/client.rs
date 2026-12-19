@@ -6,21 +6,21 @@
 use futures::{Stream, StreamExt};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use upwell::axum::Ndjson;
-use upwell::axum::axum::extract::Path;
-use upwell::axum::axum::response::Redirect;
-use upwell::axum::axum::{Json, http};
-use upwell::axum::client::{ClientInterceptor, HyperClient, ReqwestClient};
-use upwell::axum::prelude::*;
 use upwell::client::{ClientError, Unary};
 use upwell::prelude::*;
+use upwell_axum::Ndjson;
+use upwell_axum::axum::extract::Path;
+use upwell_axum::axum::response::Redirect;
+use upwell_axum::axum::{Json, http};
+use upwell_axum::client::{ClientInterceptor, HyperClient, ReqwestClient};
+use upwell_axum::prelude::*;
 use upwell_test_utils::{TestEnvironment, TestServer, deadline};
 
 app! {
     /// Generated host for HTTP client integration tests.
     app ClientTestApplication {
         name: "client-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 

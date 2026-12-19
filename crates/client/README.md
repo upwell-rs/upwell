@@ -10,10 +10,10 @@ This crate defines the client *contract* and implements no calls itself. It decl
 
 ## Usage
 
-Most users depend on the [`upwell`](../../README.md) facade, which re-exports this crate — you rarely name it directly. You never implement these traits; you meet the contract through a **generated** client (`FooClient<C>`) whose `C` is bound on exactly the capabilities its methods need, so the same generated code runs over any protocol providing them.
+Protocol crates (such as `upwell-axum` and `upwell-rpc`) depend on this crate and re-export what a user needs; you rarely name it directly. You never implement these traits; you meet the contract through a **generated** client (`FooClient<C>`) whose `C` is bound on exactly the capabilities its methods need, so the same generated code runs over any protocol providing them.
 
 ```rust
-use upwell::axum::client::ReqwestClient;
+use upwell_axum::client::ReqwestClient;
 
 // The generated client delegates to the capability traits its transport `C` implements.
 let client = GreetControllerClient::new(ReqwestClient::new("http://localhost:3000"));

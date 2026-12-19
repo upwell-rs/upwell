@@ -214,23 +214,23 @@ None
   `crates/axum/src/**`, `src/lib.rs` (re-export source only); done when:
   `cargo tree -p upwell-client -e normal` lists no `upwell-transport`, `just test` and the CI clippy
   pass
-- [ ] **T3 — Facade and macros decoupled from protocol crates** — tier: standard;
+- [x] **T3 — Facade and macros decoupled from protocol crates** — tier: standard;
   depends on: T2; done when: the `cargo tree` criterion holds, `cargo build -p upwell --all-features`
   and `cargo build -p upwell --no-default-features` pass, and `just test` and the CI clippy pass
-  - [ ] **T3.1 — Drop the dead protocol paths from macros-core** — tier: junior; files:
+  - [x] **T3.1 — Drop the dead protocol paths from macros-core** — tier: junior; files:
     `crates/macros-core/src/paths.rs`, `crates/macros-core/src/paths/tests.rs`,
     `crates/macros-core/src/client.rs`; remove `upwell_daemon_path`, `upwell_client_path`
     and `Paths::upwell_daemon` (they have no callers: `grep -rn` across `crates/` confirms it),
     and reword the doc comments that cite `::upwell::daemon` to name "a protocol crate"; done when:
     `cargo nextest run -p upwell-macros-core` passes and `grep -rn 'upwell::daemon' crates/macros-core` prints nothing
-  - [ ] **T3.2 — Protocol crates stand alone** — tier: standard; files:
+  - [x] **T3.2 — Protocol crates stand alone** — tier: standard; files:
     `crates/{rpc,rpc-macros,axum,axum-macros,jobs,jobs-macros}/Cargo.toml` and their
     `src/lib.rs` path defaults (`axum_paths` and its RPC and jobs equivalents), the protocol tests
     listed under Files to touch and the T1.5 list, moved into `crates/<protocol>/tests/`,
     `examples/{http,daemon,jobs}/**`; remove each `facade` feature and default the plugin root to
     the crate itself; done when: `cargo nextest run -p upwell-rpc -p upwell-axum -p upwell-jobs`
     and each example build pass
-  - [ ] **T3.3 — Facade without protocols** — tier: standard; depends on: T3.2; files:
+  - [x] **T3.3 — Facade without protocols** — tier: standard; depends on: T3.2; files:
     `Cargo.toml` (root package features and deps only), `src/lib.rs`, `README.md`,
     `CHANGELOG.md`; remove the features and re-exports listed in the acceptance criteria, and
     write a breaking-change changelog entry that names each removed feature with its replacement
@@ -270,6 +270,11 @@ None
 
 ## Deviations
 
+- **T3.2 + T3.3 (user, 2026-12-16):** built as one unit. Deleting the protocol crates' `facade`
+  features breaks the root manifest's `upwell-*/facade` forwards, and the user expects both sides
+  to go in the same step. Decisions: the `axum` and `daemon` preludes move to
+  `upwell_axum::prelude` / `upwell_rpc::prelude`, and protocol crates take the facade as a
+  dev-dependency (no cycle once its protocol features are gone).
 - **T1.1:** the facade's dev-dependency on `upwell-test-utils` now enables `features = ["app"]`
   (the workspace entry turns default features off).
 - **T1.1:** `tests/request_seeds/` lost its HTTP-only checks: the 200/500/404 statuses and

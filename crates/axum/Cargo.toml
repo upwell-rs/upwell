@@ -61,6 +61,8 @@ hybrid-registry = ["upwell-axum-macros/hybrid-registry"]
 yaml = ["upwell-app/yaml", "upwell-config/yaml"]
 watch = ["upwell-app/watch", "upwell-config/watch"]
 tracing-subscriber = ["upwell-app/tracing-subscriber"]
+# Turns on upwell-app's `tooling`. The tooling override follows upwell-app's feature (the
+# `upwell_tooling` cfg from build.rs), so it is active whichever crate enables it.
 tooling = ["upwell-app/tooling"]
 # OpenAPI 3.1 spec generation via utoipa. Turns on the `ToSchema` derive on `#[dto]`, the
 # `#[utoipa::path]` emission on routes, the operation/schema linkme slices, and the served
@@ -83,10 +85,6 @@ multipart = ["axum/multipart"]
 # the actual `TopicParam for Uuid` impl is gated on `all(ws, uuid)`, so `uuid` without `ws` is
 # a harmless no-op rather than an error.
 uuid = ["dep:uuid"]
-# Set by the `upwell` facade: root the macros' generated protocol types at
-# `::upwell::axum::*`. Off (the default) keeps them at this standalone crate
-# (`::upwell_axum::*`), so depending on `upwell-axum` directly works.
-facade = ["upwell-axum-macros/facade"]
 
 # Shared across all targets: the generated HTTP client runtime and its lightweight support. The
 # client is transport-generic and pure, so these must compile for wasm too.
@@ -160,7 +158,12 @@ upwell-di = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+# Generated code names core items through `::upwell`.
+upwell = { path = "../..", default-features = false }
 upwell-test-utils = { workspace = true, features = ["app"] }
+allocation-counter = { workspace = true }
+tempfile = { workspace = true }
+http-body-util = { workspace = true }
 
 [build-dependencies]
 upwell-build = { workspace = true }

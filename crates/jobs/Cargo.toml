@@ -21,10 +21,6 @@ di-check = [
     "upwell-di/di-check",
     "upwell-jobs-macros/di-check",
 ]
-# Root the macros' generated plugin types at `::upwell::jobs::*` (set by the `upwell`
-# facade). Off (the default) keeps them at this standalone crate (`::upwell_jobs::*`), so
-# depending on `upwell-jobs` directly works.
-facade = ["upwell-jobs-macros/facade"]
 # Provide the jobs-aware `init_tracing`, which composes the per-run `JobLogLayer` onto the
 # framework subscriber. Pulls in the app's `init_tracing` helper (and its `tracing-subscriber`).
 tracing-subscriber = ["upwell-app/tracing-subscriber"]
@@ -59,6 +55,9 @@ humantime = "2"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [dev-dependencies]
+# The `#[component]` host type the `#[jobs]` integration test generates code for, and the
+# app that builds it; the generated job code itself names only `::upwell_jobs`.
+upwell = { path = "../..", default-features = false }
 # Inspect the invocation contexts job runs execute in.
 upwell-di = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }

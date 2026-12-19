@@ -190,7 +190,7 @@ impl MountPlan {
 ///
 /// Read from the same [`MountPlan`] as [`mount`], so a disabled surface or a UI whose crate feature
 /// is absent reports exactly what the router serves.
-#[cfg(feature = "tooling")]
+#[cfg(upwell_tooling)]
 pub(crate) fn mounted_routes(config: &OpenApiConfig) -> Vec<crate::plugin::tooling::MountedRoute> {
     use crate::plugin::tooling::{MountedRoute, MountedRouteOwner};
 

@@ -130,6 +130,8 @@ impl upwell_axum::TopicCodec<Stomp> for JsonCodec {
     }
 }
 
+pub mod prelude;
+
 #[cfg(not(target_family = "wasm"))]
 mod server;
 

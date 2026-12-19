@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use tokio::runtime::Runtime;
-use upwell::axum::prelude::*;
+use upwell_axum::prelude::*;
 use upwell::prelude::*;
 use upwell::{ComponentDescriptor, Descriptor};
 use upwell_benchmarks::alloc::TrackingAllocator;

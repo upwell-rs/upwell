@@ -9,11 +9,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use futures::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
-use upwell::axum::client::{TokioTungsteniteWs, WebsocketClient};
-use upwell::axum::prelude::*;
 use upwell::client::ClientError;
 use upwell::prelude::*;
 use upwell::{component, methods};
+use upwell_axum::client::{TokioTungsteniteWs, WebsocketClient};
+use upwell_axum::prelude::*;
+use upwell_axum_json_ws::prelude::*;
 use upwell_test_utils::{TestEnvironment, TestServer, deadline};
 
 mod context_report;
@@ -22,7 +23,7 @@ app! {
     /// Generated host for WebSocket integration tests.
     app WebsocketTestApplication {
         name: "ws-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 
@@ -258,7 +259,7 @@ async fn ws_controller_dispatches_and_injects() {
     .expect_err("unknown destination is remote error");
     match error {
         ClientError::Remote(body) => {
-            assert_eq!(body.code(), upwell::axum::JsonWsStatus::Error);
+            assert_eq!(body.code(), upwell_axum_json_ws::JsonWsStatus::Error);
             assert_eq!(
                 String::from_utf8(body.into_raw()).unwrap(),
                 "no handler for destination"

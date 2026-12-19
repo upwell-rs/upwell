@@ -9,7 +9,7 @@ Part of the [Upwell](../../README.md) framework — the macro crate for
 ## Role
 
 Like the RPC and axum protocol macros, the job macros emit crate-specific paths
-(`::upwell::jobs::*`), so they live in their own proc-macro crate rather than the core
+(`::upwell_jobs::*`), so they live in their own proc-macro crate rather than the core
 `upwell-macros`. `#[jobs]` is `MethodArgs<Jobs>` — the base impl macro (`#[methods]`:
 `#[init]` + `#[hook]`) plus a `Jobs` extension (via the `ParseItem`/`ParseMethod`/`ToTokens`
 seam) that claims each `#[job]` method, generates its erased call (resolving the `&self`
@@ -20,11 +20,11 @@ that jobs exist — the base only knows core concepts (`#[component]`/`#[hook]`/
 ## Usage
 
 You never depend on this crate directly — it is re-exported through
-[`upwell-jobs`](../jobs/README.md) (and the `upwell` facade's `jobs` module). Use the
+[`upwell-jobs`](../jobs/README.md) . Use the
 attributes on a component impl:
 
 ```rust
-use upwell::jobs::{jobs, JobsPlugin};
+use upwell_jobs::{jobs, JobsPlugin};
 
 #[jobs]
 impl Reaper {
@@ -47,4 +47,3 @@ Re-exported by `upwell-jobs`, which owns the runtime types the generated code na
 | Feature | Effect |
 |---|---|
 | `di-check` | forward the compile-time DI assertions to `macros-core` (a `#[jobs]` block may carry `#[init]`) |
-| `facade` | root generated plugin types at `::upwell::jobs::*` (set by the `upwell` facade); off = the standalone `::upwell_jobs::*` |

@@ -1,8 +1,8 @@
 //! Describes the invocation context a WebSocket handler runs in, for the WebSocket tests.
 
 use upwell::Scope;
-use upwell::axum::HttpTarget;
-use upwell::axum::{WebsocketConnection, WebsocketMessage};
+use upwell_axum::HttpTarget;
+use upwell_axum::{WebsocketConnection, WebsocketMessage};
 use upwell_di::context::InvocationContext;
 
 /// `<kind>:<scope>` for the active context: the invocation kind (`message`, `connection` or

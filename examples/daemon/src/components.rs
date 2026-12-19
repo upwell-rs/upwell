@@ -120,7 +120,7 @@ impl Database {
 }
 
 /// A request-scoped database connection used by ledger RPC handlers.
-#[component(scope = upwell::daemon::Request)]
+#[component(scope = upwell_rpc::scope::Request)]
 pub struct DatabaseConnection {
     #[default]
     id: usize,

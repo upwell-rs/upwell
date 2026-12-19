@@ -1,11 +1,10 @@
 //! The Upwell **axum/HTTP controller** macros: `#[controller]`, `#[handlers]`, and the
 //! route attributes (`#[get]`, `#[post]`, `#[put]`, `#[delete]`, `#[patch]`, `#[head]`,
-//! `#[options]`, and the raw `#[route(METHOD, "/path")]`). They emit `::upwell::web::*`
+//! `#[options]`, and the raw `#[route(METHOD, "/path")]`). They emit `::upwell_axum::*`
 //! types, so they live in their own crate rather than the core `upwell-macros`, built on
 //! the shared [`upwell_macros_core`] codegen.
 //!
-//! Re-exported through the `upwell` facade's `web` module; depend on the facade, not this
-//! crate directly.
+//! Re-exported through `upwell-axum`; depend on that crate, not this one directly.
 //!
 //! - `#[controller]` is a **router component**: a `#[component]` (field-injected singleton)
 //!   plus a controller header, its `{Controller}Routes` slice, and its `ControllerDescriptor`.
@@ -33,22 +32,13 @@ use upwell_macros_core::methods::MethodArgs;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::run;
 
-/// The default crate roots for the axum macros. Core is always the `upwell` facade; the
-/// plugin (own-types) root is `::upwell::axum` when consumed through the facade (the
-/// `facade` feature, set by the `upwell` crate) and the standalone `::upwell_axum`
-/// otherwise — so a direct dependant on `upwell-axum` gets working codegen.
+/// The default crate roots for the axum macros. Core is the `upwell` facade; the plugin
+/// (own-types) root is this protocol's own crate, `::upwell_axum`.
 fn axum_paths() -> Paths {
-    if cfg!(feature = "facade") {
-        Paths::new(
-            syn::parse_quote!(::upwell),
-            syn::parse_quote!(::upwell::axum),
-        )
-    } else {
-        Paths::new(
-            syn::parse_quote!(::upwell),
-            syn::parse_quote!(::upwell_axum),
-        )
-    }
+    Paths::new(
+        syn::parse_quote!(::upwell),
+        syn::parse_quote!(::upwell_axum),
+    )
 }
 
 /// Declares a **controller** — a router component exposing HTTP routes.

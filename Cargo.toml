@@ -177,99 +177,15 @@ workspace = true
 default = ["cli", "di-check"]
 
 # Generate the standard application CLI and process runner for named app definitions.
-cli = ["dep:clap", "upwell-app/cli", "upwell-macros/cli", "upwell-jobs?/cli"]
+cli = ["dep:clap", "upwell-app/cli", "upwell-macros/cli"]
 
 # Project prepared application state into the protocol-neutral developer-tooling schema.
 # Independent of `cli`: CLI metadata is included only when both features are enabled.
-tooling = [
-    "dep:upwell-tooling-schema",
-    "upwell-app/tooling",
-    "upwell-macros/tooling",
-    "upwell-rpc?/tooling",
-    "upwell-axum?/tooling",
-]
+tooling = ["dep:upwell-tooling-schema", "upwell-app/tooling", "upwell-macros/tooling"]
 
 # Carry the invocation context into rayon pools (`upwell::context::rayon`). Off by default;
 # `upwell::context::CapturedContext::bind` works with any pool without it.
 rayon = ["upwell-di/rayon"]
-
-# Re-export the native RPC daemon through the facade for convenience. The protocol crate owns
-# its own macros; the facade just enables its `facade` feature (so its codegen roots at
-# `::upwell::daemon::*`) and re-exports it. Off by default (the facade forces no protocol):
-# enable `daemon` for the RPC protocol, or `axum` for HTTP, or both. The daemon also lives in its
-# own `upwell-rpc` crate for a direct dependency.
-daemon = ["dep:upwell-rpc", "upwell-rpc/facade"]
-
-# Re-export the axum/HTTP protocol through the facade's `axum` module. Independent of `daemon`;
-# enable both to host RPC and HTTP side by side.
-axum = ["dep:upwell-axum", "upwell-axum/facade"]
-
-# The job scheduler (`upwell::jobs`): `#[job(every = ..)]` / `#[job(cron = ..)]` methods and
-# a runtime `JobScheduler::schedule` API, run as supervised background tasks. Protocol-neutral —
-# compose it with `daemon` and/or `axum`. Enables the plugin crate's `facade` feature so its
-# macros root generated types at `::upwell::jobs::*`.
-jobs = ["dep:upwell-jobs", "upwell-jobs/facade"]
-
-# WebSocket controllers for the axum protocol (`#[controller(ws = ..)]`, `register_ws`). Opt-in,
-# since WebSockets pull in extra machinery a plain HTTP app does not need. Implies `axum`.
-ws = ["axum", "upwell-axum/ws"]
-
-# JSON-envelope request/reply over WebSocket. The implementation is an ordinary downstream crate
-# over the neutral axum WebSocket API and is re-exported through the facade.
-json-ws = ["ws", "dep:upwell-axum-json-ws"]
-
-# STOMP 1.2 pub/sub over WebSocket: the broker, `#[controller(ws = Stomp)]` handlers, `#[topics]`,
-# and the typed generated client. Implies `ws`.
-stomp = ["ws", "dep:upwell-axum-stomp"]
-
-# The `multipart/form-data` request extractor (`upwell::axum::Multipart`), for upload handlers.
-# Off by default (mirrors axum); implies `axum`. The client-side `Multipart` body builder is always
-# available under `client`.
-multipart = ["axum", "upwell-axum/multipart"]
-
-# OpenAPI 3.1 generation for the HTTP protocol (utoipa-backed): schemas from `#[dto]`, operations
-# from routes, a served `/openapi.json`. Implies `axum`. Enabling `openapi` requires `utoipa` as a
-# direct dependency of your crate (the `#[dto]` `ToSchema` derive resolves `::utoipa`) — mirroring
-# how the wasm client needs `tsify`. Pick a UI feature below, or serve JSON only.
-openapi = ["axum", "upwell-axum/openapi"]
-# OpenAPI UIs — each implies `openapi` and is also gated at runtime by `AxumConfig.openapi.ui`.
-openapi-swagger-ui = ["openapi", "upwell-axum?/openapi-swagger-ui"]
-openapi-redoc = ["openapi", "upwell-axum?/openapi-redoc"]
-openapi-rapidoc = ["openapi", "upwell-axum?/openapi-rapidoc"]
-openapi-scalar = ["openapi", "upwell-axum?/openapi-scalar"]
-
-# Cross-cutting `uuid` integration: light up `uuid` support in whatever crates are enabled, without
-# forcing any of them on. The `?/` activations fire only for a crate that is already present — so
-# `uuid` composes with `axum`/`stomp`/future protocols rather than pulling them in. Add a new
-# crate's uuid integration here as one more `?/uuid` entry.
-uuid = ["upwell-axum?/uuid"]
-
-# Compile the generated client SDK. Protocol-neutral: it turns on the client *surface* of
-# whichever protocol(s) are enabled — `client` + `daemon` gives the (self-contained) RPC
-# client; `client` + `axum` gives the HTTP client codegen, which needs a backend selected
-# below (`reqwest` / `hyper`). The `?` activations fire only for a protocol that is present.
-client = [
-    "upwell-rpc?/client",
-    "upwell-axum?/client",
-    "upwell-axum-json-ws?/client",
-    "upwell-axum-stomp?/client",
-]
-
-# HTTP client backends — independent, so a user picks one (or both). Each implies `client`.
-reqwest = ["client", "upwell-axum?/reqwest"]
-hyper = ["client", "upwell-axum?/hyper"]
-tungstenite = [
-    "client",
-    "ws",
-    "upwell-axum?/tungstenite",
-    "upwell-axum-json-ws?/tungstenite",
-    "upwell-axum-stomp?/tungstenite",
-]
-
-# Opt into the new `tsify` `Ts<T>` wasm ABI for the generated browser client (typed + leak-free).
-# Requires the unreleased `tsify` (git master) as a wasm dep in your crate; off by default uses the
-# published `tsify` `into_wasm_abi` path (no git dependency needed).
-wasm-ts = ["upwell-axum?/wasm-ts"]
 
 # Emit compile-time dependency-injection checks (a `Wiring: Provided<Dep>` bound
 # per concrete dependency). A missing provider becomes a `cargo check` error.
@@ -278,62 +194,38 @@ di-check = [
     "upwell-di/di-check",
     "upwell-config/di-check",
     "upwell-app/di-check",
-    "upwell-rpc?/di-check",
-    "upwell-axum?/di-check",
-    "upwell-axum-stomp?/di-check",
-    "upwell-jobs?/di-check",
 ]
 
 # Enable YAML config sources (`application.yaml`) alongside the default TOML.
-yaml = ["upwell-config/yaml", "upwell-app/yaml", "upwell-rpc?/yaml", "upwell-axum?/yaml"]
+yaml = ["upwell-config/yaml", "upwell-app/yaml"]
 
-# Provide the `init_tracing` helper, pulling in `tracing-subscriber`. When the `jobs` scheduler
-# is also enabled, this turns on its jobs-aware `init_tracing` (per-run log capture layer) too.
-tracing-subscriber = [
-    "upwell-app/tracing-subscriber",
-    "upwell-jobs?/tracing-subscriber",
-]
+# Provide the `init_tracing` helper, pulling in `tracing-subscriber`.
+tracing-subscriber = ["upwell-app/tracing-subscriber"]
 
 # Protocol-neutral config file watching and reload (`ConfigManager::watch_config`), via `notify`.
-# Weak forwarding configures already-enabled protocol crates without enabling either protocol.
-watch = [
-    "upwell-config/watch",
-    "upwell-app/watch",
-    "upwell-rpc?/watch",
-    "upwell-axum?/watch",
-]
+watch = ["upwell-config/watch", "upwell-app/watch"]
 
 # Serialize redacted runtime transition reports (`RuntimeTransitionReport`) for tooling and
 # telemetry. Reports carry stable IDs and categories only, never config values.
 serde = ["upwell-app/serde"]
 
 # Force the `inventory` registration backend (Apple/Mach-O targets auto-select it via the macro
-# crate's build script). A marker feature — it activates no dependency (`inventory` is an
-# unconditional native dep); it flips the `hybrid-registry` feature on the macro crates, which the
-# proc-macros read at expansion (`cfg!(feature = "hybrid-registry")`) to emit inventory instead of
-# linkme. The convenient alternative to setting `--cfg upwell_hybrid` on the macro crate.
-hybrid-registry = [
-    "upwell-macros/hybrid-registry",
-    "upwell-rpc?/hybrid-registry",
-    "upwell-axum?/hybrid-registry",
-]
+# crate's build script). A marker feature: it flips the `hybrid-registry` feature on the macro
+# crate, which the proc-macros read at expansion (`cfg!(feature = "hybrid-registry")`) to emit
+# inventory instead of linkme.
+hybrid-registry = ["upwell-macros/hybrid-registry"]
 
-# Shared across all targets: the client core, the (wasm-safe) transport substrate, the axum
-# protocol's *client* surface, and the proc-macros (built for the host regardless of target).
+# Shared across all targets: the client core and the proc-macros (built for the host regardless
+# of target).
 [dependencies]
 upwell-client = { workspace = true }
-upwell-transport = { workspace = true }
-upwell-axum = { workspace = true, optional = true }
-upwell-axum-json-ws = { workspace = true, optional = true }
-upwell-axum-stomp = { workspace = true, optional = true }
-# The facade depends only on the *core* macros crate; each protocol crate owns and re-exports
-# its own macros (the facade reaches them through the protocol crate).
+# The facade depends only on the *core* macros crate; each protocol crate owns its own macros.
 upwell-macros = { workspace = true }
 futures = { workspace = true }
 serde = { workspace = true }
 
-# Native (non-wasm): the daemon stack — DI engine, config/dirs (filesystem), the app runtime,
-# hooks, the RPC daemon, and tokio. A browser client needs none of these, and several do not build
+# Native (non-wasm): the application stack — DI engine, config/dirs (filesystem), the app runtime,
+# hooks, and tokio. A browser client needs none of these, and several do not build
 # for wasm (linkme, `directories`, `notify`, tokio net), so they are compiled out there.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 clap = { workspace = true, optional = true }
@@ -344,8 +236,6 @@ upwell-dirs = { workspace = true }
 upwell-config = { workspace = true }
 upwell-app = { workspace = true }
 upwell-tooling-schema = { workspace = true, optional = true }
-upwell-rpc = { workspace = true, optional = true }
-upwell-jobs = { workspace = true, optional = true }
 tokio = { workspace = true }
 postcard = { workspace = true }
 
@@ -354,11 +244,6 @@ serde_json = { workspace = true }
 tempfile = { workspace = true }
 # The `rayon` UI test builds parallel iterators to show what `upwell::context::rayon` refuses.
 rayon = { workspace = true }
-# The facade's axum integration tests use `#[controller]`/`#[handlers]`/`#[dto]`, which emit
-# `::utoipa` references when the `openapi` feature is on (as under `--all-features`). Like the http
-# example, a crate using those macros with `openapi` needs `utoipa` as a direct dependency; a
-# dev-dependency covers the tests without affecting downstream users.
-utoipa = { workspace = true }
 trybuild = { workspace = true }
 
 [[test]]

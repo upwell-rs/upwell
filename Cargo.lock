@@ -4378,22 +4378,15 @@ dependencies = [
  "tracing-subscriber",
  "trybuild",
  "upwell-app",
- "upwell-axum",
- "upwell-axum-json-ws",
- "upwell-axum-stomp",
  "upwell-client",
  "upwell-config",
  "upwell-core",
  "upwell-di",
  "upwell-dirs",
  "upwell-hooks",
- "upwell-jobs",
  "upwell-macros",
- "upwell-rpc",
  "upwell-test-utils",
  "upwell-tooling-schema",
- "upwell-transport",
- "utoipa",
 ]
 
 [[package]]
@@ -4426,6 +4419,7 @@ dependencies = [
 name = "upwell-axum"
 version = "0.20.0"
 dependencies = [
+ "allocation-counter",
  "axum",
  "bytes",
  "cookie",
@@ -4442,12 +4436,14 @@ dependencies = [
  "serde-wasm-bindgen",
  "serde_json",
  "serde_urlencoded",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-tungstenite-wasm",
  "tower",
  "tower-http",
  "tracing",
+ "upwell",
  "upwell-app",
  "upwell-axum-macros",
  "upwell-build",
@@ -4610,6 +4606,7 @@ dependencies = [
  "tokio",
  "tracing",
  "upwell",
+ "upwell-rpc",
  "upwell-test-utils",
 ]
 
@@ -4628,6 +4625,9 @@ dependencies = [
  "tracing",
  "tsify",
  "upwell",
+ "upwell-axum",
+ "upwell-axum-json-ws",
+ "upwell-axum-stomp",
  "upwell-di",
  "upwell-test-utils",
  "utoipa",
@@ -4644,6 +4644,8 @@ dependencies = [
  "tokio",
  "tracing",
  "upwell",
+ "upwell-jobs",
+ "upwell-rpc",
 ]
 
 [[package]]
@@ -4670,6 +4672,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "upwell",
  "upwell-app",
  "upwell-core",
  "upwell-di",
@@ -4721,12 +4724,16 @@ dependencies = [
  "linkme",
  "postcard",
  "serde",
+ "serde_json",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-stream",
  "tokio-util",
  "tower",
  "tracing",
+ "trybuild",
+ "upwell",
  "upwell-app",
  "upwell-build",
  "upwell-client",
@@ -4736,6 +4743,7 @@ dependencies = [
  "upwell-dirs",
  "upwell-hooks",
  "upwell-rpc-macros",
+ "upwell-test-utils",
  "upwell-transport",
 ]
 

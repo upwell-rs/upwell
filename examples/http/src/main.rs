@@ -36,9 +36,10 @@ extern crate upwell_example_http;
 // so the bin target still compiles under `cargo build --target wasm32`).
 #[cfg(not(target_family = "wasm"))]
 mod server {
-    use upwell::axum::Stomp;
-    use upwell::axum::prelude::*;
     use upwell::prelude::*;
+    use upwell_axum::prelude::*;
+    use upwell_axum_json_ws::prelude::*;
+    use upwell_axum_stomp::Stomp;
     use upwell_example_http::auth;
 
     app! {
@@ -49,7 +50,7 @@ mod server {
             configure(_context, builder) {
                 Ok::<_, std::convert::Infallible>(
                     builder
-                        .layer(upwell::axum::axum::middleware::from_fn(
+                        .layer(upwell_axum::axum::middleware::from_fn(
                             auth::log_requests,
                         ))
                         .register_ws::<JsonWs>("/ws")

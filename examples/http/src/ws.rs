@@ -3,7 +3,8 @@
 
 use std::sync::Arc;
 
-use upwell::axum::prelude::*;
+use upwell_axum::prelude::*;
+use upwell_axum_json_ws::prelude::*;
 
 use crate::greet::{GreetResponse, Greeter, RequestTicket, TicketResponse};
 

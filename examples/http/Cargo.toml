@@ -27,7 +27,10 @@ arc-swap = { workspace = true }
 # Native (server): the full protocol stack — ws/stomp controllers, DI middleware, both HTTP client
 # backends. The binary and the server-only modules use these.
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-upwell = { path = "../..", default-features = false, features = ["axum", "cli", "tooling", "ws", "json-ws", "stomp", "multipart", "uuid", "reqwest", "hyper", "tungstenite", "tracing-subscriber", "openapi-swagger-ui"] }
+upwell = { path = "../..", features = ["tooling", "tracing-subscriber"] }
+upwell-axum = { workspace = true, features = ["ws", "multipart", "uuid", "reqwest", "hyper", "tungstenite", "tracing-subscriber", "openapi-swagger-ui", "tooling"] }
+upwell-axum-json-ws = { workspace = true, features = ["tungstenite"] }
+upwell-axum-stomp = { workspace = true, features = ["tungstenite"] }
 tokio = { workspace = true }
 tracing.workspace = true
 # The `openapi` feature makes `#[dto]`/`#[handlers]` emit `utoipa` derives/attributes, whose output
@@ -40,7 +43,9 @@ utoipa = { workspace = true }
 # published `tsify` (the default `into_wasm_abi` ABI); enable upwell's `wasm-ts` feature for the
 # newer `Ts<T>` ABI, which needs the unreleased `tsify` git master instead.
 [target.'cfg(target_family = "wasm")'.dependencies]
-upwell = { path = "../..", default-features = false, features = ["axum", "client", "reqwest", "ws", "json-ws", "stomp", "tungstenite"] }
+upwell = { path = "../..", default-features = false }
+upwell-axum = { workspace = true, features = ["client", "reqwest", "ws", "tungstenite"] }
+upwell-axum-stomp = { workspace = true, features = ["client", "tungstenite"] }
 tsify.workspace = true
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"

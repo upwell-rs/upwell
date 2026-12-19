@@ -8,7 +8,7 @@ plugin.
 ## Role
 
 A `proc-macro = true` crate holding the RPC-protocol-specific macros. Because they emit
-protocol types (`::upwell::daemon::*` or `::upwell_rpc::*`), they can't live in the
+protocol types (`::upwell_rpc::*`), they can't live in the
 protocol-agnostic `upwell-macros`, so they get their own crate built on the shared
 [`upwell-macros-core`](../macros-core) codegen via its extension seam:
 
@@ -26,12 +26,12 @@ protocol-agnostic `upwell-macros`, so they get their own crate built on the shar
 
 ## Usage
 
-Most users depend on the [`upwell`](../../README.md) facade, which re-exports these through its
-`daemon` module (via `upwell-rpc`) — you rarely name this crate directly. They arrive as
+Depend on [`upwell-rpc`](../rpc/README.md), which re-exports these — you rarely name this crate
+directly. They arrive as
 attributes on your service types:
 
 ```rust
-use upwell::daemon::{handlers, rpc, service, Payload};
+use upwell_rpc::{handlers, rpc, service, Payload};
 
 #[service(id = "notifications", version = "0.1")]
 struct Notifications;
@@ -50,8 +50,7 @@ impl Notifications {
 Built on [`upwell-macros-core`](../macros-core), reusing `expand_component`, `methods::expand`,
 `MethodArgs`, `Paths`, and the `run` parse-and-expand harness. It is re-exported by
 [`upwell-rpc`](../rpc) (`pub use upwell_rpc_macros::{handlers, rpc, service}`), which the
-`upwell` facade surfaces as `upwell::daemon`. The `facade` feature (set by the facade) switches
-the generated protocol-type root between `::upwell::daemon` and the standalone `::upwell_rpc`.
+generated protocol types are rooted at `::upwell_rpc` and core vocabulary at `::upwell`.
 
 ## Feature flags
 
@@ -59,4 +58,3 @@ the generated protocol-type root between `::upwell::daemon` and the standalone `
 |---|---|
 | `client` | Emit the generated RPC client (the `cfg!(feature = "client")` gates in `#[service]`/`#[handlers]`). Forwards to `upwell-macros-core/client`. |
 | `di-check` | Emit the compile-time dependency-injection assertions. Forwards to `upwell-macros-core/di-check`. |
-| `facade` | Root generated protocol types at the `upwell` facade (`::upwell::daemon::*`) instead of this protocol crate (`::upwell_rpc::*`). Enabled by the facade; off means standalone `upwell-rpc` is the root. Core vocabulary is always `::upwell` either way. |

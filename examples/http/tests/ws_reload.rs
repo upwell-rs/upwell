@@ -9,17 +9,19 @@ use std::sync::Arc;
 use futures::{SinkExt, StreamExt};
 use tokio::sync::Notify;
 use tokio_tungstenite::tungstenite::Message;
-use upwell::axum::prelude::*;
 use upwell::config::{ResolverChain, Toml};
 use upwell::prelude::*;
 use upwell::{AppRuntime, ConfigManager, component, config, methods};
+use upwell_axum::prelude::*;
+use upwell_axum_json_ws::prelude::*;
+use upwell_axum_stomp::prelude::*;
 use upwell_test_utils::{TempFixture, TestServer, deadline};
 
 app! {
     /// Generated host for WebSocket reload tests.
     app WebsocketReloadApplication {
         name: "ws-reload-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 
@@ -141,7 +143,7 @@ impl StompStamp {
         &self,
         _ask: StampAsk,
         Inject(connection): Inject<Arc<ConnStamp>>,
-    ) -> Result<u32, upwell::axum::CodecError> {
+    ) -> Result<u32, upwell_axum::CodecError> {
         Ok(connection.stamp.value)
     }
 }
@@ -158,7 +160,7 @@ fn parking_stomp() -> StompConfig {
 }
 
 /// A served app over a config file holding `value`, with its runtime and the config fixture.
-async fn start(value: u32) -> (TestServer<upwell::axum::Axum>, AppRuntime, TempFixture) {
+async fn start(value: u32) -> (TestServer<upwell_axum::Axum>, AppRuntime, TempFixture) {
     let fixture = TempFixture::new("upwell-http-ws-reload-");
 
     write_value(&fixture, value);
@@ -205,7 +207,7 @@ async fn commit(runtime: &AppRuntime, fixture: &TempFixture, value: u32) {
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-async fn connect(server: &TestServer<upwell::axum::Axum>) -> Socket {
+async fn connect(server: &TestServer<upwell_axum::Axum>) -> Socket {
     let (socket, _) = deadline(
         "WebSocket connect",
         tokio_tungstenite::connect_async(format!("ws://{}/ws", server.address())),
@@ -297,7 +299,7 @@ async fn a_stomp_connection_opens_on_the_generation_it_authenticated_on() {
     let (connection, ()) = tokio::join!(
         deadline(
             "STOMP connect",
-            upwell::axum::StompClientTransport::connect(&url)
+            upwell_axum_stomp::StompClientTransport::connect(&url)
         ),
         async {
             AUTHENTICATING.notified().await;

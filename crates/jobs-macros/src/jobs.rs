@@ -114,7 +114,7 @@ impl ToTokens for Jobs {
 }
 
 /// Whether a parameter type is the per-run `JobRunContext`, matched by its final path segment
-/// (`JobRunContext`, `jobs::JobRunContext`, `upwell::jobs::JobRunContext`, …). A context
+/// (`JobRunContext`, `jobs::JobRunContext`, `upwell_jobs::JobRunContext`, …). A context
 /// parameter is fed the threaded run context rather than resolved from the DI container.
 fn is_run_context(ty: &Type) -> bool {
     let Type::Path(path) = ty else {

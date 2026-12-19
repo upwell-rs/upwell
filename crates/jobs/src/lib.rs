@@ -8,7 +8,7 @@
 //! DI container on each run.
 //!
 //! ```ignore
-//! use upwell::jobs::{JobsPlugin, jobs};
+//! use upwell_jobs::{JobsPlugin, jobs};
 //! use upwell::{component, Dep};
 //!
 //! #[component]
@@ -162,6 +162,6 @@ pub use target::JobTarget;
 pub use upwell_jobs_macros::{job, jobs};
 
 /// Re-exported so `#[job]`-generated code can reach the `#[distributed_slice]` attribute
-/// through a stable path (`upwell::jobs::linkme`).
+/// through a stable path (`upwell_jobs::linkme`).
 #[doc(hidden)]
 pub use linkme;

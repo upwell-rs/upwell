@@ -9,20 +9,25 @@ help: the trait `upwell::Scope` is not implemented for `NotAScope`
   |
 4 | struct NotAScope;
   | ^^^^^^^^^^^^^^^^
-  = help: the following other types implement trait `upwell::Scope`:
-            HttpRequest
-            Session
-            WebsocketConnectionScope
-            WebsocketMessageScope
-            upwell::Singleton
-            upwell::Transient
-            upwell::scope::Connection
-            upwell::scope::Request
+help: the following other types implement trait `upwell::Scope`
+ --> tests/ui/scopes/child_not_a_scope.rs:6:1
+  |
+6 | #[scope(parents = [Root], children = [NotAScope])]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Session`
+  |
+ ::: crates/core/src/scope.rs
+  |
+  | impl Scope for Singleton {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^ `upwell::Singleton`
+...
+  | impl Scope for Transient {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^ `upwell::Transient`
 note: required by a bound in `OpensUnder`
  --> crates/app/src/runtime/opener/mod.rs
   |
   | pub trait OpensUnder<P: Scope>: Scope {}
   |                                 ^^^^^ required by this bound in `OpensUnder`
+  = note: this error originates in the attribute macro `scope` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: the trait bound `NotAScope: upwell::Scope` is not satisfied
  --> tests/ui/scopes/child_not_a_scope.rs:6:39
@@ -35,12 +40,17 @@ help: the trait `upwell::Scope` is not implemented for `NotAScope`
   |
 4 | struct NotAScope;
   | ^^^^^^^^^^^^^^^^
-  = help: the following other types implement trait `upwell::Scope`:
-            HttpRequest
-            Session
-            WebsocketConnectionScope
-            WebsocketMessageScope
-            upwell::Singleton
-            upwell::Transient
-            upwell::scope::Connection
-            upwell::scope::Request
+help: the following other types implement trait `upwell::Scope`
+ --> tests/ui/scopes/child_not_a_scope.rs:6:1
+  |
+6 | #[scope(parents = [Root], children = [NotAScope])]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Session`
+  |
+ ::: crates/core/src/scope.rs
+  |
+  | impl Scope for Singleton {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^ `upwell::Singleton`
+...
+  | impl Scope for Transient {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^ `upwell::Transient`
+  = note: this error originates in the attribute macro `scope` (in Nightly builds, run with -Z macro-backtrace for more info)

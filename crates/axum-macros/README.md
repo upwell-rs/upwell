@@ -7,7 +7,7 @@ Part of the [Upwell](../../README.md) framework — the proc-macro companion to 
 ## Role
 
 This crate owns the axum/HTTP macro surface. It exists as a separate crate from the core
-`upwell-macros` because its generated code names plugin types under `::upwell::axum::*` (the
+`upwell-macros` because its generated code names plugin types under `::upwell_axum::*` (the
 HTTP protocol), which the protocol-agnostic core must not depend on. It provides:
 
 - `#[controller]` — a **router component**: a `#[component]` (field-injected singleton) plus a
@@ -26,12 +26,12 @@ HTTP protocol), which the protocol-agnostic core must not depend on. It provides
 
 ## Usage
 
-Most users depend on the [`upwell`](../../README.md) facade, which re-exports these macros through
-`upwell-axum` under `upwell::axum` — you never name this crate directly. Enable the `axum`
-feature and use the attributes on your controllers.
+Depend on [`upwell-axum`](../axum/README.md), which re-exports these macros — you never name this
+crate directly — next to the [`upwell`](../../README.md) core. Use the attributes on your
+controllers.
 
 ```rust
-use upwell::axum::prelude::*;
+use upwell_axum::prelude::*;
 
 #[dto]
 pub struct Greeting { pub message: String }
@@ -53,9 +53,8 @@ impl GreetController {
 A `proc-macro = true` crate built on `upwell-macros-core` (which supplies `MethodArgs`, `Paths`,
 `run`, `expand_component`, and the shared method codegen). It is a direct dependency of
 `upwell-axum`, which re-exports every macro at its crate root; the core macros (`app!`,
-`#[component]`, …) come from `upwell` instead. `axum_paths()` selects the generated protocol-type
-root: `::upwell::axum` under the `facade` feature, else the standalone `::upwell_axum` — while
-core vocabulary is always rooted at `::upwell` either way.
+`#[component]`, …) come from `upwell` instead. `axum_paths()` roots the generated protocol types at `::upwell_axum`
+and core vocabulary at `::upwell`.
 
 ## Feature flags
 
@@ -66,4 +65,3 @@ core vocabulary is always rooted at `::upwell` either way.
 | `tungstenite` | Pure codegen signal that the WS transport is available, so STOMP `#[topics]`/`#[message]` codegen may emit the wasm binding over `StompClientTransport`. Implies `client`. |
 | `wasm-ts` | Opt into the newer `tsify` `Ts<T>` wasm ABI: `#[dto]` derives plain `Tsify` and the client marshals via `Ts<T>` (needs unreleased `tsify`). |
 | `di-check` | Emit compile-time DI assertions (forwarded to `upwell-macros-core`). |
-| `facade` | Root generated protocol types at `::upwell::axum::*` (set by the `upwell` facade) instead of the standalone `::upwell_axum::*`. |

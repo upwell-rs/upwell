@@ -126,7 +126,7 @@ impl PreparedProtocol for PreparedRpc {
         ))
     }
 
-    #[cfg(feature = "tooling")]
+    #[cfg(upwell_tooling)]
     fn tooling(&self, contributions: &mut upwell_app::ToolingContributions) {
         use std::collections::BTreeMap;
 
@@ -278,7 +278,7 @@ impl PreparedProtocol for PreparedRpc {
     }
 }
 
-#[cfg(feature = "tooling")]
+#[cfg(upwell_tooling)]
 fn operation_kind(kind: crate::OperationKind) -> &'static str {
     match kind {
         crate::OperationKind::Unary => "unary",

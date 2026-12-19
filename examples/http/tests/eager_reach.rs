@@ -6,16 +6,19 @@
 
 use std::sync::Arc;
 
-use upwell::axum::prelude::*;
-use upwell::axum::{CodecError, StompAuthenticationError};
 use upwell::prelude::*;
+use upwell_axum::CodecError;
+use upwell_axum::prelude::*;
+use upwell_axum_json_ws::prelude::*;
+use upwell_axum_stomp::StompAuthenticationError;
+use upwell_axum_stomp::prelude::*;
 use upwell_test_utils::TestEnvironment;
 
 app! {
     /// Generated host for the eager-reach test.
     app EagerReachApplication {
         name: "eager-reach-test",
-        protocol: upwell::axum::Axum,
+        protocol: upwell_axum::Axum,
     }
 }
 
