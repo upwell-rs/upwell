@@ -414,7 +414,7 @@ its `master` are asked for when T1 is done.
   upwell-di files above and `Cargo.toml`; approach: Approach "upwell-di"; done when:
   `just test` and `cargo clippy --workspace --all-targets --all-features` pass, and
   `cargo public-api -p upwell-di` (or a diff of `cargo doc` items) shows no change
-- [ ] **T7 — upwell-client bridges upwell-format** — tier: standard; depends on: T4, T6;
+- [x] **T7 — upwell-client bridges upwell-format** — tier: standard; depends on: T4, T6;
   files: the upwell-client files above and `src/lib.rs`; approach: Approach "upwell-client";
   tests in `crates/client/src/codec/tests.rs`: a `FormatTransport` with `Format = Json`
   encodes and decodes through `Encodes` / `Decodes`; a hand-written `Encodes` impl on another
