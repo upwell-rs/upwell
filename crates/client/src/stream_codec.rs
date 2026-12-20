@@ -36,6 +36,7 @@ use crate::status::{PredefinedCode, StatusCode};
 /// A failure encoding a stream item into a wire frame. Carries the `StatusCode`
 /// and body the terminating `StreamError` frame will report, mirroring the
 /// handler-side error currency so a custom codec can classify its own failures.
+#[must_use]
 #[derive(Debug, Clone)]
 pub struct StreamEncodeError {
     pub code: StatusCode,
@@ -55,7 +56,6 @@ impl StreamEncodeError {
     }
 
     /// Attach the underlying cause, returned by [`Error::source`].
-    #[must_use]
     pub fn with_source(mut self, source: impl Error + Send + Sync + 'static) -> Self {
         self.source = Some(Arc::new(source));
 
@@ -80,6 +80,7 @@ impl Error for StreamEncodeError {
 }
 
 /// A failure decoding a wire frame back into a stream item.
+#[must_use]
 #[derive(Debug, Clone)]
 pub struct StreamDecodeError {
     pub message: String,
@@ -97,7 +98,6 @@ impl StreamDecodeError {
 
     /// Attach the underlying cause, returned by [`Error::source`]. The message is not
     /// changed; include the cause in it if it should be shown.
-    #[must_use]
     pub fn with_source(mut self, source: impl Error + Send + Sync + 'static) -> Self {
         self.source = Some(Arc::new(source));
 

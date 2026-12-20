@@ -18,6 +18,7 @@ use crate::status::{PredefinedCode, StatusCode};
 
 /// A body encode/decode failure. Carries a [`StatusCode`] (so a server can map it onto an
 /// error response — a decode failure is `BadInput`) and a human-readable message.
+#[must_use]
 #[derive(Debug, Clone)]
 pub struct CodecError {
     pub code: StatusCode,
