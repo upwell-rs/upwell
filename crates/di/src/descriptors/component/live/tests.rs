@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::cell::race;
+use super::race;
 use super::*;
 use crate::descriptors::component::Injectable;
 use crate::test_support::measure;

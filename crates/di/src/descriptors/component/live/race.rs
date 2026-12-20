@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 /// Where a hook runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in super::super) enum Point {
+pub(super) enum Point {
     /// In a publish attempt, after it read the cell and before it publishes.
     BeforePublish,
     /// In the first rebind, after its publish won and before the root keeps the displaced
@@ -21,7 +21,7 @@ thread_local! {
 }
 
 /// Runs `hook` once, the next time this thread reaches `point`.
-pub(in super::super) fn at_next(point: Point, hook: impl FnOnce() + 'static) {
+pub(super) fn at_next(point: Point, hook: impl FnOnce() + 'static) {
     HOOK.with(|slot| *slot.borrow_mut() = Some((point, Box::new(hook))));
 }
 

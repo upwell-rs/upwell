@@ -4,6 +4,8 @@
 mod cell;
 mod erased;
 mod handle;
+#[cfg(test)]
+mod race;
 
 pub use erased::{LiveCell, LiveRebind};
 pub use handle::{Dep, Live, LiveRef};

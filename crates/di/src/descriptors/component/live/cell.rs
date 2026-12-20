@@ -191,7 +191,7 @@ impl<T: ?Sized> CellMeta<T> {
 /// root the cell was created for. `displaced` holds the instance alive until then.
 fn keep_for_root<T: ?Sized>(displaced: &Published<T, CellMeta<T>>) {
     #[cfg(test)]
-    race::run(race::Point::BeforeKeep);
+    super::race::run(super::race::Point::BeforeKeep);
 
     if let Some(root) = displaced.meta().root.as_ref().and_then(Weak::upgrade) {
         root.rebound_instance
@@ -203,8 +203,5 @@ fn keep_for_root<T: ?Sized>(displaced: &Published<T, CellMeta<T>>) {
 /// publish in exactly that window; outside tests it does nothing.
 fn before_publish() {
     #[cfg(test)]
-    race::run(race::Point::BeforePublish);
+    super::race::run(super::race::Point::BeforePublish);
 }
-
-#[cfg(test)]
-pub(super) mod race;
