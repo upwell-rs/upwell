@@ -10,6 +10,8 @@
 //! bounds exactly the one it needs: a client encodes requests and decodes responses; a server
 //! does the reverse.
 
+use std::sync::Arc;
+
 use upwell_format::{Decode, Encode, Format, FormatError, FormatErrorKind};
 
 use crate::status::{PredefinedCode, StatusCode};
@@ -20,6 +22,7 @@ use crate::status::{PredefinedCode, StatusCode};
 pub struct CodecError {
     pub code: StatusCode,
     pub message: String,
+    source: Option<Arc<FormatError>>,
 }
 
 impl CodecError {
@@ -29,6 +32,7 @@ impl CodecError {
         Self {
             code: StatusCode::from(PredefinedCode::BadInput),
             message: message.into(),
+            source: None,
         }
     }
 
@@ -37,6 +41,7 @@ impl CodecError {
         Self {
             code: StatusCode::from(PredefinedCode::Internal),
             message: message.into(),
+            source: None,
         }
     }
 }
@@ -47,7 +52,11 @@ impl std::fmt::Display for CodecError {
     }
 }
 
-impl std::error::Error for CodecError {}
+impl std::error::Error for CodecError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.source.as_deref().map(|e| e as _)
+    }
+}
 
 /// A protocol can encode a `T` (a request, response, or stream item) into a wire body.
 /// Implemented by a protocol for the message types it supports.
@@ -66,13 +75,19 @@ impl From<FormatError> for CodecError {
     /// never contains the payload.
     fn from(error: FormatError) -> Self {
         let message = error.to_string();
+        let bad_input = matches!(
+            error.kind(),
+            FormatErrorKind::Syntax | FormatErrorKind::Data | FormatErrorKind::Unsupported
+        );
+        let mut mapped = if bad_input {
+            Self::bad_input(message)
+        } else {
+            Self::internal(message)
+        };
 
-        match error.kind() {
-            FormatErrorKind::Syntax | FormatErrorKind::Data | FormatErrorKind::Unsupported => {
-                Self::bad_input(message)
-            }
-            _ => Self::internal(message),
-        }
+        mapped.source = Some(Arc::new(error));
+
+        mapped
     }
 }
 
@@ -93,7 +108,13 @@ where
     P::Format: Encode<T>,
 {
     fn encode(&self, value: T) -> Result<Vec<u8>, CodecError> {
-        <P::Format as Encode<T>>::encode(&value).map_err(CodecError::from)
+        // An encode failure is the local side's fault, whatever kind the format reports.
+        <P::Format as Encode<T>>::encode(&value).map_err(|error| {
+            let mut mapped = CodecError::internal(error.to_string());
+            mapped.source = Some(Arc::new(error));
+
+            mapped
+        })
     }
 }
 

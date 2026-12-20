@@ -1,4 +1,4 @@
-//! Test-only hooks that land a racing publish at a fixed point of a [`SwapCell`](super::SwapCell)
+//! Test-only hooks that land a racing publish at a fixed point of a [`SwapCell`](super::cell::SwapCell)
 //! publish, so the races they cover have deterministic tests.
 
 use std::cell::RefCell;

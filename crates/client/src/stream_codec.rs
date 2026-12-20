@@ -16,13 +16,15 @@
 //! terminal handling.
 //!
 //! A blanket [`StreamEncode`] covers every `Serialize` type and a blanket
-//! [`StreamDecode`] every `DeserializeOwned` type, both via `postcard`, so
+//! [`StreamDecode`] every `DeserializeOwned` type, via upwell-format's `Postcard` format, so
 //! ordinary items stream with zero boilerplate. A type wanting a custom format
 //! implements the relevant trait directly — and is then not `Serialize` /
 //! `DeserializeOwned`, so it does not overlap the blanket (the same coherence
 //! dance as `Responder`/`ResponseError`).
 
+use std::error::Error;
 use std::fmt;
+use std::sync::Arc;
 
 use futures::{Stream, StreamExt};
 use serde::Serialize;
@@ -38,6 +40,7 @@ use crate::status::{PredefinedCode, StatusCode};
 pub struct StreamEncodeError {
     pub code: StatusCode,
     pub body: Vec<u8>,
+    source: Option<Arc<dyn Error + Send + Sync>>,
 }
 
 impl StreamEncodeError {
@@ -47,7 +50,16 @@ impl StreamEncodeError {
         Self {
             code: StatusCode::from(PredefinedCode::Internal),
             body: Vec::new(),
+            source: None,
         }
+    }
+
+    /// Attach the underlying cause, returned by [`Error::source`].
+    #[must_use]
+    pub fn with_source(mut self, source: impl Error + Send + Sync + 'static) -> Self {
+        self.source = Some(Arc::new(source));
+
+        self
     }
 }
 
@@ -61,19 +73,49 @@ impl fmt::Display for StreamEncodeError {
     }
 }
 
-impl std::error::Error for StreamEncodeError {}
-
-/// A failure decoding a wire frame back into a stream item.
-#[derive(Debug, Clone)]
-pub struct StreamDecodeError(pub String);
-
-impl fmt::Display for StreamDecodeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "stream item decode failed: {}", self.0)
+impl Error for StreamEncodeError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.source.as_deref().map(|e| e as _)
     }
 }
 
-impl std::error::Error for StreamDecodeError {}
+/// A failure decoding a wire frame back into a stream item.
+#[derive(Debug, Clone)]
+pub struct StreamDecodeError {
+    pub message: String,
+    source: Option<Arc<dyn Error + Send + Sync>>,
+}
+
+impl StreamDecodeError {
+    /// A decode failure with only a message.
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            source: None,
+        }
+    }
+
+    /// Attach the underlying cause, returned by [`Error::source`]. The message is not
+    /// changed; include the cause in it if it should be shown.
+    #[must_use]
+    pub fn with_source(mut self, source: impl Error + Send + Sync + 'static) -> Self {
+        self.source = Some(Arc::new(source));
+
+        self
+    }
+}
+
+impl fmt::Display for StreamDecodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "stream item decode failed: {}", self.message)
+    }
+}
+
+impl Error for StreamDecodeError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.source.as_deref().map(|e| e as _)
+    }
+}
 
 /// The send half of a stream item's wire format: how an item becomes frame bytes.
 ///
@@ -121,7 +163,8 @@ where
     T: Serialize,
 {
     fn encode(&self) -> Result<Vec<u8>, StreamEncodeError> {
-        <Postcard as Encode<T>>::encode(self).map_err(|_| StreamEncodeError::internal())
+        <Postcard as Encode<T>>::encode(self)
+            .map_err(|e| StreamEncodeError::internal().with_source(e))
     }
 }
 
@@ -130,6 +173,16 @@ where
     T: DeserializeOwned,
 {
     fn decode(bytes: &[u8]) -> Result<Self, StreamDecodeError> {
-        <Postcard as Decode<T>>::decode(bytes).map_err(|e| StreamDecodeError(e.to_string()))
+        <Postcard as Decode<T>>::decode(bytes).map_err(|e| {
+            let message = match e.source() {
+                Some(cause) => format!("{e}: {cause}"),
+                None => e.to_string(),
+            };
+
+            StreamDecodeError::new(message).with_source(e)
+        })
     }
 }
+
+#[cfg(test)]
+mod tests;
