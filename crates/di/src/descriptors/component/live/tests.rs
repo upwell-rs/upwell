@@ -1,4 +1,8 @@
+use std::sync::Arc;
+
+use super::cell::race;
 use super::*;
+use crate::descriptors::component::Injectable;
 use crate::test_support::measure;
 
 fn fixed() -> (Arc<u32>, Live<u32>) {
@@ -63,17 +67,26 @@ fn an_alias_keeps_the_storage_kind_of_its_instance() {
     );
 }
 
-/// A root slot holding `7`, a consumer's `Dep` sharing its cell, and the cell's rebind to `8`.
-fn rebound_root() -> (Live<u32>, Dep<u32>, Arc<u32>) {
+/// A root slot holding `7`, the instance it was built with, and a prepared rebind of its cell
+/// to `8`.
+fn root_with_pending_rebind() -> (Live<u32>, Arc<u32>, LiveRebind) {
     let built = Arc::new(7);
     let root = <Arc<u32> as Injectable>::into_stored(Arc::clone(&built));
-    let consumer = <Dep<u32> as Injectable>::from_stored(&root);
     let held = <Arc<u32> as Injectable>::live_cell(&root).expect("a root slot has a cell");
     let next = LiveCell::of(&Live::new(Arc::new(8_u32)));
+    let rebind = held
+        .rebind_to(&next)
+        .expect("both cells hold the same type");
 
-    held.rebind_to(&next)
-        .expect("both cells hold the same type")
-        .commit();
+    (root, built, rebind)
+}
+
+/// A root slot holding `7`, a consumer's `Dep` sharing its cell, and the cell's rebind to `8`.
+fn rebound_root() -> (Live<u32>, Dep<u32>, Arc<u32>) {
+    let (root, built, rebind) = root_with_pending_rebind();
+    let consumer = <Dep<u32> as Injectable>::from_stored(&root);
+
+    rebind.commit();
 
     (root, consumer, built)
 }
@@ -194,14 +207,40 @@ fn a_replace_after_a_rebind_keeps_the_root_on_its_own_instance() {
 }
 
 #[test]
+fn a_replace_racing_a_rebind_keeps_the_rebound_flag() {
+    let (root, built, rebind) = root_with_pending_rebind();
+    let consumer = <Dep<u32> as Injectable>::from_stored(&root);
+
+    race::before_next_publish(move || rebind.commit());
+    consumer.replace(Arc::new(9));
+
+    assert!(
+        Arc::ptr_eq(&<Arc<u32> as Injectable>::from_stored(&root), &built),
+        "the replace that lost to the rebind republishes with the rebound flag"
+    );
+    assert_eq!(*consumer.get(), 9, "the replace lands after the rebind");
+}
+
+#[test]
+fn a_rebind_keeps_the_instance_its_publish_displaced() {
+    let (root, _, rebind) = root_with_pending_rebind();
+    let consumer = <Dep<u32> as Injectable>::from_stored(&root);
+    let replaced = Arc::new(9_u32);
+    let racing = (consumer.clone(), Arc::clone(&replaced));
+
+    race::before_next_publish(move || racing.0.replace(racing.1));
+    rebind.commit();
+
+    assert!(
+        Arc::ptr_eq(&<Arc<u32> as Injectable>::from_stored(&root), &replaced),
+        "the root keeps the instance of the replace that landed before the rebind's publish"
+    );
+    assert_eq!(*consumer.get(), 8, "the rebind lands after the replace");
+}
+
+#[test]
 fn a_rebind_racing_replaces_is_never_lost() {
-    let built = Arc::new(7_u32);
-    let root = <Arc<u32> as Injectable>::into_stored(Arc::clone(&built));
-    let held = <Arc<u32> as Injectable>::live_cell(&root).expect("a root slot has a cell");
-    let next = LiveCell::of(&Live::new(Arc::new(8_u32)));
-    let rebind = held
-        .rebind_to(&next)
-        .expect("both cells hold the same type");
+    let (root, _, rebind) = root_with_pending_rebind();
 
     std::thread::scope(|scope| {
         for writer in 0..4_u32 {
@@ -246,12 +285,11 @@ fn cells_of_different_slots_are_told_apart() {
 
 #[test]
 fn a_dyn_trait_live_fits_inline_storage() {
-    assert!(size_of::<Live<dyn std::fmt::Display + Send + Sync>>() <= size_of::<[usize; 3]>());
-
     let live: Live<dyn std::fmt::Display + Send + Sync> = Live::new(Arc::new(7_u32));
 
     live.replace(Arc::new("eight"));
 
+    assert!(size_of::<Live<dyn std::fmt::Display + Send + Sync>>() <= size_of::<[usize; 3]>());
     assert_eq!(live.get().to_string(), "eight");
     assert_eq!(live.snapshot().to_string(), "eight");
 }

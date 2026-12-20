@@ -1,7 +1,5 @@
-//! The live slot primitive behind `Dep<T>`, and the type-erased cell handles runtime
-//! transitions use to republish the slots retained consumers hold.
+//! [`Live<T>`], the slot handle behind `Dep<T>`, and the [`LiveRef`] guard its reads return.
 
-use std::any::Any;
 use std::fmt;
 use std::marker::PhantomData;
 use std::ops::Deref;
@@ -9,10 +7,9 @@ use std::sync::Arc;
 
 use upwell_live::LiveGuard;
 
-use self::cell::{CellMeta, RootSlot, SwapCell};
-use super::Injectable;
-
-mod cell;
+use super::cell::{CellMeta, RootSlot, SwapCell};
+use super::erased::LiveCell;
+use crate::descriptors::component::Injectable;
 
 /// A shared, swappable cell holding the current `Arc<T>` instance — the interior
 /// mutability primitive behind [`Dep<T>`] (and `Cfg<T>` in the config layer).
@@ -120,21 +117,35 @@ impl<T: ?Sized + Send + Sync + 'static> Live<T> {
     /// debug builds report and release builds ignore.
     pub fn replace(&self, value: Arc<T>) {
         match self.swap_cell() {
-            Some(cell) => cell.publish(&value, false),
+            Some(cell) => cell.replace(&value),
             None => debug_assert!(false, "a fixed slot's storage was replaced"),
         }
     }
 
     /// Publishes a later generation's instance into a cell a transition rebinds, so the root
     /// slot over it keeps reading the instance the cell held until then.
-    fn rebind(&self, value: Arc<T>) {
+    pub(super) fn rebind(&self, value: Arc<T>) {
         match self.swap_cell() {
             Some(cell) => cell.rebind(&value),
             None => debug_assert!(false, "a fixed slot's storage was rebound"),
         }
     }
 
-    fn swap_cell(&self) -> Option<&SwapCell<T>> {
+    /// Whether both handles share one cell, or are the same fixed instance.
+    pub(super) fn shares_cell_with(&self, other: &Self) -> bool {
+        match (self.swap_cell(), other.swap_cell()) {
+            (Some(cell), Some(other)) => cell.ptr_eq(other),
+            (None, None) => match (&self.inner, &other.inner) {
+                (Slot::Fixed(value), Slot::Fixed(other)) => Arc::ptr_eq(value, other),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// The cell this slot shares, created for a root's slot on the first call. A fixed slot
+    /// has none.
+    pub(super) fn swap_cell(&self) -> Option<&SwapCell<T>> {
         match &self.inner {
             Slot::Swappable(cell) => Some(cell),
             Slot::Rooted(slot) => Some(slot.cell()),
@@ -264,105 +275,3 @@ impl<T: ?Sized + Send + Sync + 'static> Injectable for Arc<T> {
         stored.cell()
     }
 }
-
-/// A type-erased handle onto one shared [`Live<T>`] cell.
-///
-/// Runtime transitions use it to republish the exact cell a retained consumer's
-/// `Dep<T>` field shares, without knowing `T`. Cloning the handle shares the cell.
-#[doc(hidden)]
-#[derive(Clone)]
-pub struct LiveCell {
-    cell: Arc<dyn ErasedLive>,
-}
-
-/// One prepared, infallible republication of a [`LiveCell`].
-///
-/// Preparing it is the only fallible step; [`commit`](Self::commit) only swaps the
-/// cell's value, so it can run inside a terminal publication. Dropping it without
-/// committing leaves the cell untouched.
-#[doc(hidden)]
-pub struct LiveRebind {
-    commit: Box<dyn FnOnce() + Send>,
-}
-
-/// The typed operations a [`LiveCell`] erases.
-trait ErasedLive: Send + Sync {
-    fn as_any(&self) -> &dyn Any;
-
-    fn rebind_from(&self, source: &dyn Any) -> Option<LiveRebind>;
-
-    fn same_cell(&self, other: &dyn Any) -> bool;
-}
-
-impl<T: ?Sized + Send + Sync + 'static> ErasedLive for Live<T> {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn rebind_from(&self, source: &dyn Any) -> Option<LiveRebind> {
-        let value = source.downcast_ref::<Live<T>>()?.snapshot();
-        let cell = self.cell().map(|_| self.clone())?;
-
-        Some(LiveRebind {
-            commit: Box::new(move || cell.rebind(value)),
-        })
-    }
-
-    fn same_cell(&self, other: &dyn Any) -> bool {
-        let Some(other) = other.downcast_ref::<Live<T>>() else {
-            return false;
-        };
-
-        match (self.swap_cell(), other.swap_cell()) {
-            (Some(cell), Some(other)) => cell.ptr_eq(other),
-            (None, None) => match (&self.inner, &other.inner) {
-                (Slot::Fixed(value), Slot::Fixed(other)) => Arc::ptr_eq(value, other),
-                _ => false,
-            },
-            _ => false,
-        }
-    }
-}
-
-impl LiveCell {
-    /// A handle onto the cell `live` shares.
-    pub fn of<T: ?Sized + Send + Sync + 'static>(live: &Live<T>) -> Self {
-        Self {
-            cell: Arc::new(live.clone()),
-        }
-    }
-
-    /// Prepares republishing this cell with the value `source` currently holds.
-    ///
-    /// `None` when the two cells hold different types.
-    pub fn rebind_to(&self, source: &LiveCell) -> Option<LiveRebind> {
-        self.cell.rebind_from(source.cell.as_any())
-    }
-
-    /// Whether both handles share one underlying cell.
-    pub fn same_cell(&self, other: &LiveCell) -> bool {
-        self.cell.same_cell(other.cell.as_any())
-    }
-}
-
-impl fmt::Debug for LiveCell {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LiveCell").finish_non_exhaustive()
-    }
-}
-
-impl LiveRebind {
-    /// Publishes the prepared value into the cell.
-    pub fn commit(self) {
-        (self.commit)();
-    }
-}
-
-impl fmt::Debug for LiveRebind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LiveRebind").finish_non_exhaustive()
-    }
-}
-
-#[cfg(test)]
-mod tests;
