@@ -179,3 +179,79 @@ fn a_root_slot_allocates_its_cell_only_for_a_dep() {
         "the first Dep allocates the shared cell and its swappable instance"
     );
 }
+
+#[test]
+fn a_replace_after_a_rebind_keeps_the_root_on_its_own_instance() {
+    let (root, consumer, built) = rebound_root();
+
+    consumer.replace(Arc::new(10));
+
+    assert!(
+        Arc::ptr_eq(&<Arc<u32> as Injectable>::from_stored(&root), &built),
+        "a later replace carries the rebound flag forward"
+    );
+    assert_eq!(*consumer.get(), 10);
+}
+
+#[test]
+fn a_rebind_racing_replaces_is_never_lost() {
+    let built = Arc::new(7_u32);
+    let root = <Arc<u32> as Injectable>::into_stored(Arc::clone(&built));
+    let held = <Arc<u32> as Injectable>::live_cell(&root).expect("a root slot has a cell");
+    let next = LiveCell::of(&Live::new(Arc::new(8_u32)));
+    let rebind = held
+        .rebind_to(&next)
+        .expect("both cells hold the same type");
+
+    std::thread::scope(|scope| {
+        for writer in 0..4_u32 {
+            let consumer = <Dep<u32> as Injectable>::from_stored(&root);
+
+            scope.spawn(move || {
+                for step in 0..1_000 {
+                    consumer.replace(Arc::new(100 + writer * 1_000 + step));
+                }
+            });
+        }
+
+        scope.spawn(move || rebind.commit());
+    });
+
+    let own = <Arc<u32> as Injectable>::from_stored(&root);
+    let latest = <Dep<u32> as Injectable>::from_stored(&root).snapshot();
+
+    assert!(
+        !Arc::ptr_eq(&own, &latest),
+        "the root reads its own instance, not the cell's latest, so no replace dropped the flag"
+    );
+    assert_ne!(*own, 8, "the root never reads the rebind's instance");
+}
+
+#[test]
+fn cells_of_different_slots_are_told_apart() {
+    let root = <Arc<u32> as Injectable>::into_stored(Arc::new(7));
+    let held = <Arc<u32> as Injectable>::live_cell(&root).expect("a root slot has a cell");
+    let shared = <Dep<u32> as Injectable>::live_cell(&<Dep<u32> as Injectable>::from_stored(&root))
+        .expect("a Dep has a cell");
+    let other = LiveCell::of(&Live::new(Arc::new(7_u32)));
+    let other_type = LiveCell::of(&Live::new(Arc::new(7_u64)));
+
+    assert!(
+        held.same_cell(&shared),
+        "a Dep read from a root shares its cell"
+    );
+    assert!(!held.same_cell(&other));
+    assert!(!held.same_cell(&other_type));
+}
+
+#[test]
+fn a_dyn_trait_live_fits_inline_storage() {
+    assert!(size_of::<Live<dyn std::fmt::Display + Send + Sync>>() <= size_of::<[usize; 3]>());
+
+    let live: Live<dyn std::fmt::Display + Send + Sync> = Live::new(Arc::new(7_u32));
+
+    live.replace(Arc::new("eight"));
+
+    assert_eq!(live.get().to_string(), "eight");
+    assert_eq!(live.snapshot().to_string(), "eight");
+}

@@ -31,6 +31,7 @@ rayon = ["dep:rayon"]
 upwell-core = { workspace = true }
 upwell-hooks = { workspace = true }
 arc-swap = { workspace = true }
+upwell-live = { workspace = true }
 linkme = { workspace = true }
 inventory = { workspace = true }
 tokio = { workspace = true }
