@@ -409,7 +409,7 @@ its `master` are asked for when T1 is done.
   files: the aquifer files above; approach: Approach "aquifer"; branch
   `feat/reload/523/upwell-utils` on `release/stable-api`; done when: aquifer's `just check`
   passes and `rg 'struct (Secret|Live)\b' src` in aquifer finds nothing
-- [ ] **T6 — upwell-di stores its swappable cells in upwell-live** — tier: senior (cell
+- [x] **T6 — upwell-di stores its swappable cells in upwell-live** — tier: senior (cell
   internals, `?Sized` storage and the inline `StoredValue` size); depends on: T4; files: the
   upwell-di files above and `Cargo.toml`; approach: Approach "upwell-di"; done when:
   `just test` and `cargo clippy --workspace --all-targets --all-features` pass, and
