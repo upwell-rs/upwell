@@ -1,7 +1,7 @@
 //! The cells behind a [`Live<T>`](super::Live): the swappable cell `Dep<T>` handles share, and
 //! a root's slot over one.
 
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 
 use upwell_live::{Published, Publisher};
 
@@ -12,13 +12,15 @@ pub(super) struct SwapCell<T: ?Sized> {
     pub(super) reader: upwell_live::Live<T, CellMeta<T>>,
 }
 
-/// What a [`SwapCell`] publishes with each instance: whether a transition has republished the
-/// cell, and the root slot it was created for, if any.
+/// What a [`SwapCell`] publishes with each instance: the instance the first transition that
+/// republished the cell displaced, once one has, and the root slot the cell was created for, if
+/// any.
 ///
-/// Publishing it with the instance means a read sees an instance and the flag of one publish,
-/// and every later publish carries both forward.
+/// Publishing it with the instance means a read sees an instance and the rebound state of one
+/// publish, and every later publish carries both forward. Both are weak, so the cell keeps
+/// neither the root nor the displaced instance alive.
 pub(super) struct CellMeta<T: ?Sized> {
-    pub(super) rebound: bool,
+    rebound_from: Option<Weak<T>>,
     root: Option<Weak<RootSlot<T>>>,
 }
 
@@ -32,13 +34,9 @@ pub(super) struct CellMeta<T: ?Sized> {
 /// held when the transition rebound it, so a `Dep::replace` made before it stays visible. The
 /// root holds both instances and the cell only refers back to the root, so they are released
 /// with the root, not with the consumer holding the cell.
-///
-/// `rebound_instance` is a lock rather than a once-cell because a rebind overwrites it on each
-/// attempt until its publish wins: holding the lock across the attempts makes the instance the
-/// root keeps the one the winning publish displaced.
 pub(super) struct RootSlot<T: ?Sized> {
     pub(super) instance: Arc<T>,
-    rebound_instance: Mutex<Option<Arc<T>>>,
+    rebound_instance: OnceLock<Arc<T>>,
     pub(super) cell: OnceLock<SwapCell<T>>,
 }
 
@@ -47,7 +45,7 @@ impl<T: ?Sized> RootSlot<T> {
     pub(super) fn new(instance: Arc<T>) -> Arc<Self> {
         Arc::new(Self {
             instance,
-            rebound_instance: Mutex::new(None),
+            rebound_instance: OnceLock::new(),
             cell: OnceLock::new(),
         })
     }
@@ -58,19 +56,17 @@ impl<T: ?Sized> RootSlot<T> {
             .get_or_init(|| SwapCell::new(Arc::clone(&self.instance), Some(Arc::downgrade(self))))
     }
 
-    /// The instance reads through this root return once its cell is rebound.
-    pub(super) fn own_instance(&self) -> Arc<T> {
-        let rebound = self.lock_rebound_instance();
-
-        Arc::clone(rebound.as_ref().unwrap_or(&self.instance))
-    }
-
-    /// The instance a rebind keeps for this root. Every write leaves it whole, so a poisoned
-    /// lock still holds a valid value.
-    fn lock_rebound_instance(&self) -> MutexGuard<'_, Option<Arc<T>>> {
+    /// The instance reads through this root return once its cell is rebound, given the
+    /// instance the rebind displaced.
+    ///
+    /// The rebind keeps that instance in the root only after its publish wins, so a read in
+    /// between finds it through `displaced`, which the rebind holds alive until it has kept it.
+    pub(super) fn own_instance(&self, displaced: &Weak<T>) -> Arc<T> {
         self.rebound_instance
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .get()
+            .cloned()
+            .or_else(|| displaced.upgrade())
+            .unwrap_or_else(|| Arc::clone(&self.instance))
     }
 }
 
@@ -79,7 +75,7 @@ impl<T: ?Sized> SwapCell<T> {
         let publisher = Publisher::new(
             value,
             CellMeta {
-                rebound: false,
+                rebound_from: None,
                 root,
             },
         );
@@ -105,32 +101,20 @@ impl<T: ?Sized> SwapCell<T> {
     /// Republishes the cell for a transition, so the root slot it was created for keeps
     /// reading the instance the cell held until then.
     ///
-    /// Each attempt keeps the instance of the record it read in the root before it publishes,
-    /// and the root's lock is held until one wins, so the root keeps the instance the winning
-    /// publish displaced and a read that sees the flag also sees it. Once the cell is rebound,
-    /// the root keeps the instance of the first rebind.
+    /// The publish that first marks the cell rebound records, weakly, the instance of the
+    /// record it displaced, and only then keeps that instance in the root, so no lock is held
+    /// while publishing. A later rebind leaves the instance the first one kept.
     pub(super) fn rebind(&self, value: &Arc<T>) {
-        let root = self
-            .reader
-            .current()
-            .meta()
-            .root
-            .as_ref()
-            .and_then(Weak::upgrade);
-        let mut kept = root.as_deref().map(RootSlot::lock_rebound_instance);
-
         loop {
             let current = self.reader.current();
 
-            if let Some(kept) = kept.as_mut()
-                && !current.meta().rebound
-            {
-                **kept = Some(Arc::clone(current.value()));
-            }
-
             before_publish();
 
-            if self.publish_after(&current, value, current.meta().rebound()) {
+            if self.publish_after(&current, value, current.meta().rebound_by(current.value())) {
+                if current.meta().rebound_from.is_none() {
+                    keep_for_root(&current);
+                }
+
                 return;
             }
         }
@@ -177,20 +161,41 @@ impl<T: ?Sized> Clone for SwapCell<T> {
 }
 
 impl<T: ?Sized> CellMeta<T> {
+    /// The instance the first rebind of the cell displaced, once one has published.
+    pub(super) fn rebound_from(&self) -> Option<&Weak<T>> {
+        self.rebound_from.as_ref()
+    }
+
     /// The metadata of the next publish of a replace: this record's, carried forward.
     fn carried(&self) -> Self {
         Self {
-            rebound: self.rebound,
+            rebound_from: self.rebound_from.clone(),
             root: self.root.clone(),
         }
     }
 
-    /// The metadata of the next publish of a rebind: this record's root, marked rebound.
-    fn rebound(&self) -> Self {
+    /// The metadata of the next publish of a rebind that displaces `displaced`: this record's
+    /// root, marked rebound from `displaced` unless an earlier rebind already marked it.
+    fn rebound_by(&self, displaced: &Arc<T>) -> Self {
         Self {
-            rebound: true,
+            rebound_from: self
+                .rebound_from
+                .clone()
+                .or_else(|| Some(Arc::downgrade(displaced))),
             root: self.root.clone(),
         }
+    }
+}
+
+/// Keeps the instance of `displaced`, the record the first rebind's publish displaced, in the
+/// root the cell was created for. `displaced` holds the instance alive until then.
+fn keep_for_root<T: ?Sized>(displaced: &Published<T, CellMeta<T>>) {
+    #[cfg(test)]
+    race::run(race::Point::BeforeKeep);
+
+    if let Some(root) = displaced.meta().root.as_ref().and_then(Weak::upgrade) {
+        root.rebound_instance
+            .get_or_init(|| Arc::clone(displaced.value()));
     }
 }
 
@@ -198,28 +203,8 @@ impl<T: ?Sized> CellMeta<T> {
 /// publish in exactly that window; outside tests it does nothing.
 fn before_publish() {
     #[cfg(test)]
-    race::run();
+    race::run(race::Point::BeforePublish);
 }
 
-/// The test-only hook [`before_publish`] runs.
 #[cfg(test)]
-pub(super) mod race {
-    use std::cell::RefCell;
-
-    thread_local! {
-        static HOOK: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
-    }
-
-    /// Runs `hook` once, inside the next publish attempt on this thread, after it read the
-    /// cell and before it publishes.
-    pub(in super::super) fn before_next_publish(hook: impl FnOnce() + 'static) {
-        HOOK.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
-    }
-
-    /// Takes the hook before running it, so a publish the hook makes runs no hook.
-    pub(super) fn run() {
-        if let Some(hook) = HOOK.with(|slot| slot.borrow_mut().take()) {
-            hook();
-        }
-    }
-}
+pub(super) mod race;

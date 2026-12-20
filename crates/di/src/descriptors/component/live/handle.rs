@@ -166,9 +166,9 @@ impl<T: ?Sized + Send + Sync + 'static> Live<T> {
                 };
                 let current = cell.reader.current();
 
-                match current.meta().rebound {
-                    true => slot.own_instance(),
-                    false => Arc::clone(current.value()),
+                match current.meta().rebound_from() {
+                    Some(displaced) => slot.own_instance(displaced),
+                    None => Arc::clone(current.value()),
                 }
             }
             Slot::Swappable(_) | Slot::Fixed(_) => self.snapshot(),

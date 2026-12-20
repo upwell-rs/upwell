@@ -211,7 +211,7 @@ fn a_replace_racing_a_rebind_keeps_the_rebound_flag() {
     let (root, built, rebind) = root_with_pending_rebind();
     let consumer = <Dep<u32> as Injectable>::from_stored(&root);
 
-    race::before_next_publish(move || rebind.commit());
+    race::at_next(race::Point::BeforePublish, move || rebind.commit());
     consumer.replace(Arc::new(9));
 
     assert!(
@@ -228,7 +228,9 @@ fn a_rebind_keeps_the_instance_its_publish_displaced() {
     let replaced = Arc::new(9_u32);
     let racing = (consumer.clone(), Arc::clone(&replaced));
 
-    race::before_next_publish(move || racing.0.replace(racing.1));
+    race::at_next(race::Point::BeforePublish, move || {
+        racing.0.replace(racing.1)
+    });
     rebind.commit();
 
     assert!(
@@ -236,6 +238,31 @@ fn a_rebind_keeps_the_instance_its_publish_displaced() {
         "the root keeps the instance of the replace that landed before the rebind's publish"
     );
     assert_eq!(*consumer.get(), 8, "the rebind lands after the replace");
+}
+
+#[test]
+fn a_read_before_a_rebind_keeps_its_instance_sees_the_displaced_instance() {
+    let (root, _, rebind) = root_with_pending_rebind();
+    let consumer = <Dep<u32> as Injectable>::from_stored(&root);
+    let reader = root.clone();
+    let seen = Arc::new(std::sync::OnceLock::new());
+    let seen_in_hook = Arc::clone(&seen);
+
+    consumer.replace(Arc::new(9));
+    race::at_next(race::Point::BeforeKeep, move || {
+        seen_in_hook
+            .set(*<Arc<u32> as Injectable>::from_stored(&reader))
+            .expect("the hook runs once");
+    });
+    rebind.commit();
+
+    assert_eq!(
+        seen.get(),
+        Some(&9),
+        "a read after the rebind published, before the root kept the instance, finds it"
+    );
+    assert_eq!(*<Arc<u32> as Injectable>::from_stored(&root), 9);
+    assert_eq!(*consumer.get(), 8);
 }
 
 #[test]
