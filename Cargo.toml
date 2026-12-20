@@ -38,6 +38,7 @@ upwell-test-utils = { path = "crates/test-utils", version = "0.20.0", default-fe
 arc-swap = "1.9.1"
 # The lock-free hot-reload cell behind upwell-di's `Live<T>` (upwell-rs/upwell-utils).
 upwell-live = "0.1"
+upwell-format = "0.1"
 anyhow = "1"
 bitflags = "2"
 clap = { version = "4", default-features = false, features = ["derive", "std", "help", "usage", "error-context", "suggestions", "color"] }

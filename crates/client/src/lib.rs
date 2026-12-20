@@ -39,7 +39,7 @@ pub mod stream_codec;
 mod transport_error;
 
 pub use capability::{BidiStreaming, ClientStreaming, ServerStreaming, Transport, Unary};
-pub use codec::{CodecError, Decodes, Encodes};
+pub use codec::{CodecError, Decodes, Encodes, FormatTransport};
 pub use error::{ClientError, ErrorBody, Raw, retype};
 pub use markers::{MaybeSend, MaybeSync};
 pub use status::{Flags, PredefinedCode, StatusCode};

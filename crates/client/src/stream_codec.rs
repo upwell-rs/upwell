@@ -27,6 +27,7 @@ use std::fmt;
 use futures::{Stream, StreamExt};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use upwell_format::{Decode, Encode, Postcard};
 
 use crate::status::{PredefinedCode, StatusCode};
 
@@ -120,7 +121,7 @@ where
     T: Serialize,
 {
     fn encode(&self) -> Result<Vec<u8>, StreamEncodeError> {
-        postcard::to_allocvec(self).map_err(|_| StreamEncodeError::internal())
+        <Postcard as Encode<T>>::encode(self).map_err(|_| StreamEncodeError::internal())
     }
 }
 
@@ -129,6 +130,6 @@ where
     T: DeserializeOwned,
 {
     fn decode(bytes: &[u8]) -> Result<Self, StreamDecodeError> {
-        postcard::from_bytes(bytes).map_err(|e| StreamDecodeError(e.to_string()))
+        <Postcard as Decode<T>>::decode(bytes).map_err(|e| StreamDecodeError(e.to_string()))
     }
 }

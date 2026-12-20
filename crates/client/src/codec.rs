@@ -10,6 +10,8 @@
 //! bounds exactly the one it needs: a client encodes requests and decodes responses; a server
 //! does the reverse.
 
+use upwell_format::{Decode, Encode, Format, FormatError, FormatErrorKind};
+
 use crate::status::{PredefinedCode, StatusCode};
 
 /// A body encode/decode failure. Carries a [`StatusCode`] (so a server can map it onto an
@@ -57,3 +59,53 @@ pub trait Encodes<T>: Send + Sync {
 pub trait Decodes<T>: Send + Sync {
     fn decode(&self, body: Vec<u8>) -> Result<T, CodecError>;
 }
+
+impl From<FormatError> for CodecError {
+    /// Maps a syntax, data or unsupported failure to [`CodecError::bad_input`] and every
+    /// other kind to [`CodecError::internal`]. The message is the error's `Display`, which
+    /// never contains the payload.
+    fn from(error: FormatError) -> Self {
+        let message = error.to_string();
+
+        match error.kind() {
+            FormatErrorKind::Syntax | FormatErrorKind::Data | FormatErrorKind::Unsupported => {
+                Self::bad_input(message)
+            }
+            _ => Self::internal(message),
+        }
+    }
+}
+
+/// A protocol whose message bodies are one [`upwell_format::Format`].
+///
+/// Implementing it gives the protocol [`Encodes<T>`] for every `T` the format can
+/// [`Encode`] and [`Decodes<T>`] for every `T` it can [`Decode`]. A protocol that
+/// implements [`Encodes`] / [`Decodes`] by hand keeps working: such a type does not
+/// implement `FormatTransport`, so it does not overlap the blanket impls.
+pub trait FormatTransport {
+    /// The format every body is encoded in.
+    type Format: Format;
+}
+
+impl<P, T> Encodes<T> for P
+where
+    P: FormatTransport + Send + Sync,
+    P::Format: Encode<T>,
+{
+    fn encode(&self, value: T) -> Result<Vec<u8>, CodecError> {
+        <P::Format as Encode<T>>::encode(&value).map_err(CodecError::from)
+    }
+}
+
+impl<P, T> Decodes<T> for P
+where
+    P: FormatTransport + Send + Sync,
+    P::Format: Decode<T>,
+{
+    fn decode(&self, body: Vec<u8>) -> Result<T, CodecError> {
+        <P::Format as Decode<T>>::decode(&body).map_err(CodecError::from)
+    }
+}
+
+#[cfg(test)]
+mod tests;

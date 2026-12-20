@@ -16,6 +16,10 @@ workspace = true
 [dependencies]
 bitflags = { workspace = true }
 futures = { workspace = true }
-postcard = { workspace = true }
+upwell-format = { workspace = true, features = ["postcard"] }
 serde = { workspace = true }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+postcard = { workspace = true }
+upwell-format = { workspace = true, features = ["json", "postcard"] }
