@@ -479,7 +479,7 @@ None.
     ops, default_codec, extends, upwell, crate" plus the extension's keys; `id = 3` is an error at
     the value; each `Capability` maps to its `SpecShape`;
     done when: `cargo nextest run -p upwell-macros-core --all-features --locked` passes
-- [ ] **T2 — Trait lowering, hidden bridges and supertraits** (#228; GENERAL-14, GENERAL-16,
+- [x] **T2 — Trait lowering, hidden bridges and supertraits** (#228; GENERAL-14, GENERAL-16,
   RUST-2) — tier: senior; depends on: T1; files: `crates/macros-core/src/spec/{mod.rs,expand.rs,lower.rs,bridge.rs,supertraits.rs}`
   with sibling `tests.rs`, `crates/test-macros/**`, `crates/test-utils/Cargo.toml`,
   `crates/test-utils/src/protocol/mod.rs`, `crates/test-utils/src/protocol/spec/**`, `Cargo.toml`,
