@@ -29,6 +29,7 @@ upwell-hooks = { path = "crates/hooks", version = "0.20.0" }
 upwell-app = { path = "crates/app", version = "0.20.0", default-features = false }
 upwell-build = { path = "crates/upwell-build", version = "0.20.0" }
 upwell-client = { path = "crates/client", version = "0.20.0" }
+upwell-spec = { path = "crates/spec", version = "0.20.0" }
 upwell-macros = { path = "crates/macros", version = "0.20.0", default-features = false }
 upwell-macros-core = { path = "crates/macros-core", version = "0.20.0", default-features = false }
 upwell-tooling-schema = { path = "crates/tooling-schema", version = "0.20.0" }
@@ -152,6 +153,7 @@ hybrid-registry = ["upwell-macros/hybrid-registry"]
 # of target).
 [dependencies]
 upwell-client = { workspace = true }
+upwell-spec = { workspace = true }
 # The facade depends only on the *core* macros crate; each protocol crate owns its own macros.
 upwell-macros = { workspace = true }
 futures = { workspace = true }

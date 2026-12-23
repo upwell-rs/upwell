@@ -230,6 +230,12 @@ pub mod client {
     pub use upwell_client::*;
 }
 
+/// The protocol-neutral service-spec contract: the [`Operation`](spec::Operation) trait, its
+/// [`Shape`](spec::Shape), and the descriptors a `#[spec]` trait lowers to.
+pub mod spec {
+    pub use upwell_spec::*;
+}
+
 /// Application directory kinds (`Config`, `Data`, `Cache`, `State`, `Runtime`, `Tmp`), the
 /// typed [`Dir`] wrapper, and the [`DirectoriesManager`]. Inject `Dir<dirs::Config>`.
 #[cfg(not(target_family = "wasm"))]

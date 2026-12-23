@@ -3299,6 +3299,7 @@ dependencies = [
  "upwell-dirs",
  "upwell-hooks",
  "upwell-macros",
+ "upwell-spec",
  "upwell-test-utils",
  "upwell-tooling-schema",
 ]
@@ -3478,6 +3479,10 @@ dependencies = [
  "syn 2.0.119",
  "upwell-build",
 ]
+
+[[package]]
+name = "upwell-spec"
+version = "0.20.0"
 
 [[package]]
 name = "upwell-test-utils"

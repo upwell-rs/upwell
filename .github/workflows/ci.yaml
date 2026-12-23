@@ -501,6 +501,9 @@ jobs:
       - name: Check upwell-client for wasm32
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo check -p upwell-client --target wasm32-unknown-unknown --locked
+      - name: Check upwell-spec for wasm32
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        run: cargo check -p upwell-spec --target wasm32-unknown-unknown --locked
 
   # Advisories, licences, banned crates and sources, per `deny.toml`.
   deny:
