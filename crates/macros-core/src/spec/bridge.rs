@@ -4,10 +4,10 @@
 
 use quote::{format_ident, quote};
 use syn::ext::IdentExt as _;
-use syn::{Block, Expr, ItemTrait, TraitItem, TraitItemConst, TraitItemFn, parse_quote};
+use syn::{Block, Expr, Ident, ItemTrait, TraitItem, TraitItemConst, TraitItemFn, parse_quote};
 
-use super::SpecContext;
 use super::operation::ClaimedOp;
+use super::{SpecContext, SpecProtocol};
 
 #[cfg(test)]
 mod tests;
@@ -18,6 +18,32 @@ pub(super) const SPEC_CONST: &str = "__UPWELL_SPEC";
 /// The name of a call bridge's context parameter, which a protocol's dispatch tokens use.
 pub(super) const CALL_CONTEXT: &str = "cx";
 
+/// The name of the hidden call bridge of the operation `op`, `__upwell_call_<op>`, with the span
+/// of `op`. A protocol calls the bridge by this name in the route it hands to
+/// [`SpecOp::with_route`](super::SpecOp::with_route).
+pub fn bridge_ident(op: &Ident) -> Ident {
+    format_ident!("__upwell_call_{}", op.unraw(), span = op.span())
+}
+
+/// Rejects a protocol whose registration constant would have the name of the descriptor's.
+pub(super) fn reject_reserved_registration(protocol: &SpecProtocol) -> syn::Result<()> {
+    let ident = &protocol.registration_ident;
+
+    if registration_name(ident) != SPEC_CONST {
+        return Ok(());
+    }
+
+    Err(syn::Error::new(
+        ident.span(),
+        format!("`{ident}` is reserved for the spec's descriptor"),
+    ))
+}
+
+/// `__UPWELL_<REGISTRATION>`, the name of the registration constant.
+fn registration_name(registration: &Ident) -> Ident {
+    format_ident!("__UPWELL_{}", registration)
+}
+
 /// Adds the hidden items of the spec to its trait: the constants after the trait's own types and
 /// constants, and the call bridges after its methods.
 ///
@@ -27,15 +53,15 @@ pub(super) const CALL_CONTEXT: &str = "cx";
 pub(super) fn add_items(
     item: &mut ItemTrait,
     descriptor: Expr,
-    ops: &[ClaimedOp],
+    ops: Vec<ClaimedOp>,
     cx: &SpecContext,
 ) -> syn::Result<()> {
     let constants = [
         TraitItem::Const(descriptor_const(descriptor, cx)),
-        TraitItem::Const(registration_const(ops, cx)?),
+        TraitItem::Const(registration_const(&ops, cx)?),
     ];
     let bridges = ops
-        .iter()
+        .into_iter()
         .map(|op| call_bridge(op, cx).map(TraitItem::Fn))
         .collect::<syn::Result<Vec<_>>>()?;
     let after_constants = item
@@ -64,7 +90,7 @@ fn descriptor_const(descriptor: Expr, cx: &SpecContext) -> TraitItemConst {
 
 /// `__UPWELL_<REGISTRATION>`, a slice with the route of every operation that has one.
 fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitItemConst> {
-    let name = format_ident!("__UPWELL_{}", cx.protocol.registration_ident);
+    let name = registration_name(&cx.protocol.registration_ident);
     let ty = &cx.protocol.registration_ty;
     let routes = ops.iter().filter(|op| !op.op.route.is_empty()).map(|op| {
         let cfgs = &op.cfgs;
@@ -80,18 +106,14 @@ fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitI
 }
 
 /// `__upwell_call_<op>`, the operation called with the protocol's call context.
-fn call_bridge(op: &ClaimedOp, cx: &SpecContext) -> syn::Result<TraitItemFn> {
-    let cfgs = &op.cfgs;
+fn call_bridge(op: ClaimedOp, cx: &SpecContext) -> syn::Result<TraitItemFn> {
     let context = format_ident!("{CALL_CONTEXT}");
     let context_ty = &cx.protocol.call_context;
-    let body = bridge_body(op, cx)?;
-    let mut sig = op.sig.clone();
+    let body = bridge_body(&op, cx)?;
+    let ident = bridge_ident(&op.sig.ident);
+    let ClaimedOp { mut sig, cfgs, .. } = op;
 
-    sig.ident = format_ident!(
-        "__upwell_call_{}",
-        op.sig.ident.unraw(),
-        span = op.sig.ident.span()
-    );
+    sig.ident = ident;
     sig.inputs
         .insert(1, parse_quote!(#context: &mut #context_ty));
 

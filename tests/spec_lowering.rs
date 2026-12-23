@@ -4,9 +4,8 @@
 use std::convert::Infallible;
 
 use upwell_test_macros::test_spec;
-use upwell_test_utils::TestEnvironment;
-use upwell_test_utils::protocol::spec::{TestOpRoute, TestSpecCall};
-use upwell_test_utils::protocol::{TestApp, TestDriver, TestHead};
+use upwell_test_utils::protocol::TestHead;
+use upwell_test_utils::protocol::spec::{TestOpRoute, TestSpecCall, with_call};
 
 /// The specs under test, in a module so that they are reached by path.
 mod specs {
@@ -101,27 +100,6 @@ impl AdminApi for Admin {
     }
 }
 
-/// Runs `check` with a call opened on a fresh application.
-async fn with_call<F>(check: F)
-where
-    F: AsyncFnOnce(TestSpecCall),
-{
-    let environment = TestEnvironment::new("upwell-spec-lowering-");
-    let app = TestApp::builder("spec-lowering")
-        .config_source(environment.config())
-        .directories(environment.directories())
-        .build()
-        .await
-        .expect("the app builds");
-    let driver = TestDriver::new(app.runtime()).expect("the test scopes are declared");
-    let session = driver.connect().await.expect("a connection opens");
-    let call = TestSpecCall::open(&session)
-        .await
-        .expect("the call's scope opens");
-
-    check(call).await;
-}
-
 fn names<T>(routes: &[TestOpRoute<T>]) -> Vec<&'static str> {
     routes.iter().map(TestOpRoute::name).collect()
 }
@@ -142,7 +120,7 @@ fn the_hidden_items_follow_a_renamed_and_a_re_exported_trait() {
 
 #[tokio::test]
 async fn required_and_provided_operations_are_called_through_their_routes() {
-    with_call(async |mut cx| {
+    with_call("spec-lowering", async |mut cx| {
         let ledger = Ledger { limit: 5 };
         let [record, describe] = <Ledger as Renamed>::__UPWELL_ROUTES else {
             panic!("the spec has two operations");
@@ -185,7 +163,7 @@ fn an_extending_spec_reaches_the_descriptor_it_extends() {
 
 #[tokio::test]
 async fn specs_with_an_operation_of_one_name_keep_their_own_bridges() {
-    with_call(async |mut cx| {
+    with_call("spec-lowering", async |mut cx| {
         let [health] = <Admin as HealthApi>::__UPWELL_ROUTES else {
             panic!("the spec has one operation");
         };

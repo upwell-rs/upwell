@@ -3,12 +3,12 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::ext::IdentExt as _;
-use syn::{FnArg, ItemTrait, ReturnType, Signature, TraitItemFn, Type, parse_quote};
-use upwell_macros_core::attr::result_type_args;
+use syn::{FnArg, ItemTrait, Signature, TraitItemFn, Type, parse_quote};
+use upwell_macros_core::attr::{output_type, result_type_args};
 use upwell_macros_core::client::{Capability, ClientMethod};
 use upwell_macros_core::extend::ParseKeyed;
 use upwell_macros_core::paths::Paths;
-use upwell_macros_core::spec::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol};
+use upwell_macros_core::spec::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, bridge_ident};
 
 /// The test protocol's spec extension: it claims every `async fn` as a unary operation.
 #[derive(Default)]
@@ -61,23 +61,23 @@ impl ParseSpecMethod for TestSpec {
 }
 
 /// The types an operation carries, read from its signature.
-struct OpTypes {
-    params: Vec<Type>,
+struct OpTypes<'a> {
+    params: Vec<&'a Type>,
     output: Type,
     error: Type,
     fallible: bool,
 }
 
-impl OpTypes {
+impl<'a> OpTypes<'a> {
     /// The parameter types of `sig`, and the two sides of its result. An operation that does not
     /// return a `Result<T, E>` cannot fail.
-    fn of(sig: &Signature) -> Self {
+    fn of(sig: &'a Signature) -> Self {
         let params = sig
             .inputs
             .iter()
             .filter_map(|arg| match arg {
                 FnArg::Receiver(_) => None,
-                FnArg::Typed(arg) => Some(arg.ty.as_ref().clone()),
+                FnArg::Typed(arg) => Some(arg.ty.as_ref()),
             })
             .collect();
 
@@ -92,10 +92,7 @@ impl OpTypes {
 
         Self {
             params,
-            output: match &sig.output {
-                ReturnType::Default => parse_quote!(()),
-                ReturnType::Type(_, output) => output.as_ref().clone(),
-            },
+            output: output_type(&sig.output),
             error: parse_quote!(::core::convert::Infallible),
             fallible: false,
         }
@@ -104,12 +101,12 @@ impl OpTypes {
 
 /// The operation's route: it takes the parameters out of the message, calls the bridge and
 /// answers with a `Result`, also for an operation that cannot fail.
-fn route(sig: &Signature, types: &OpTypes, cx: &SpecContext) -> TokenStream {
+fn route(sig: &Signature, types: &OpTypes<'_>, cx: &SpecContext) -> TokenStream {
     let op_route = cx.paths.plugin("TestOpRoute");
     let message = cx.paths.plugin("TestMessage");
     let trait_ident = &cx.trait_ident;
     let name = sig.ident.unraw().to_string();
-    let bridge = format_ident!("__upwell_call_{}", sig.ident.unraw());
+    let bridge = bridge_ident(&sig.ident);
     let OpTypes {
         params,
         output,
@@ -138,7 +135,7 @@ fn route(sig: &Signature, types: &OpTypes, cx: &SpecContext) -> TokenStream {
 }
 
 /// The client method of the operation: it sends the parameters as one tuple.
-fn client_method(sig: &Signature, types: &OpTypes, cx: &SpecContext) -> ClientMethod {
+fn client_method(sig: &Signature, types: &OpTypes<'_>, cx: &SpecContext) -> ClientMethod {
     let OpTypes {
         params,
         output,

@@ -18,7 +18,7 @@ fn claimed(mut method: TraitItemFn, describe: impl FnOnce(SpecOp) -> SpecOp) -> 
 }
 
 /// The generated bridge of `op`.
-fn bridge_text(op: &ClaimedOp) -> String {
+fn bridge_text(op: ClaimedOp) -> String {
     call_bridge(op, &context())
         .expect("the bridge parses")
         .to_token_stream()
@@ -35,7 +35,7 @@ fn a_bridge_without_dispatch_calls_the_operation() {
     );
 
     assert_eq!(
-        bridge_text(&op),
+        bridge_text(op),
         quote! {
             #[doc(hidden)]
             fn __upwell_call_record(&self, cx: &mut Connection, tx: RecordTx, note: String)
@@ -44,6 +44,31 @@ fn a_bridge_without_dispatch_calls_the_operation() {
                 let _ = cx;
 
                 <Self as LedgerApi>::record(self, tx, note)
+            }
+        }
+        .to_string()
+    );
+}
+
+#[test]
+fn a_bridge_without_dispatch_calls_a_raw_operation_by_its_name() {
+    let op = claimed(
+        parse_quote!(
+            async fn r#move(&self);
+        ),
+        |op| op,
+    );
+
+    assert_eq!(
+        bridge_text(op),
+        quote! {
+            #[doc(hidden)]
+            fn __upwell_call_move(&self, cx: &mut Connection)
+                -> impl ::core::future::Future<Output = ()> + ::core::marker::Send
+            {
+                let _ = cx;
+
+                <Self as LedgerApi>::r#move(self)
             }
         }
         .to_string()
@@ -60,7 +85,7 @@ fn a_bridge_runs_the_protocols_dispatch() {
     );
 
     assert_eq!(
-        bridge_text(&op),
+        bridge_text(op),
         quote! {
             #[doc(hidden)]
             fn __upwell_call_move(&self, cx: &mut Connection)
@@ -120,7 +145,7 @@ fn a_bridge_repeats_the_operations_cfg() {
         ),
         |op| op,
     );
-    let bridge = call_bridge(&op, &context()).expect("the bridge parses");
+    let bridge = call_bridge(op, &context()).expect("the bridge parses");
     let attrs = &bridge.attrs;
 
     assert_eq!(
@@ -141,7 +166,8 @@ fn hidden_constants_come_before_the_methods_and_bridges_after() {
         |op| op,
     )];
 
-    add_items(&mut item, parse_quote!(DESCRIPTOR), &ops, &context()).expect("the items parse");
+    add_items(&mut item, parse_quote!(DESCRIPTOR), ops.into(), &context())
+        .expect("the items parse");
 
     let names: Vec<String> = item
         .items
@@ -182,6 +208,6 @@ fn tokens_of_the_protocol_that_do_not_parse_are_an_error() {
         |op| op.with_route(quote!(, ,)),
     );
 
-    assert!(call_bridge(&dispatch, &context()).is_err());
+    assert!(call_bridge(dispatch, &context()).is_err());
     assert!(registration_const(&[route], &context()).is_err());
 }

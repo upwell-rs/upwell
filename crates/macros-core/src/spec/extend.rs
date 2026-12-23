@@ -137,8 +137,9 @@ impl SpecOp {
     /// Sets the operation's element of the registration constant, a const expression inside the
     /// trait, where `Self` is the implementation. An operation without one is not registered.
     ///
-    /// Call the bridge as `<Self as Spec>::__upwell_call_<op>`, with the trait from
-    /// [`SpecContext::trait_ident`]: an extended spec may have an operation of the same name.
+    /// Call the bridge through the trait from [`SpecContext::trait_ident`], as
+    /// `<Self as Spec>::..`, since an extended spec may have an operation of the same name.
+    /// [`bridge_ident`](super::bridge_ident) gives the bridge's name.
     #[must_use]
     pub fn with_route(mut self, route: TokenStream) -> Self {
         self.route = route;

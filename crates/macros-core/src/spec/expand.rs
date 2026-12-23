@@ -6,6 +6,7 @@ use quote::quote;
 use syn::ext::IdentExt as _;
 use syn::{ItemTrait, LitStr, TraitItem};
 
+use crate::attr::attrs_named;
 use crate::extend::ParseKeyed;
 use crate::paths::Paths;
 
@@ -26,8 +27,9 @@ mod tests;
 /// # Errors
 ///
 /// When the protocol rejects the trait or a method, when a claimed method is not a valid
-/// operation, when the trait is generic, or when `extends(..)` names a path that is not a
-/// supertrait. Tokens of the protocol that do not parse are an error as well.
+/// operation, when the trait is generic, when `extends(..)` names a path that is not a
+/// supertrait, or when the protocol's registration constant would take the descriptor's name.
+/// Tokens of the protocol that do not parse are an error as well.
 pub fn expand<Ext>(
     mut args: SpecArgs<Ext>,
     mut item: ItemTrait,
@@ -37,24 +39,25 @@ where
     Ext: ParseKeyed + ParseSpecMethod,
 {
     let protocol = args.ext.spec_context(&item, paths)?;
-    let id = spec_id(&args, &item);
+    let id = spec_id(args.id.take(), &item);
     let cx = context(args.default_codec.take(), &item, paths, protocol);
+    let descriptor = supertraits::descriptor(&id, &args.extends, paths);
 
+    bridge::reject_reserved_registration(&cx.protocol)?;
     reject_generics(&item)?;
     supertraits::check_extends(&args.extends, &item)?;
 
     let ops = claim_methods(&mut args.ext, &mut item, &cx)?;
-    let descriptor = supertraits::descriptor(&id, &args.extends, paths);
 
     supertraits::add_required(&mut item);
-    bridge::add_items(&mut item, descriptor, &ops, &cx)?;
+    bridge::add_items(&mut item, descriptor, ops, &cx)?;
 
     Ok(quote!(#item))
 }
 
 /// The spec's identifier: the `id` argument, or the trait's name in snake case.
-fn spec_id<Ext>(args: &SpecArgs<Ext>, item: &ItemTrait) -> LitStr {
-    args.id.clone().unwrap_or_else(|| {
+fn spec_id(id: Option<LitStr>, item: &ItemTrait) -> LitStr {
+    id.unwrap_or_else(|| {
         let name = item.ident.unraw().to_string();
 
         LitStr::new(&name.to_snake_case(), item.ident.span())
@@ -68,12 +71,7 @@ fn context(
     paths: &Paths,
     protocol: SpecProtocol,
 ) -> SpecContext {
-    let docs = item
-        .attrs
-        .iter()
-        .filter(|attr| attr.path().is_ident("doc"))
-        .cloned()
-        .collect();
+    let docs = attrs_named(&item.attrs, "doc");
     let cx = SpecContext::new(item.ident.clone(), paths.clone(), protocol).with_docs(docs);
 
     match default_codec {

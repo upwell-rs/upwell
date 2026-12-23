@@ -1,4 +1,5 @@
 use quote::quote;
+use syn::parse_quote;
 
 use super::*;
 
@@ -100,6 +101,98 @@ fn the_name_of_the_call_context_is_reserved() {
         )),
         "a parameter of an operation cannot be named `cx`, which is the call context"
     );
+}
+
+#[test]
+fn the_raw_name_of_the_call_context_is_reserved() {
+    assert_eq!(
+        rejection(parse_quote!(
+            async fn add(&self, r#cx: u8);
+        )),
+        "a parameter of an operation cannot be named `cx`, which is the call context"
+    );
+}
+
+#[test]
+fn an_unsafe_operation_is_rejected() {
+    assert_eq!(
+        rejection(parse_quote!(
+            async unsafe fn add(&self);
+        )),
+        "an operation cannot be `unsafe`"
+    );
+}
+
+#[test]
+fn an_operation_with_an_abi_is_rejected() {
+    assert_eq!(
+        rejection(parse_quote!(
+            async extern "C" fn add(&self);
+        )),
+        "an operation cannot have an ABI"
+    );
+}
+
+#[test]
+fn an_operation_with_cfg_attr_is_rejected() {
+    assert_eq!(
+        rejection(parse_quote!(
+            #[cfg_attr(unix, cfg(any()))]
+            async fn add(&self);
+        )),
+        "`cfg_attr` is not supported on an operation; use `#[cfg(..)]`"
+    );
+}
+
+#[test]
+fn a_conditional_parameter_is_rejected() {
+    for method in [
+        parse_quote!(
+            async fn add(&self, #[cfg(unix)] extra: u8);
+        ),
+        parse_quote!(
+            async fn add(&self, #[cfg_attr(unix, cfg(any()))] extra: u8);
+        ),
+        parse_quote!(
+            async fn add(#[cfg(unix)] &self);
+        ),
+    ] {
+        assert_eq!(
+            rejection(method),
+            "an operation's parameter cannot be conditional"
+        );
+    }
+}
+
+#[test]
+fn an_impl_trait_in_a_parameter_type_is_rejected() {
+    for method in [
+        parse_quote!(
+            async fn put(&self, value: impl Into<String>);
+        ),
+        parse_quote!(
+            async fn put(&self, value: Vec<(u8, impl Into<String>)>);
+        ),
+    ] {
+        assert_eq!(
+            rejection(method),
+            "an operation cannot have type or const parameters"
+        );
+    }
+}
+
+#[test]
+fn an_impl_trait_in_the_return_type_is_rejected() {
+    for method in [
+        parse_quote!(
+            async fn name(&self) -> impl Display + Send + 'static;
+        ),
+        parse_quote!(
+            async fn name(&self) -> Result<impl Display + Send + 'static, Missing>;
+        ),
+    ] {
+        assert_eq!(rejection(method), "an operation cannot return `impl Trait`");
+    }
 }
 
 #[test]

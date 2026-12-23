@@ -45,6 +45,34 @@ impl ParseSpecMethod for Marked {
     }
 }
 
+/// A protocol whose registration constant has the name of the descriptor's.
+#[derive(Default)]
+struct Reserved;
+
+impl ToTokens for Reserved {
+    fn to_tokens(&self, _tokens: &mut TokenStream) {}
+}
+
+impl ParseKeyed for Reserved {}
+
+impl ParseSpecMethod for Reserved {
+    fn spec_context(&self, _item: &ItemTrait, _paths: &Paths) -> syn::Result<SpecProtocol> {
+        let mut protocol = rpc_protocol();
+
+        protocol.registration_ident = parse_quote!(SPEC);
+
+        Ok(protocol)
+    }
+
+    fn parse_spec_method(
+        &mut self,
+        _method: &mut TraitItemFn,
+        _cx: &SpecContext,
+    ) -> syn::Result<Option<SpecOp>> {
+        Ok(None)
+    }
+}
+
 /// Expands `item` for [`Marked`] with `args`, and returns the lowered trait.
 fn expanded(args: TokenStream, item: ItemTrait) -> syn::Result<ItemTrait> {
     let args: SpecArgs<Marked> = syn::parse2(args)?;
@@ -145,6 +173,33 @@ fn the_id_defaults_to_the_trait_name_in_snake_case() {
 
     assert!(named(quote!()).contains("\"ledger_api\""));
     assert!(named(quote!(id = "ledger")).contains("\"ledger\""));
+}
+
+#[test]
+fn the_default_id_of_a_raw_trait_name_has_no_raw_prefix() {
+    let item = expanded(
+        quote!(),
+        parse_quote!(
+            trait r#Match {}
+        ),
+    )
+    .expect("the spec expands");
+
+    assert!(item.to_token_stream().to_string().contains("\"match\""));
+}
+
+#[test]
+fn a_registration_named_like_the_descriptor_is_rejected() {
+    let item = parse_quote!(
+        trait LedgerApi {}
+    );
+    let error = expand(SpecArgs::<Reserved>::default(), item, &Paths::upwell())
+        .expect_err("the name is taken");
+
+    assert_eq!(
+        error.to_string(),
+        "`SPEC` is reserved for the spec's descriptor"
+    );
 }
 
 #[test]

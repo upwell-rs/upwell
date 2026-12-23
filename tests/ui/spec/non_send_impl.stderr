@@ -1,21 +1,21 @@
 error: future cannot be sent between threads safely
-  --> tests/ui/spec/non_send_impl.rs:13:44
+  --> tests/ui/spec/non_send_impl.rs:15:44
    |
-13 |     async fn record(&self, amount: u32) -> u32 {
+15 |     async fn record(&self, amount: u32) -> u32 {
    |                                            ^^^ future returned by `record` is not `Send`
    |
    = help: within `impl Future<Output = u32>`, the trait `Send` is not implemented for `Rc<u32>`
 note: future is not `Send` as this value is used across an await
-  --> tests/ui/spec/non_send_impl.rs:16:32
+  --> tests/ui/spec/non_send_impl.rs:18:32
    |
-14 |         let shared = Rc::new(amount);
+16 |         let shared = Rc::new(amount);
    |             ------ has type `Rc<u32>` which is not `Send`
-15 |
-16 |         std::future::ready(()).await;
+17 |
+18 |         std::future::ready(()).await;
    |                                ^^^^^ await occurs here, with `shared` maybe used later
 note: required by a bound in `LedgerApi::record::{anon_assoc#0}`
-  --> tests/ui/spec/non_send_impl.rs:7:5
+  --> tests/ui/spec/non_send_impl.rs:8:5
    |
- 6 | trait LedgerApi {
- 7 |     async fn record(&self, amount: u32) -> u32;
+ 7 | trait LedgerApi {
+ 8 |     async fn record(&self, amount: u32) -> u32;
    |     ^^^^^ required by this bound in `LedgerApi::record::{anon_assoc#0}`

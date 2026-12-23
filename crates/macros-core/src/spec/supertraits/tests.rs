@@ -45,6 +45,18 @@ fn extends_accepts_the_supertraits_as_written() {
 }
 
 #[test]
+fn extends_finds_a_supertrait_among_other_bounds() {
+    let item = parse_quote!(
+        trait AdminApi<'a>: From<u8> + Iterator<Item = u8> + ?Sized + 'a + HealthApi {}
+    );
+
+    check_extends(&[parse_quote!(HealthApi), parse_quote!(From<u8>)], &item)
+        .expect("both paths are supertraits");
+    check_extends(&[parse_quote!(From)], &item)
+        .expect_err("the supertrait is written with its argument");
+}
+
+#[test]
 fn extends_rejects_a_path_that_is_no_supertrait() {
     let item = parse_quote!(
         trait AdminApi: HealthApi {}

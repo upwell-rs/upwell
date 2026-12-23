@@ -2,6 +2,8 @@
 
 use syn::{Attribute, Ident, Signature, TraitItemFn};
 
+use crate::attr::attrs_named;
+
 use super::SpecOp;
 
 /// A claimed method after its lowering, with the protocol's description of it.
@@ -19,12 +21,7 @@ pub(super) struct ClaimedOp {
 impl ClaimedOp {
     /// Records the lowered `method`, whose parameters are named `params`, as the operation `op`.
     pub(super) fn new(method: &TraitItemFn, params: Vec<Ident>, op: SpecOp) -> Self {
-        let cfgs = method
-            .attrs
-            .iter()
-            .filter(|attr| attr.path().is_ident("cfg"))
-            .cloned()
-            .collect();
+        let cfgs = attrs_named(&method.attrs, "cfg");
 
         Self {
             sig: method.sig.clone(),

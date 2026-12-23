@@ -16,5 +16,6 @@ mod operation;
 mod supertraits;
 
 pub use args::SpecArgs;
+pub use bridge::bridge_ident;
 pub use expand::expand;
 pub use extend::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape};

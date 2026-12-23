@@ -14,7 +14,7 @@ use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::{GenericArgument, Ident, ItemStruct, LitStr, PathArguments, Type};
 
-use crate::attr::ComponentArgs;
+use crate::attr::{ComponentArgs, attrs_named};
 use crate::extend::{ComponentContext, ComponentExt};
 use crate::paths::Paths;
 use crate::scopes::ScopeList;
@@ -82,13 +82,7 @@ pub fn expand<Ext: ComponentExt>(
     let registrations_infra =
         inject::registrations_infrastructure(&self_ident, &registrations_slice, paths);
 
-    // The type's own doc comments, forwarded to a router extension's generated client(s).
-    let docs: Vec<syn::Attribute> = item
-        .attrs
-        .iter()
-        .filter(|attr| attr.path().is_ident("doc"))
-        .cloned()
-        .collect();
+    let docs = attrs_named(&item.attrs, "doc");
 
     // Hand the resolved identity to the extension before it emits, so its output (service
     // descriptor, route table, …) names the component consistently.

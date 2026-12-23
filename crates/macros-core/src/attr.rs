@@ -6,8 +6,8 @@
 use proc_macro2::Span;
 use quote::ToTokens;
 use syn::{
-    GenericArgument, Generics, Ident, LitStr, PathArguments, ReturnType, Token, TraitBound, Type,
-    TypeParamBound, WherePredicate,
+    Attribute, GenericArgument, Generics, Ident, LitStr, PathArguments, ReturnType, Token,
+    TraitBound, Type, TypeParamBound, WherePredicate,
     parse::{Parse, ParseStream},
     punctuated::Punctuated,
     token,
@@ -38,6 +38,16 @@ const COMPONENT_KEYS: &[&str] = &[
     "upwell",
     "crate",
 ];
+
+/// The attributes of `attrs` whose path is `name`, such as the `#[doc]` or `#[cfg]` attributes
+/// that generated items repeat.
+pub(crate) fn attrs_named(attrs: &[Attribute], name: &str) -> Vec<Attribute> {
+    attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident(name))
+        .cloned()
+        .collect()
+}
 
 /// Parses an `upwell = <path>` / `crate = <path>` override value into a [`syn::Path`]. Shared
 /// by the component and impl-block macros so the crate-root override is spelled identically.
@@ -422,6 +432,15 @@ pub fn is_streaming_param(ty: &Type) -> bool {
 /// Whether a parameter type is the single-body extractor `Payload<T>`.
 pub fn is_payload_param(ty: &Type) -> bool {
     type_name(ty).is_some_and(|id| id == "Payload")
+}
+
+/// The type a function with the return type `output` returns: `()` when it writes none. Public so
+/// a protocol's macro crate reads a signature the way the framework does.
+pub fn output_type(output: &ReturnType) -> Type {
+    match output {
+        ReturnType::Default => syn::parse_quote!(()),
+        ReturnType::Type(_, ty) => ty.as_ref().clone(),
+    }
 }
 
 /// The logical response *body* type, for descriptor metadata only.

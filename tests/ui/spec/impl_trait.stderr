@@ -1,0 +1,5 @@
+error: an operation cannot have type or const parameters
+ --> tests/ui/spec/impl_trait.rs:6:32
+  |
+6 |     async fn put(&self, value: impl Into<String>);
+  |                                ^^^^^^^^^^^^^^^^^
