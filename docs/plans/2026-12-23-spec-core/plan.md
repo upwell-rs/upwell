@@ -447,11 +447,11 @@ None.
 
 ## Tasks
 
-- [ ] **T1 — The contract: `upwell-spec` and the macro seam** (#227; GENERAL-6, GENERAL-11,
+- [x] **T1 — The contract: `upwell-spec` and the macro seam** (#227; GENERAL-6, GENERAL-11,
   GENERAL-15, RUST-1, RUST-15, RUST-16) — done when: `cargo check -p upwell-spec --target wasm32-unknown-unknown --locked`,
   `cargo nextest run -p upwell-spec -p upwell-macros-core --all-features --locked` and
   `cargo metadata --manifest-path benchmarks/Cargo.toml --format-version 1 --locked` all pass
-  - [ ] **T1.1 — `upwell-spec` crate** — tier: junior; files: `crates/spec/**`, `Cargo.toml`,
+  - [x] **T1.1 — `upwell-spec` crate** — tier: junior; files: `crates/spec/**`, `Cargo.toml`,
     `Cargo.lock`, `benchmarks/Cargo.lock`, `src/lib.rs`, `.github/workflows/ci.yaml`;
     copy: `crates/client/Cargo.toml` for the manifest, the "Check upwell-client for wasm32" CI step
     for the new step; adds: exactly the items under "The runtime contract" above, with
@@ -464,7 +464,7 @@ None.
     `Input` is a local type with no derives implements `Operation`);
     done when: `cargo check -p upwell-spec --target wasm32-unknown-unknown --locked` and
     `cargo nextest run -p upwell-spec --locked` pass, and the benchmarks lockfile check passes
-  - [ ] **T1.2 — `SpecArgs<Ext>`, `ParseSpecMethod`, `SpecContext`, `SpecProtocol`, `SpecOp`,
+  - [x] **T1.2 — `SpecArgs<Ext>`, `ParseSpecMethod`, `SpecContext`, `SpecProtocol`, `SpecOp`,
     `SpecShape`** — tier: standard; files: `crates/macros-core/src/spec/{mod.rs,args.rs,extend.rs}`,
     `crates/macros-core/src/spec/args/tests.rs`, `crates/macros-core/src/lib.rs`,
     `crates/macros-core/src/extend.rs`; copy: `methods/mod.rs` `MethodArgs` and its `Parse` impl,
