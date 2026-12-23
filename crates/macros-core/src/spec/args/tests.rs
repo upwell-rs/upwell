@@ -7,6 +7,7 @@ use crate::extend::{NoExt, ParseKeyed};
 
 use super::SpecArgs;
 
+/// A macro extension that accepts one extra key, `wire = ".."`.
 #[derive(Default)]
 struct Versioned {
     wire: Option<LitStr>,
@@ -103,4 +104,56 @@ fn a_malformed_value_is_reported_at_the_value() {
 
     assert_eq!(error.to_string(), "expected string literal");
     assert_eq!((start.line, start.column), (1, 5));
+}
+
+#[test]
+fn a_repeated_key_is_rejected_at_the_key() {
+    for (key, value) in [
+        ("id", "\"a\""),
+        ("version", "\"1\""),
+        ("name", "\"a\""),
+        ("ops", "a"),
+        ("default_codec", "a::B"),
+        ("upwell", "::a"),
+        ("crate", "::a"),
+    ] {
+        let first = format!("{key} = {value}, ");
+        let error = parse_error(&format!("{first}{key} = {value}"));
+        let start = error.span().start();
+
+        assert_eq!(error.to_string(), format!("duplicate `{key}` argument"));
+        assert_eq!((start.line, start.column), (1, first.len()));
+    }
+}
+
+#[test]
+fn a_second_extends_is_rejected_at_the_key() {
+    for input in ["extends(A), extends(B)", "extends(), extends()"] {
+        let error = parse_error(input);
+
+        assert_eq!(error.to_string(), "duplicate `extends` argument");
+        assert_eq!(
+            error.span().start().column,
+            input.rfind("extends").expect("the input repeats `extends`")
+        );
+    }
+}
+
+#[test]
+fn a_path_repeated_in_extends_is_rejected_at_the_repeat() {
+    let error = parse_error("extends(a::B, C, a::B)");
+
+    assert_eq!(error.to_string(), "duplicate path in `extends`");
+    assert_eq!(error.span().start().column, 17);
+}
+
+#[test]
+fn entries_without_a_comma_are_rejected() {
+    for input in [
+        "id = \"ledger\" version = \"2\"",
+        "extends(A) name = \"L\"",
+        "wire = \"v1\" id = \"ledger\"",
+    ] {
+        assert_eq!(parse_error(input).to_string(), "expected `,`");
+    }
 }

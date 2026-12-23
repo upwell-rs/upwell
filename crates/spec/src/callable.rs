@@ -1,3 +1,5 @@
+//! The marker that a call context can carry an operation.
+
 use crate::Operation;
 
 /// Marks that the call context `C` can carry the operation `Self`.

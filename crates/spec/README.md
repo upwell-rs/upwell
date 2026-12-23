@@ -13,8 +13,8 @@ share the spec types of a server. It defines:
 - `Operation`, with the operation's name, call `Shape`, and input, output and error types, none of
   them bounded by a serialization trait;
 - `Shape`, the call shape of an operation;
-- `OpDescriptor` and `SpecDescriptor`, the static descriptions of an operation and of a spec, with
-  `#[doc(hidden)]` constructors for generated code;
+- `OpDescriptor` and `SpecDescriptor`, the static descriptions of an operation and of a spec, built with
+  `const` constructors that generated code and hand-written specs share;
 - `CallableWith`, a marker that a call context can carry an operation.
 
 ## Usage

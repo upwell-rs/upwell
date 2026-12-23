@@ -1,4 +1,9 @@
+//! The trait one operation of a spec implements.
+
 use crate::Shape;
+
+#[cfg(test)]
+mod tests;
 
 /// One operation of a spec: a name, a call shape and the types it carries.
 ///

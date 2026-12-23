@@ -1,3 +1,5 @@
+//! The call shape of an operation.
+
 /// The call shape of an operation: how many messages flow in each direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]

@@ -1,6 +1,7 @@
 //! The protocol author's seam: what a protocol hands the spec expansion, and what it gets back.
 
 use proc_macro2::TokenStream;
+use quote::quote;
 use syn::{Ident, ItemTrait, LitStr, TraitItemFn};
 
 use crate::client::{Capability, ClientMethod};
@@ -10,25 +11,57 @@ use crate::paths::Paths;
 #[cfg(test)]
 mod tests;
 
-/// What the framework knows about the spec trait while its methods are parsed.
+/// What the framework knows about the spec trait while its methods are parsed. Build it with
+/// [`SpecContext::new`].
+#[non_exhaustive]
 pub struct SpecContext {
     /// The spec trait's name.
     pub trait_ident: Ident,
     /// The resolved crate roots.
     pub paths: Paths,
-    /// The protocol's call context, from [`SpecProtocol::call_context`].
-    pub call_context: syn::Type,
-    /// The protocol's registration type, from [`SpecProtocol::registration_ty`].
-    pub registration_ty: syn::Type,
-    /// The registration constant's name part, from [`SpecProtocol::registration_ident`].
-    pub registration_ident: Ident,
-    /// The protocol's operation trait, from [`SpecProtocol::op_trait`].
-    pub op_trait: Option<syn::Path>,
+    /// The protocol-wide facts, from [`ParseSpecMethod::spec_context`].
+    pub protocol: SpecProtocol,
+    /// The codec the spec uses by default, from
+    /// [`SpecArgs::default_codec`](super::SpecArgs::default_codec).
+    pub default_codec: Option<syn::Path>,
     /// The trait's `#[doc]` attributes.
     pub docs: Vec<syn::Attribute>,
 }
 
-/// A protocol's description of one operation it claims.
+impl SpecContext {
+    /// Describes the spec trait `trait_ident` of the protocol `protocol`. The spec expansion
+    /// calls this, and so does a protocol crate that tests its
+    /// [`ParseSpecMethod::parse_spec_method`].
+    ///
+    /// There is no default codec and there are no `#[doc]` attributes.
+    #[must_use]
+    pub fn new(trait_ident: Ident, paths: Paths, protocol: SpecProtocol) -> Self {
+        Self {
+            trait_ident,
+            paths,
+            protocol,
+            default_codec: None,
+            docs: Vec::new(),
+        }
+    }
+
+    /// Sets the codec the spec uses by default.
+    #[must_use]
+    pub fn with_default_codec(mut self, default_codec: syn::Path) -> Self {
+        self.default_codec = Some(default_codec);
+        self
+    }
+
+    /// Sets the trait's `#[doc]` attributes.
+    #[must_use]
+    pub fn with_docs(mut self, docs: Vec<syn::Attribute>) -> Self {
+        self.docs = docs;
+        self
+    }
+}
+
+/// A protocol's description of one operation it claims. Build it with [`SpecOp::new`].
+#[non_exhaustive]
 pub struct SpecOp {
     /// The client method that calls the operation.
     pub client: ClientMethod,
@@ -46,6 +79,70 @@ pub struct SpecOp {
     pub route: TokenStream,
     /// Extra impls on the operation's marker type.
     pub op_impls: TokenStream,
+}
+
+impl SpecOp {
+    /// Describes the operation that `client` calls with the call shape `shape`. A protocol crate
+    /// calls this from [`ParseSpecMethod::parse_spec_method`] and then the setters.
+    ///
+    /// The request and response types are `()` and the error type is
+    /// `::core::convert::Infallible`. The dispatch body, the route and the marker impls are
+    /// empty.
+    #[must_use]
+    pub fn new(client: ClientMethod, shape: SpecShape) -> Self {
+        Self {
+            client,
+            shape,
+            input: quote!(()),
+            output: quote!(()),
+            error: quote!(::core::convert::Infallible),
+            dispatch: TokenStream::new(),
+            route: TokenStream::new(),
+            op_impls: TokenStream::new(),
+        }
+    }
+
+    /// Sets the request type.
+    #[must_use]
+    pub fn with_input(mut self, input: TokenStream) -> Self {
+        self.input = input;
+        self
+    }
+
+    /// Sets the response type.
+    #[must_use]
+    pub fn with_output(mut self, output: TokenStream) -> Self {
+        self.output = output;
+        self
+    }
+
+    /// Sets the error type.
+    #[must_use]
+    pub fn with_error(mut self, error: TokenStream) -> Self {
+        self.error = error;
+        self
+    }
+
+    /// Sets the body of the operation's hidden `__upwell_call_<op>` bridge.
+    #[must_use]
+    pub fn with_dispatch(mut self, dispatch: TokenStream) -> Self {
+        self.dispatch = dispatch;
+        self
+    }
+
+    /// Sets the operation's element of the registration constant.
+    #[must_use]
+    pub fn with_route(mut self, route: TokenStream) -> Self {
+        self.route = route;
+        self
+    }
+
+    /// Sets the extra impls on the operation's marker type.
+    #[must_use]
+    pub fn with_op_impls(mut self, op_impls: TokenStream) -> Self {
+        self.op_impls = op_impls;
+        self
+    }
 }
 
 /// The call shape of an operation, as the macro sees it.
@@ -105,7 +202,9 @@ pub trait ParseSpecMethod: Default {
     }
 }
 
-/// The protocol-wide facts a [`ParseSpecMethod`] supplies for a spec.
+/// The protocol-wide facts a [`ParseSpecMethod`] supplies for a spec. Build it with
+/// [`SpecProtocol::new`].
+#[non_exhaustive]
 pub struct SpecProtocol {
     /// The protocol's name.
     pub name: LitStr,
@@ -117,6 +216,34 @@ pub struct SpecProtocol {
     pub registration_ident: Ident,
     /// The trait the protocol's operation markers implement, if it has one.
     pub op_trait: Option<syn::Path>,
+}
+
+impl SpecProtocol {
+    /// Describes the protocol `name`, whose operations are called on the server with a
+    /// `call_context`. A protocol crate calls this from [`ParseSpecMethod::spec_context`].
+    ///
+    /// `registration` is the `<REGISTRATION>` name part of the registration constant and the
+    /// constant's type. The protocol has no operation trait unless
+    /// [`with_op_trait`](Self::with_op_trait) sets one.
+    #[must_use]
+    pub fn new(name: LitStr, call_context: syn::Type, registration: (Ident, syn::Type)) -> Self {
+        let (registration_ident, registration_ty) = registration;
+
+        Self {
+            name,
+            call_context,
+            registration_ty,
+            registration_ident,
+            op_trait: None,
+        }
+    }
+
+    /// Sets the trait the protocol's operation markers implement.
+    #[must_use]
+    pub fn with_op_trait(mut self, op_trait: syn::Path) -> Self {
+        self.op_trait = Some(op_trait);
+        self
+    }
 }
 
 impl ParseSpecMethod for NoExt {

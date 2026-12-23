@@ -1,10 +1,15 @@
+//! The static descriptions of an operation and of a spec.
+
 use crate::Shape;
 
 #[cfg(test)]
 mod tests;
 
 /// The static description of one operation of a spec.
+///
+/// Build it with [`OpDescriptor::new`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct OpDescriptor {
     /// The operation's name.
     pub name: &'static str,
@@ -13,8 +18,9 @@ pub struct OpDescriptor {
 }
 
 impl OpDescriptor {
-    /// Builds an operation descriptor. Generated code calls this.
-    #[doc(hidden)]
+    /// Builds an operation descriptor. Generated code calls this, and so does a descriptor
+    /// written by hand.
+    #[must_use]
     pub const fn new(name: &'static str, shape: Shape) -> Self {
         Self { name, shape }
     }
@@ -44,28 +50,79 @@ pub struct SpecDescriptor {
 }
 
 impl SpecDescriptor {
-    /// Builds a spec descriptor from its fields in declaration order. Generated code calls this.
-    #[doc(hidden)]
-    #[allow(clippy::too_many_arguments)]
-    pub const fn new(
-        id: &'static str,
-        version: &'static str,
-        name: &'static str,
-        protocol: &'static str,
-        crate_name: &'static str,
-        crate_version: &'static str,
-        ops: &'static [OpDescriptor],
-        extends: &'static [&'static SpecDescriptor],
-    ) -> Self {
+    /// Starts the descriptor of the spec `id`. Generated code calls this and the setters, and so
+    /// does a descriptor written by hand.
+    ///
+    /// The version is `"1"` and the name is `id`. The protocol, the crate name and the crate
+    /// version are empty, and there are no operations and no extended specs.
+    ///
+    /// ```
+    /// use upwell_spec::{OpDescriptor, Shape, SpecDescriptor};
+    ///
+    /// static HEALTH: SpecDescriptor = SpecDescriptor::new("health")
+    ///     .protocol("rpc")
+    ///     .ops(&[OpDescriptor::new("check", Shape::Unary)]);
+    ///
+    /// assert_eq!(HEALTH.name, "health");
+    /// ```
+    #[must_use]
+    pub const fn new(id: &'static str) -> Self {
         Self {
             id,
-            version,
-            name,
-            protocol,
-            crate_name,
-            crate_version,
-            ops,
-            extends,
+            version: "1",
+            name: id,
+            protocol: "",
+            crate_name: "",
+            crate_version: "",
+            ops: &[],
+            extends: &[],
         }
+    }
+
+    /// Sets the spec's version.
+    #[must_use]
+    pub const fn version(mut self, version: &'static str) -> Self {
+        self.version = version;
+        self
+    }
+
+    /// Sets the spec's name.
+    #[must_use]
+    pub const fn name(mut self, name: &'static str) -> Self {
+        self.name = name;
+        self
+    }
+
+    /// Sets the name of the protocol the spec is written for.
+    #[must_use]
+    pub const fn protocol(mut self, protocol: &'static str) -> Self {
+        self.protocol = protocol;
+        self
+    }
+
+    /// Sets the name and version of the crate that defines the spec.
+    #[must_use]
+    pub const fn defined_in(
+        mut self,
+        crate_name: &'static str,
+        crate_version: &'static str,
+    ) -> Self {
+        self.crate_name = crate_name;
+        self.crate_version = crate_version;
+        self
+    }
+
+    /// Sets the spec's own operations.
+    #[must_use]
+    pub const fn ops(mut self, ops: &'static [OpDescriptor]) -> Self {
+        self.ops = ops;
+        self
+    }
+
+    /// Sets the specs this spec extends.
+    #[must_use]
+    pub const fn extends(mut self, extends: &'static [&'static SpecDescriptor]) -> Self {
+        self.extends = extends;
+        self
     }
 }
