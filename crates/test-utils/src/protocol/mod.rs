@@ -13,6 +13,8 @@
 //! - [`TestSession::request`] adds an entry, seeds or a head first, and
 //!   [`TestRequestBuilder::start`] drives the request step by step through a [`TestCall`].
 //!
+//! [`spec`] is the runtime half of its service specs, whose macros live in `upwell-test-macros`.
+//!
 //! It is built only on `upwell-app`, `upwell-di` and `upwell-core`, never on the `upwell` facade,
 //! so the facade's own tests can depend on it without compiling the facade twice.
 
@@ -22,6 +24,7 @@ mod driver;
 mod scopes;
 mod seeds;
 mod server;
+pub mod spec;
 
 pub use call::TestCall;
 pub use definition::{PreparedTestProtocol, TestApp, TestEndpoint, TestProtocol, TestRuntime};

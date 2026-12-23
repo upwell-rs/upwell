@@ -1,0 +1,123 @@
+//! The hidden items of a lowered spec trait, through which an implementation is registered and
+//! called. They have defaults, so an implementer never writes them, and they are reached as
+//! `<T as Spec>::..`, so they follow the trait through renames and re-exports.
+
+use quote::{format_ident, quote};
+use syn::ext::IdentExt as _;
+use syn::{Block, Expr, ItemTrait, TraitItem, TraitItemConst, TraitItemFn, parse_quote};
+
+use super::SpecContext;
+use super::operation::ClaimedOp;
+
+#[cfg(test)]
+mod tests;
+
+/// The hidden constant that holds the spec's descriptor.
+pub(super) const SPEC_CONST: &str = "__UPWELL_SPEC";
+
+/// The name of a call bridge's context parameter, which a protocol's dispatch tokens use.
+pub(super) const CALL_CONTEXT: &str = "cx";
+
+/// Adds the hidden items of the spec to its trait: the constants after the trait's own types and
+/// constants, and the call bridges after its methods.
+///
+/// # Errors
+///
+/// When the protocol's dispatch or route tokens do not parse.
+pub(super) fn add_items(
+    item: &mut ItemTrait,
+    descriptor: Expr,
+    ops: &[ClaimedOp],
+    cx: &SpecContext,
+) -> syn::Result<()> {
+    let constants = [
+        TraitItem::Const(descriptor_const(descriptor, cx)),
+        TraitItem::Const(registration_const(ops, cx)?),
+    ];
+    let bridges = ops
+        .iter()
+        .map(|op| call_bridge(op, cx).map(TraitItem::Fn))
+        .collect::<syn::Result<Vec<_>>>()?;
+    let after_constants = item
+        .items
+        .iter()
+        .rposition(|item| matches!(item, TraitItem::Type(_) | TraitItem::Const(_)))
+        .map_or(0, |last| last + 1);
+
+    item.items.extend(bridges);
+    item.items
+        .splice(after_constants..after_constants, constants);
+
+    Ok(())
+}
+
+/// `__UPWELL_SPEC`, the spec's descriptor.
+fn descriptor_const(descriptor: Expr, cx: &SpecContext) -> TraitItemConst {
+    let name = format_ident!("{SPEC_CONST}");
+    let ty = cx.paths.core("spec::SpecDescriptor");
+
+    parse_quote! {
+        #[doc(hidden)]
+        const #name: &'static #ty = #descriptor;
+    }
+}
+
+/// `__UPWELL_<REGISTRATION>`, a slice with the route of every operation that has one.
+fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitItemConst> {
+    let name = format_ident!("__UPWELL_{}", cx.protocol.registration_ident);
+    let ty = &cx.protocol.registration_ty;
+    let routes = ops.iter().filter(|op| !op.op.route.is_empty()).map(|op| {
+        let cfgs = &op.cfgs;
+        let route = &op.op.route;
+
+        quote!(#(#cfgs)* #route)
+    });
+
+    syn::parse2(quote! {
+        #[doc(hidden)]
+        const #name: #ty = &[#(#routes),*];
+    })
+}
+
+/// `__upwell_call_<op>`, the operation called with the protocol's call context.
+fn call_bridge(op: &ClaimedOp, cx: &SpecContext) -> syn::Result<TraitItemFn> {
+    let cfgs = &op.cfgs;
+    let context = format_ident!("{CALL_CONTEXT}");
+    let context_ty = &cx.protocol.call_context;
+    let body = bridge_body(op, cx)?;
+    let mut sig = op.sig.clone();
+
+    sig.ident = format_ident!(
+        "__upwell_call_{}",
+        op.sig.ident.unraw(),
+        span = op.sig.ident.span()
+    );
+    sig.inputs
+        .insert(1, parse_quote!(#context: &mut #context_ty));
+
+    Ok(parse_quote! {
+        #(#cfgs)*
+        #[doc(hidden)]
+        #sig #body
+    })
+}
+
+/// The protocol's dispatch tokens as an async block, or a plain call of the operation without
+/// them. The call names the trait, since a supertrait may have a method of the same name.
+fn bridge_body(op: &ClaimedOp, cx: &SpecContext) -> syn::Result<Block> {
+    let dispatch = &op.op.dispatch;
+    let context = format_ident!("{CALL_CONTEXT}");
+    let trait_ident = &cx.trait_ident;
+    let ident = &op.sig.ident;
+    let params = &op.params;
+
+    if !dispatch.is_empty() {
+        return syn::parse2(quote!({ async move { #dispatch } }));
+    }
+
+    Ok(parse_quote!({
+        let _ = #context;
+
+        <Self as #trait_ident>::#ident(self #(, #params)*)
+    }))
+}

@@ -3300,6 +3300,7 @@ dependencies = [
  "upwell-hooks",
  "upwell-macros",
  "upwell-spec",
+ "upwell-test-macros",
  "upwell-test-utils",
  "upwell-tooling-schema",
 ]
@@ -3483,6 +3484,16 @@ dependencies = [
 [[package]]
 name = "upwell-spec"
 version = "0.20.0"
+
+[[package]]
+name = "upwell-test-macros"
+version = "0.20.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+ "upwell-macros-core",
+]
 
 [[package]]
 name = "upwell-test-utils"

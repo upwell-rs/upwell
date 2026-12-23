@@ -33,6 +33,7 @@ upwell-spec = { path = "crates/spec", version = "0.20.0" }
 upwell-macros = { path = "crates/macros", version = "0.20.0", default-features = false }
 upwell-macros-core = { path = "crates/macros-core", version = "0.20.0", default-features = false }
 upwell-tooling-schema = { path = "crates/tooling-schema", version = "0.20.0" }
+upwell-test-macros = { path = "crates/test-macros", version = "0.20.0" }
 upwell-test-utils = { path = "crates/test-utils", version = "0.20.0", default-features = false }
 
 # Common dependencies
@@ -204,6 +205,8 @@ required-features = ["cli", "tooling"]
 allocation-counter = { workspace = true }
 # The test protocol (`upwell_test_utils::protocol`) the core's integration tests run on.
 upwell-test-utils = { workspace = true, features = ["app"] }
+# The test protocol's own `#[spec]`, built on the public seam of `upwell-macros-core`.
+upwell-test-macros = { workspace = true }
 # The context tests inspect the invocation contexts protocols and hooks establish.
 upwell-di = { workspace = true, features = ["test-support"] }
 tracing = { workspace = true }

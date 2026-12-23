@@ -71,3 +71,10 @@ fn invalid_contexts_fail_to_compile() {
 
     cases.compile_fail("tests/ui/context/*.rs");
 }
+
+#[test]
+fn invalid_specs_fail_to_compile() {
+    let cases = trybuild::TestCases::new();
+
+    cases.compile_fail("tests/ui/spec/*.rs");
+}

@@ -1,0 +1,11 @@
+error: a spec trait cannot be generic
+ --> tests/ui/spec/generic.rs:4:16
+  |
+4 | trait LedgerApi<T> {
+  |                ^^^
+
+error: an operation cannot have type or const parameters
+  --> tests/ui/spec/generic.rs:10:18
+   |
+10 |     async fn put<T>(&self, value: T) -> u8;
+   |                  ^

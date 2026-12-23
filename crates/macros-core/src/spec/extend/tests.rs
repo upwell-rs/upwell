@@ -33,7 +33,8 @@ fn a_spec_without_a_protocol_is_rejected() {
     );
 }
 
-fn record_client() -> ClientMethod {
+/// A client method whose fields are all at their simplest.
+pub(in crate::spec) fn record_client() -> ClientMethod {
     ClientMethod {
         ident: parse_quote!(record),
         path: "Ledger.record".into(),
@@ -57,7 +58,8 @@ fn record_client() -> ClientMethod {
     }
 }
 
-fn rpc_protocol() -> SpecProtocol {
+/// A protocol named `rpc` that registers a slice of `Route`s.
+pub(in crate::spec) fn rpc_protocol() -> SpecProtocol {
     SpecProtocol::new(
         parse_quote!("rpc"),
         parse_quote!(Connection),

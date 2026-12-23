@@ -1,0 +1,11 @@
+error: an operation must take `&self`
+ --> tests/ui/spec/receiver.rs:5:18
+  |
+5 |     async fn add(&mut self, amount: u8) -> u8;
+  |                  ^^^^^^^^^
+
+error: an operation must take `&self`
+  --> tests/ui/spec/receiver.rs:10:14
+   |
+10 |     async fn create(name: String) -> u8;
+   |              ^^^^^^
