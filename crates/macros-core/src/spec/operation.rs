@@ -1,5 +1,6 @@
 //! A trait method a protocol claimed as an operation.
 
+use syn::ext::IdentExt as _;
 use syn::{Attribute, Ident, Signature, TraitItemFn, Type};
 
 use crate::attr::attrs_named;
@@ -20,6 +21,8 @@ pub(super) struct ClaimedOp {
     pub(super) sig: Signature,
     /// What the lowering read from the signature.
     pub(super) lowered: Lowered,
+    /// The method's `#[doc]` attributes, which its marker type repeats.
+    pub(super) docs: Vec<Attribute>,
     /// The method's `#[cfg]` attributes, which every item generated for it repeats.
     pub(super) cfgs: Vec<Attribute>,
     /// The protocol's description.
@@ -30,13 +33,20 @@ impl ClaimedOp {
     /// Records the lowered `method`, from which the lowering read `lowered`, as the
     /// operation `op`.
     pub(super) fn new(method: &TraitItemFn, lowered: Lowered, op: SpecOp) -> Self {
+        let docs = attrs_named(&method.attrs, "doc");
         let cfgs = attrs_named(&method.attrs, "cfg");
 
         Self {
             sig: method.sig.clone(),
             lowered,
+            docs,
             cfgs,
             op,
         }
+    }
+
+    /// The operation's name: the method's name, without the prefix of a raw identifier.
+    pub(super) fn name(&self) -> String {
+        self.sig.ident.unraw().to_string()
     }
 }

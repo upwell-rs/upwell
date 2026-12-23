@@ -3,12 +3,16 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::ext::IdentExt as _;
-use syn::{Expr, FnArg, ItemTrait, Meta, PatType, Signature, TraitItemFn, Type, parse_quote};
+use syn::{
+    Expr, FnArg, Ident, ItemTrait, Meta, PatType, Signature, TraitItemFn, Type, parse_quote,
+};
 use upwell_macros_core::attr::{output_type, result_type_args};
 use upwell_macros_core::client::{Capability, ClientMethod};
 use upwell_macros_core::extend::ParseKeyed;
 use upwell_macros_core::paths::Paths;
-use upwell_macros_core::spec::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, bridge_ident};
+use upwell_macros_core::spec::{
+    ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape, bridge_ident, marker_ident,
+};
 
 /// The attribute that gives an operation a dispatch.
 const AUDITED: &str = "audited";
@@ -17,6 +21,9 @@ const AUDITED: &str = "audited";
 ///
 /// The bridge of an `#[audited]` operation records the call in the call context and then calls
 /// the operation; with `#[audited(expr)]` it answers with `expr` instead.
+///
+/// `#[shape(..)]` on an operation, with a variant of [`SpecShape`], describes it with another
+/// shape. It is still routed and called as a unary operation.
 #[derive(Default)]
 pub struct TestSpec;
 
@@ -47,6 +54,8 @@ impl ParseSpecMethod for TestSpec {
             return Ok(None);
         }
 
+        let shape = take_shape(method)?;
+        let marker = marker_ident(&method.sig.ident)?;
         let dispatch = take_dispatch(method, cx)?;
         let types = OpTypes::of(&method.sig);
         let route = route(&method.sig, &types, cx);
@@ -57,7 +66,15 @@ impl ParseSpecMethod for TestSpec {
             ..
         } = &types;
         let client = client_method(&method.sig, &types, cx);
-        let op = SpecOp::new(client, Capability::Unary.into())
+        let path = &client.path;
+        let op_impls = quote! {
+            #[allow(dead_code)]
+            impl #marker {
+                pub const PATH: &'static str = #path;
+            }
+        };
+        let op = SpecOp::new(client, shape)
+            .with_op_impls(op_impls)
             .with_input(quote!((#(#params,)*)))
             .with_output(quote!(#output))
             .with_error(quote!(#error))
@@ -112,6 +129,27 @@ fn typed(arg: &FnArg) -> Option<&PatType> {
     match arg {
         FnArg::Receiver(_) => None,
         FnArg::Typed(arg) => Some(arg),
+    }
+}
+
+/// The shape `#[shape(..)]` gives the operation, or `Unary` without it. The attribute is removed.
+fn take_shape(method: &mut TraitItemFn) -> syn::Result<SpecShape> {
+    let Some(index) = method
+        .attrs
+        .iter()
+        .position(|attr| attr.path().is_ident("shape"))
+    else {
+        return Ok(SpecShape::Unary);
+    };
+    let shape: Ident = method.attrs.remove(index).parse_args()?;
+
+    match shape.to_string().as_str() {
+        "Unary" => Ok(SpecShape::Unary),
+        "ServerStreaming" => Ok(SpecShape::ServerStreaming),
+        "ClientStreaming" => Ok(SpecShape::ClientStreaming),
+        "Bidi" => Ok(SpecShape::Bidi),
+        "Message" => Ok(SpecShape::Message),
+        _ => Err(syn::Error::new(shape.span(), "unknown shape")),
     }
 }
 

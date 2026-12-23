@@ -149,6 +149,11 @@ impl SpecOp {
     }
 
     /// Sets the extra impls on the operation's marker type.
+    ///
+    /// They are items of a `const _` block beside the trait, where the marker is in scope under
+    /// the name [`marker_ident`](super::marker_ident) gives. Paths and types resolve there as
+    /// the trait writes them, except that the marker shadows a type of the same name, so name
+    /// the operation's types as the marker's `Operation` types.
     #[must_use]
     pub fn with_op_impls(mut self, op_impls: TokenStream) -> Self {
         self.op_impls = op_impls;

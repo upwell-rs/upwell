@@ -1,18 +1,17 @@
 //! The expansion of a spec trait.
 
-use heck::ToSnakeCase as _;
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::ext::IdentExt as _;
-use syn::{ItemTrait, LitStr, TraitItem, TraitItemFn};
+use syn::{ItemTrait, TraitItem, TraitItemFn, parse_quote};
 
 use crate::attr::attrs_named;
 use crate::extend::ParseKeyed;
 use crate::paths::Paths;
 
+use super::descriptor::SpecIdentity;
 use super::operation::ClaimedOp;
 use super::{ParseSpecMethod, SpecArgs, SpecContext, SpecProtocol};
-use super::{bridge, lower, supertraits};
+use super::{bridge, lower, ops, supertraits};
 
 #[cfg(test)]
 mod tests;
@@ -24,12 +23,19 @@ mod tests;
 /// registration constant and one call bridge per operation. Methods the protocol does not claim
 /// are left as they are.
 ///
+/// Beside the trait come the module named by `ops = ..`, or by the trait's name in snake case,
+/// with a marker type per operation that implements `Operation` and the spec's descriptor
+/// `SPEC`, and a hidden constant with the trait's name through which `extends(..)` of another
+/// spec reaches that descriptor.
+///
 /// # Errors
 ///
 /// When the protocol rejects the trait or a method, when a claimed method is not a valid
 /// operation, when the trait is generic, when `extends(..)` names a path that is not a
-/// supertrait, or when the protocol's registration constant would take the descriptor's name.
-/// Tokens of the protocol that do not parse are an error as well.
+/// supertrait, when the protocol's registration constant would take the descriptor's name, or
+/// when an operation or the trait gives no name for a marker or for the module, or two
+/// operations give the same marker name. Tokens of the protocol that do not parse are an error
+/// as well.
 pub fn expand<Ext>(
     mut args: SpecArgs<Ext>,
     mut item: ItemTrait,
@@ -39,29 +45,28 @@ where
     Ext: ParseKeyed + ParseSpecMethod,
 {
     let protocol = args.ext.spec_context(&item, paths)?;
-    let id = spec_id(args.id.take(), &item);
+    let identity = SpecIdentity::new(
+        args.id.take(),
+        args.version.take(),
+        args.name.take(),
+        std::mem::take(&mut args.extends),
+        &item,
+    );
     let cx = context(args.default_codec.take(), &item, paths, protocol);
-    let descriptor = supertraits::descriptor(&id, &args.extends, paths);
+    let module = ops::module_ident(args.ops.take(), &item.ident)?;
+    let descriptor = parse_quote!(&#module::SPEC);
 
     bridge::reject_reserved_registration(&cx.protocol)?;
     reject_generics(&item)?;
-    supertraits::check_extends(&args.extends, &item)?;
+    supertraits::check_extends(&identity.extends, &item)?;
 
-    let ops = claim_methods(&mut args.ext, &mut item, &cx)?;
+    let claimed = claim_methods(&mut args.ext, &mut item, &cx)?;
+    let beside = ops::items(&item, &module, &identity, &claimed, &cx)?;
 
     supertraits::add_required(&mut item);
-    bridge::add_items(&mut item, descriptor, ops, &cx)?;
+    bridge::add_items(&mut item, descriptor, claimed, &cx)?;
 
-    Ok(quote!(#item))
-}
-
-/// The spec's identifier: the `id` argument, or the trait's name in snake case.
-fn spec_id(id: Option<LitStr>, item: &ItemTrait) -> LitStr {
-    id.unwrap_or_else(|| {
-        let name = item.ident.unraw().to_string();
-
-        LitStr::new(&name.to_snake_case(), item.ident.span())
-    })
+    Ok(quote!(#item #beside))
 }
 
 /// What the protocol is told about the trait while it parses the methods.
