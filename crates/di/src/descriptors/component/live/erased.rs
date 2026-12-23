@@ -43,8 +43,7 @@ impl<T: ?Sized + Send + Sync + 'static> ErasedLive for Live<T> {
 
     fn rebind_from(&self, source: &dyn Any) -> Option<LiveRebind> {
         let value = source.downcast_ref::<Live<T>>()?.snapshot();
-        self.swap_cell()?;
-        let cell = self.clone();
+        let cell = self.swap_cell().map(|_| self.clone())?;
 
         Some(LiveRebind {
             commit: Box::new(move || cell.rebind(value)),

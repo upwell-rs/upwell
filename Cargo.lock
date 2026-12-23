@@ -3342,6 +3342,7 @@ dependencies = [
  "postcard",
  "serde",
  "thiserror",
+ "upwell-format",
 ]
 
 [[package]]
@@ -3428,6 +3429,17 @@ dependencies = [
  "tracing",
  "upwell",
  "upwell-test-utils",
+]
+
+[[package]]
+name = "upwell-format"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d876d919cfe671aa515f7700c1c0c8be5c95cdef5deb8f4e426dfd09e72f175"
+dependencies = [
+ "postcard",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
