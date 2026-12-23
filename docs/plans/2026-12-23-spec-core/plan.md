@@ -500,7 +500,7 @@ None.
   a renamed import and a re-export; a type implementing the trait by hand works); trybuild cases
   `non_send_impl` (error at the implementer's method), `param_pattern` (`(a, b): (u8, u8)`),
   `extends_not_supertrait`, `spec_without_protocol`
-- [ ] **T3 — The `ops` module, markers and descriptor** (#229; GENERAL-14, RUST-15) — tier: standard;
+- [x] **T3 — The `ops` module, markers and descriptor** (#229; GENERAL-14, RUST-15) — tier: standard;
   depends on: T2; files: `crates/macros-core/src/spec/{ops.rs,descriptor.rs,expand.rs}` with sibling
   `tests.rs`, `crates/test-macros/src/spec.rs`, `tests/spec_ops.rs`, `tests/ui/spec/*`;
   done when: `cargo nextest run -p upwell-macros-core -p upwell --all-features --locked` passes
