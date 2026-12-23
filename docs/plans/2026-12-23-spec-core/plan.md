@@ -648,3 +648,26 @@ None.
   - `SpecArgs` rejects a repeated key, a path repeated in `extends(..)` and a missing comma.
 - **Deferred from the T1 gate (F13).** `SpecShape` mirrors `upwell_spec::Shape`; T3 adds the
   conversion and a test that maps every `SpecShape` to the emitted `Shape` path.
+- **T2, review gate (2026-12-23).** Added to what Approach describes:
+  - `spec::expand` rejects, each with a spanned error: a parameter named `cx` or `r#cx`,
+    `impl Trait` in a parameter type or in the return type, an `unsafe` or `extern` operation,
+    `#[cfg_attr]` on an operation (plain `#[cfg]` is repeated on its bridge and route), `#[cfg]`
+    or `#[cfg_attr]` on a parameter or the receiver, and a protocol whose registration ident is
+    `SPEC` (it would collide with `__UPWELL_SPEC`).
+  - New shared helpers: `upwell_macros_core::spec::bridge_ident(op: &Ident) -> Ident` (the
+    `__upwell_call_<op>` name, for a protocol's route), `upwell_macros_core::attr::output_type`,
+    `attr::attrs_named` (crate-private) and
+    `upwell_test_utils::protocol::spec::with_call(name, check)`.
+  - `bridge::add_items` takes the claimed operations by value.
+- **Deferred from the T2 gate (F33).** `crates/macros-core/src/attr.rs` is about 800 lines;
+  splitting its type readers into `attr/types.rs` goes into the issue of deferred findings.
+- **T3, `extends` (owner's answer to Q47, 2026-12-23).** The module-level `SPEC` holds the full
+  `extends` list, as the trait constant does. A module constant has no `Self`, so
+  `<Self as HealthApi>::__UPWELL_SPEC` cannot be written there. `#[spec]` therefore also emits,
+  beside the trait and with the trait's visibility, a hidden constant with the trait's own name
+  (traits and constants live in different namespaces, so one `use` brings both):
+  `#[doc(hidden)] #[allow(non_upper_case_globals)] pub const HealthApi: &'static SpecDescriptor
+  = &health_api::SPEC;`. The path written in `extends(path::HealthApi)` is then emitted as an
+  expression in the child's `SPEC`: `.extends(&[path::HealthApi])`. The trait's `__UPWELL_SPEC`
+  points at the module's `SPEC`. A spec trait's name is thereby taken in the value namespace of
+  its module too.
