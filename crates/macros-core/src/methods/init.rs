@@ -3,10 +3,11 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::parse::{Parse, ParseStream};
-use syn::{Attribute, FnArg, ImplItemFn, ReturnType, Token, Type};
+use syn::{Attribute, FnArg, ImplItemFn, LitStr, ReturnType, Token, Type};
 
 use super::init_params::InitParam;
-use crate::inject::{factory_descriptor, register_factory};
+use crate::inject::factory_descriptor;
+use crate::inject::registrations::{RegistrationKind, register_catalogued};
 use crate::paths::Paths;
 use crate::scopes::ScopeList;
 
@@ -108,6 +109,7 @@ pub(super) fn parse_init(attr: &Attribute, method: &mut ImplItemFn) -> syn::Resu
 /// itself be `async`.
 pub(super) fn generate_init(
     self_ty: &Type,
+    self_name: &LitStr,
     registrations_slice: &syn::Ident,
     info: &InitInfo,
     paths: &Paths,
@@ -196,7 +198,15 @@ pub(super) fn generate_init(
         info.scope.as_ref(),
         paths,
     );
-    let component = register_factory(self_ty, registrations_slice, &slot, &factory, paths);
+    let component = register_catalogued(
+        self_ty,
+        &self_name.value(),
+        registrations_slice,
+        &slot,
+        RegistrationKind::Factory,
+        factory,
+        paths,
+    );
 
     (marker, component)
 }

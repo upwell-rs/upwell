@@ -1,6 +1,7 @@
 use syn::{ImplItem, Item};
 
 use crate::attr::ComponentArgs;
+use crate::catalog::submissions;
 use crate::extend::NoExt;
 use crate::paths::Paths;
 
@@ -180,4 +181,21 @@ fn an_eager_scope_list_naming_the_root_is_rejected_at_that_scope() {
         .expect("an eager list may not name the root");
 
     assert!(error.to_string().contains("only to scopes below the root"));
+}
+
+#[test]
+fn the_component_header_is_catalogued_only_with_tooling() {
+    let tokens = expand(
+        ComponentArgs::<NoExt>::default(),
+        syn::parse_quote!(
+            struct Example;
+        ),
+        &Paths::upwell(),
+    )
+    .expect("component expands");
+
+    assert_eq!(
+        submissions(&tokens.to_string()),
+        usize::from(cfg!(feature = "tooling"))
+    );
 }

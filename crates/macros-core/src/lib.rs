@@ -8,7 +8,7 @@
 //! - **Building blocks** — attribute parsing ([`attr`]), the extension seams ([`extend`]),
 //!   crate-path resolution ([`paths`]), field-injection ([`inject`]), hooks ([`hook`]), the
 //!   DI assertions ([`di`]), provider wiring ([`provide`]), the handle helper ([`handle`]),
-//!   descriptor source positions ([`source`]), the `#[spec]` seam ([`spec`]),
+//!   descriptor source positions ([`source`]), catalog registrations ([`catalog`]), the `#[spec]` seam ([`spec`]),
 //!   and the base impl-macro state machine ([`methods`]) — are **public**, so a plugin's macro
 //!   crate (e.g. `upwell-rpc-macros`) reuses them to build its own macros (`#[service]`,
 //!   `#[handlers]`, …) without forking the codegen.
@@ -17,6 +17,7 @@
 
 pub mod attr;
 pub mod backend;
+pub mod catalog;
 pub mod client;
 pub mod di;
 pub mod entry;

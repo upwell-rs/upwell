@@ -9,6 +9,7 @@
 //! It contains no runtime, no container, no config, and no protocol code. Those live in
 //! `upwell-di`, `upwell-config`, `upwell-hooks`, and `upwell-daemon`.
 
+pub mod catalog;
 pub mod condition;
 pub mod dependency;
 pub mod descriptor;
@@ -20,6 +21,7 @@ pub mod scope;
 pub mod source;
 pub mod types;
 
+pub use catalog::{CatalogEntry, DescriptorKind, ErasedDescriptor};
 pub use condition::{
     ConditionCallback, ConditionContext, ConditionDescriptor, ConditionExpression, ConditionInput,
     ConditionInputId, ConditionInputRead, ConditionInputValue, ConditionPredicate,

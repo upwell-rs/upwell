@@ -549,11 +549,11 @@ None.
     and fails for a transport without `Unary` (trybuild `callable_needs_capability`); the client
     of a spec with `extends` reaches the super-spec's op; the trait's docs are on the client
     (expansion test); trybuild `missing_features`; done when: the task's done-when passes
-- [ ] **T5 — The descriptor catalog** (#361; GENERAL-15, GENERAL-16, RUST-8, RUST-15) —
+- [x] **T5 — The descriptor catalog** (#361; GENERAL-15, GENERAL-16, RUST-8, RUST-15) —
   done when: `cargo nextest run --workspace --all-features --locked --no-fail-fast` and the same
   with `--features hybrid-registry` in place of `--all-features` pass apart from the known fish
   test, `cargo check --workspace --no-default-features --locked` passes, and clippy is warning-free
-  - [ ] **T5.1 — Catalog types in `upwell-core`** — tier: standard; depends on: T4; files:
+  - [x] **T5.1 — Catalog types in `upwell-core`** — tier: standard; depends on: T4; files:
     `crates/core/src/descriptor/catalog.rs`, `crates/core/src/descriptor/catalog/tests.rs`,
     `crates/core/src/descriptor.rs`, `crates/core/src/lib.rs`; adds: `DescriptorKind`,
     `ErasedDescriptor` with its blanket impl, `CatalogEntry` with `new`, `contributed_at` and
@@ -561,7 +561,7 @@ None.
     catalog"; tests: `downcast` returns the descriptor for its own kind and `None` for another;
     two kinds over one subject have different `kind.type_id` and equal `subject.type_id`;
     `contributed_at` sets only `contributor`; done when: `cargo nextest run -p upwell-core --locked` passes
-  - [ ] **T5.2 — Registry, accessors and `register!` in `upwell-di`** — tier: senior;
+  - [x] **T5.2 — Registry, accessors and `register!` in `upwell-di`** — tier: senior;
     depends on: T5.1; files: `crates/di/src/descriptors/catalog/**`, `crates/di/src/descriptors/mod.rs`,
     `crates/di/src/lib.rs`, `src/lib.rs`, `crates/macros-core/src/catalog.rs` with `catalog/tests.rs`,
     `crates/macros-core/src/lib.rs`; copy: the `#[entry]` link-time registry in `crates/app/src/entry/`
@@ -575,7 +575,7 @@ None.
     done when: `cargo nextest run -p upwell-di -p upwell-macros-core --all-features --locked` passes,
     and again with `--features hybrid-registry`. Senior because it is public API over two link-time
     backends, and the `inventory` path must stay orphan-legal for a third-party kind.
-  - [ ] **T5.3 — Core producers, outside-crate fixture and acceptance tests** — tier: standard;
+  - [x] **T5.3 — Core producers, outside-crate fixture and acceptance tests** — tier: standard;
     depends on: T5.2; files: the emitters in `crates/macros-core/src/component/`,
     `crates/macros-core/src/hook.rs`, `crates/macros-core/src/methods/init.rs`,
     `tests/descriptor_catalog.rs`, `tests/fixtures/descriptor-kind/**`, `Cargo.toml`;
@@ -725,3 +725,37 @@ None.
   `TestTransport`.
 - **T4, the missing-feature check.** The `#[deny(unexpected_cfgs)]` item works; the `Cargo.toml`
   fallback was not needed. All gates carry the span of the trait's name.
+- **T4, changes from the review gate.** The holder parameter of a spec client is named
+  `__UpwellHolder`, not `H`, so a user type named `H` in an operation is not shadowed; protocol
+  impls are written `impl<C, __UpwellHolder: ::core::borrow::Borrow<C>> Client<C, __UpwellHolder>`.
+  Accessors exist in two blocks, `impl<C> Client<C>` (returns `XClient<C, &C>`) and
+  `impl<'t, C> Client<C, &'t C>` (returns `XClient<C, &'t C>`), so the client of a nested accessor
+  can be kept in a variable. A client over any other holder (such as `Arc<C>`, built through
+  `__upwell_over`) has the operations and `transport()` but no accessors; it builds a borrowed
+  client from `transport()` first. `ClientMethod::build` returns `MethodParts`. CI runs
+  `cargo test -p upwell-test-macros --no-default-features --locked`. The branch has 1153 added
+  code lines, about 300 of them the moved body of `client.rs`; it stays one pull request.
+- **T5.1, `CatalogEntry::new` without the subject type parameter.** The approach writes
+  `new<T: 'static, D: UpwellDescriptor>(subject, kind, descriptor)`. `T` was used nowhere, forced
+  callers to write `new::<Subject, _>(..)` and could disagree with the `subject` given. The
+  signature is `new<D: UpwellDescriptor>(subject: TypeDescriptor, kind: &'static str,
+  descriptor: &'static D)`. `CatalogEntry` has a hand-written `Debug` (subject, kind,
+  contributor), `DescriptorKind` derives `Debug`, and the three types are re-exported at the root
+  of `upwell-core`.
+- **T5.2, the registry.** `upwell-di` owns both halves of the catalog: the `linkme` slice
+  `CATALOG` and the `inventory` collection of `DescriptorFor<Catalog, CatalogEntry>`, where
+  `Catalog` is a type of `upwell-di`, so a registering crate implements nothing. `entries()` reads
+  both halves in every build, because the proc macros choose a backend for the host and
+  `upwell-di` for the target. `catalog_entry` emits a call of the hidden
+  `upwell::catalog::__submit!` instead of `dual_backend` tokens, for the same reason.
+  `register!` registers whatever the features; only the framework's own macros depend on
+  `tooling`. `of` and `lookup` also take `?Sized` subjects. `upwell-di` gains the marker feature
+  `hybrid-registry`, which the facade's `hybrid-registry` forwards to.
+- **T5.3, the producers.** Kinds are named `component`, `hook` and `factory`. Only `#[init]`
+  factories are catalogued, as the approach lists; the default field-injection factory and the
+  `#[replace]`, `#[transition]` and `#[hot_update]` recipes are not. With `tooling`, a hook or
+  factory literal is written once as a constant that the registration and the entry share
+  (crate-private `catalog::Catalogued`); without it the registration keeps the inline literal.
+  `ComponentDescriptor` implements `UpwellDescriptor` (`crates/di/src/descriptors/component/mod.rs`,
+  a file the step did not name). The contributor of a hook or factory entry is the type in the
+  `impl` header. The acceptance test has `required-features = ["tooling"]`.

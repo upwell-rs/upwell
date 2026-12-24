@@ -3297,6 +3297,7 @@ dependencies = [
  "upwell-core",
  "upwell-di",
  "upwell-dirs",
+ "upwell-fixture-descriptor-kind",
  "upwell-hooks",
  "upwell-macros",
  "upwell-spec",
@@ -3418,6 +3419,13 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "upwell",
+]
+
+[[package]]
+name = "upwell-fixture-descriptor-kind"
+version = "0.20.0"
+dependencies = [
  "upwell",
 ]
 
