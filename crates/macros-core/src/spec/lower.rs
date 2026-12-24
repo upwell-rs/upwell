@@ -5,8 +5,8 @@ use syn::ext::IdentExt as _;
 use syn::spanned::Spanned as _;
 use syn::visit_mut::{self, VisitMut};
 use syn::{
-    Attribute, FnArg, GenericParam, Ident, Pat, PatIdent, PatType, Receiver, ReturnType, Signature,
-    TraitItemFn, TypeImplTrait, parse_quote_spanned,
+    Attribute, ExprPath, FnArg, GenericParam, Ident, Pat, PatIdent, PatType, Path, QSelf, Receiver,
+    ReturnType, Signature, TraitItemFn, Type, TypeImplTrait, TypePath, parse_quote_spanned,
 };
 
 use crate::attr::output_type;
@@ -24,6 +24,9 @@ const GENERIC_OPERATION: &str = "an operation cannot have type or const paramete
 /// The diagnostic for an `impl Trait` in the return type of an operation.
 const IMPL_TRAIT_RETURN: &str = "an operation cannot return `impl Trait`";
 
+/// The diagnostic for `Self` in a parameter type or the return type of an operation.
+const SELF_TYPE: &str = "an operation's types are named outside the trait and cannot use `Self`";
+
 /// Lowers `method` from `async fn f(..) -> T` to `fn f(..) -> impl Future<Output = T> + Send`,
 /// keeping a default body, and returns the names of its parameters and `T`.
 ///
@@ -34,8 +37,8 @@ const IMPL_TRAIT_RETURN: &str = "an operation cannot return `impl Trait`";
 ///
 /// When the method does not have the form of an operation: an `async fn` over `&self`, neither
 /// `unsafe` nor with an ABI, with `name: Type` parameters and no type or const parameters, `impl
-/// Trait` included, no `where` clause, and no `impl Trait` in its return type. Neither the method
-/// nor a parameter may carry `cfg_attr`, and a parameter may not carry `cfg`.
+/// Trait` included, no `where` clause, no `impl Trait` in its return type and no `Self` in either.
+/// Neither the method nor a parameter may carry `cfg_attr`, and a parameter may not carry `cfg`.
 pub(super) fn lower_method(method: &mut TraitItemFn) -> syn::Result<Lowered> {
     let params = check_signature(&mut method.sig)?;
     let span = method
@@ -132,7 +135,7 @@ fn check_signature(sig: &mut Signature) -> syn::Result<Vec<Ident>> {
 
 /// Checks the attributes and the type of a parameter, and returns its name.
 fn check_parameter(arg: &mut PatType) -> syn::Result<Ident> {
-    let mut finder = ImplTraitFinder::new(GENERIC_OPERATION);
+    let mut finder = ForbiddenTypeFinder::new(GENERIC_OPERATION);
 
     reject_conditional(&arg.attrs)?;
     finder.visit_type_mut(&mut arg.ty);
@@ -144,10 +147,10 @@ fn check_parameter(arg: &mut PatType) -> syn::Result<Ident> {
     parameter_name(arg)
 }
 
-/// Rejects an `impl Trait` in the return type: the protocol names the output type outside the
-/// method.
+/// Rejects an `impl Trait` or `Self` in the return type: the protocol names the output type
+/// outside the method.
 fn check_return_type(output: &mut ReturnType) -> syn::Result<()> {
-    let mut finder = ImplTraitFinder::new(IMPL_TRAIT_RETURN);
+    let mut finder = ForbiddenTypeFinder::new(IMPL_TRAIT_RETURN);
 
     finder.visit_return_type_mut(output);
 
@@ -170,31 +173,68 @@ fn reject_conditional(attrs: &[Attribute]) -> syn::Result<()> {
     ))
 }
 
-/// Finds an `impl Trait` in a type of a signature, and reports the first one with `message`. It
-/// visits mutably because that is the `syn` visitor this crate enables, and changes nothing.
-struct ImplTraitFinder {
-    message: &'static str,
+/// Finds what a type of a signature cannot use, an `impl Trait`, reported with `impl_trait`, or
+/// a path rooted at `Self`, and keeps the first one. It visits mutably because that is the `syn`
+/// visitor this crate enables, and changes nothing.
+struct ForbiddenTypeFinder {
+    impl_trait: &'static str,
     error: Option<syn::Error>,
 }
 
-impl ImplTraitFinder {
+impl ForbiddenTypeFinder {
     /// A finder that has found nothing yet.
-    fn new(message: &'static str) -> Self {
+    fn new(impl_trait: &'static str) -> Self {
         Self {
-            message,
+            impl_trait,
             error: None,
         }
     }
+
+    /// Records `message` at `tokens`, unless something was found before.
+    fn report(&mut self, tokens: &impl ToTokens, message: &str) {
+        self.error
+            .get_or_insert_with(|| syn::Error::new_spanned(tokens, message));
+    }
 }
 
-impl VisitMut for ImplTraitFinder {
+impl VisitMut for ForbiddenTypeFinder {
     fn visit_type_impl_trait_mut(&mut self, ty: &mut TypeImplTrait) {
-        let message = self.message;
-
-        self.error
-            .get_or_insert_with(|| syn::Error::new_spanned(&*ty, message));
+        self.report(ty, self.impl_trait);
         visit_mut::visit_type_impl_trait_mut(self, ty);
     }
+
+    fn visit_type_path_mut(&mut self, ty: &mut TypePath) {
+        if is_self_rooted(ty.qself.as_ref(), &ty.path) {
+            self.report(ty, SELF_TYPE);
+        }
+
+        visit_mut::visit_type_path_mut(self, ty);
+    }
+
+    fn visit_expr_path_mut(&mut self, expr: &mut ExprPath) {
+        if is_self_rooted(expr.qself.as_ref(), &expr.path) {
+            self.report(expr, SELF_TYPE);
+        }
+
+        visit_mut::visit_expr_path_mut(self, expr);
+    }
+}
+
+/// Whether a path is `Self`, starts with it or is qualified by such a path, as in
+/// `<Self as Trait>::Item`.
+fn is_self_rooted(qself: Option<&QSelf>, path: &Path) -> bool {
+    let Some(qself) = qself else {
+        return path.leading_colon.is_none()
+            && path
+                .segments
+                .first()
+                .is_some_and(|first| first.ident == "Self");
+    };
+
+    matches!(
+        qself.ty.as_ref(),
+        Type::Path(ty) if is_self_rooted(ty.qself.as_ref(), &ty.path)
+    )
 }
 
 /// Whether `receiver` is written `&self`, with or without a lifetime.

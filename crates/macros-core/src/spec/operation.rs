@@ -1,5 +1,6 @@
 //! A trait method a protocol claimed as an operation.
 
+use syn::ext::IdentExt as _;
 use syn::{Attribute, Ident, Signature, TraitItemFn, Type};
 
 use crate::attr::attrs_named;
@@ -38,5 +39,10 @@ impl ClaimedOp {
             cfgs,
             op,
         }
+    }
+
+    /// The operation's name: the method's name, without the prefix of a raw identifier.
+    pub(super) fn name(&self) -> String {
+        self.sig.ident.unraw().to_string()
     }
 }

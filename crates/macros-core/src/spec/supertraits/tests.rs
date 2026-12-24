@@ -1,3 +1,5 @@
+use quote::quote;
+
 use super::*;
 
 #[test]
@@ -71,23 +73,5 @@ fn extends_rejects_a_path_that_is_no_supertrait() {
         error.to_string(),
         "`audit::AuditApi` is not a supertrait of `AdminApi`; `extends` lists supertraits as the \
          trait writes them"
-    );
-}
-
-#[test]
-fn the_descriptor_reaches_extended_specs_through_their_traits() {
-    let extended = descriptor(
-        &parse_quote!("admin"),
-        &[parse_quote!(HealthApi)],
-        &Paths::upwell(),
-    );
-
-    assert_eq!(
-        extended.to_token_stream().to_string(),
-        quote! {
-            &::upwell::spec::SpecDescriptor::new("admin")
-                .extends(&[<Self as HealthApi>::__UPWELL_SPEC])
-        }
-        .to_string()
     );
 }

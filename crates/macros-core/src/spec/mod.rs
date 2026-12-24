@@ -10,14 +10,20 @@
 mod args;
 mod body;
 mod bridge;
+mod descriptor;
 mod expand;
 mod expectation;
 mod extend;
 mod lower;
+mod names;
 mod operation;
+mod ops;
+mod scope;
 mod supertraits;
+mod types;
 
 pub use args::SpecArgs;
 pub use bridge::bridge_ident;
 pub use expand::expand;
 pub use extend::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape};
+pub use names::marker_ident;

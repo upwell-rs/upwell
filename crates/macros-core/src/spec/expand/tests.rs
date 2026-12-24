@@ -77,7 +77,15 @@ impl ParseSpecMethod for Reserved {
 fn expanded(args: TokenStream, item: ItemTrait) -> syn::Result<ItemTrait> {
     let args: SpecArgs<Marked> = syn::parse2(args)?;
 
-    syn::parse2(expand(args, item, &Paths::upwell())?)
+    let file: syn::File = syn::parse2(expand(args, item, &Paths::upwell())?)?;
+
+    file.items
+        .into_iter()
+        .find_map(|item| match item {
+            syn::Item::Trait(item) => Some(item),
+            _ => None,
+        })
+        .ok_or_else(|| syn::Error::new(proc_macro2::Span::call_site(), "no trait"))
 }
 
 fn rejection(args: TokenStream, item: ItemTrait) -> String {
@@ -185,32 +193,20 @@ fn the_protocol_sees_the_trait_and_each_method_once() {
 }
 
 #[test]
-fn the_id_defaults_to_the_trait_name_in_snake_case() {
+fn the_id_is_recorded_in_the_descriptor() {
     let item: ItemTrait = parse_quote!(
         trait LedgerApi {}
     );
-    let named = |args| {
-        expanded(args, item.clone())
+    let expansion = |args: TokenStream| {
+        let args: SpecArgs<Marked> = syn::parse2(args).expect("the arguments parse");
+
+        expand(args, item.clone(), &Paths::upwell())
             .expect("the spec expands")
-            .to_token_stream()
             .to_string()
     };
 
-    assert!(named(quote!()).contains("\"ledger_api\""));
-    assert!(named(quote!(id = "ledger")).contains("\"ledger\""));
-}
-
-#[test]
-fn the_default_id_of_a_raw_trait_name_has_no_raw_prefix() {
-    let item = expanded(
-        quote!(),
-        parse_quote!(
-            trait r#Match {}
-        ),
-    )
-    .expect("the spec expands");
-
-    assert!(item.to_token_stream().to_string().contains("\"match\""));
+    assert!(expansion(quote!()).contains(&quote!(new("ledger_api")).to_string()));
+    assert!(expansion(quote!(id = "ledger")).contains(&quote!(new("ledger")).to_string()));
 }
 
 #[test]
@@ -261,4 +257,21 @@ fn extends_must_name_a_supertrait() {
     );
 
     assert!(error.starts_with("`HealthApi` is not a supertrait of `AdminApi`"));
+}
+
+#[test]
+fn the_trait_points_at_the_descriptor_of_the_named_module() {
+    let item = expanded(
+        quote!(ops = ledger_ops),
+        parse_quote!(
+            trait LedgerApi {}
+        ),
+    )
+    .expect("the spec expands");
+    let text = item.to_token_stream().to_string();
+
+    assert!(
+        text.contains(&quote!(= &ledger_ops::SPEC;).to_string()),
+        "{text}"
+    );
 }

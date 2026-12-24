@@ -226,6 +226,32 @@ fn an_impl_trait_in_the_return_type_is_rejected() {
 }
 
 #[test]
+fn self_in_a_parameter_or_return_type_is_rejected() {
+    for method in [
+        parse_quote!(
+            async fn merge(&self, other: Self);
+        ),
+        parse_quote!(
+            async fn merge(&self) -> Self;
+        ),
+        parse_quote!(
+            async fn merge(&self) -> Result<Self::Item, Missing>;
+        ),
+        parse_quote!(
+            async fn merge(&self, items: Vec<(<Self as Merger>::Item,)>);
+        ),
+        parse_quote!(
+            async fn merge(&self) -> [u8; Self::LEN];
+        ),
+    ] {
+        assert_eq!(
+            rejection(method),
+            "an operation's types are named outside the trait and cannot use `Self`"
+        );
+    }
+}
+
+#[test]
 fn the_receiver_must_be_shared_self() {
     for method in [
         parse_quote!(

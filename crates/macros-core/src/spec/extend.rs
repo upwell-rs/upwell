@@ -103,6 +103,10 @@ impl SpecOp {
     }
 
     /// Sets the request type.
+    ///
+    /// The type becomes `Operation::Input` of the operation's marker, outside the trait. So it
+    /// cannot borrow (no reference without a lifetime, no `'_` and no lifetime but `'static`),
+    /// and it must be at least as visible as the trait.
     #[must_use]
     pub fn with_input(mut self, input: TokenStream) -> Self {
         self.input = input;
@@ -110,6 +114,10 @@ impl SpecOp {
     }
 
     /// Sets the response type.
+    ///
+    /// The type becomes `Operation::Output` of the operation's marker, outside the trait. So it
+    /// cannot borrow (no reference without a lifetime, no `'_` and no lifetime but `'static`),
+    /// and it must be at least as visible as the trait.
     #[must_use]
     pub fn with_output(mut self, output: TokenStream) -> Self {
         self.output = output;
@@ -117,6 +125,10 @@ impl SpecOp {
     }
 
     /// Sets the error type.
+    ///
+    /// The type becomes `Operation::Error` of the operation's marker, outside the trait. So it
+    /// cannot borrow (no reference without a lifetime, no `'_` and no lifetime but `'static`),
+    /// and it must be at least as visible as the trait.
     #[must_use]
     pub fn with_error(mut self, error: TokenStream) -> Self {
         self.error = error;
@@ -149,6 +161,11 @@ impl SpecOp {
     }
 
     /// Sets the extra impls on the operation's marker type.
+    ///
+    /// They are items of a `const _` block beside the trait, where the marker is in scope under
+    /// the name [`marker_ident`](super::marker_ident) gives. Paths and types resolve there as
+    /// the trait writes them, except that the marker shadows a type of the same name, so name
+    /// the operation's types as the marker's `Operation` types.
     #[must_use]
     pub fn with_op_impls(mut self, op_impls: TokenStream) -> Self {
         self.op_impls = op_impls;
@@ -225,8 +242,6 @@ pub struct SpecProtocol {
     pub registration_ty: syn::Type,
     /// The `<REGISTRATION>` part of the `__UPWELL_<REGISTRATION>` constant, such as `ROUTES`.
     pub registration_ident: Ident,
-    /// The trait the protocol's operation markers implement, if it has one.
-    pub op_trait: Option<syn::Path>,
 }
 
 impl SpecProtocol {
@@ -234,8 +249,8 @@ impl SpecProtocol {
     /// `call_context`. A protocol crate calls this from [`ParseSpecMethod::spec_context`].
     ///
     /// `registration` is the `<REGISTRATION>` name part of the registration constant and the
-    /// constant's type. The protocol has no operation trait unless
-    /// [`with_op_trait`](Self::with_op_trait) sets one.
+    /// constant's type. A protocol that has a trait for its operation markers implements it
+    /// through [`SpecOp::with_op_impls`].
     #[must_use]
     pub fn new(name: LitStr, call_context: syn::Type, registration: (Ident, syn::Type)) -> Self {
         let (registration_ident, registration_ty) = registration;
@@ -245,15 +260,7 @@ impl SpecProtocol {
             call_context,
             registration_ty,
             registration_ident,
-            op_trait: None,
         }
-    }
-
-    /// Sets the trait the protocol's operation markers implement.
-    #[must_use]
-    pub fn with_op_trait(mut self, op_trait: syn::Path) -> Self {
-        self.op_trait = Some(op_trait);
-        self
     }
 }
 

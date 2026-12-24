@@ -1,11 +1,7 @@
 //! The supertraits of a spec: those every spec has, and those named by `extends(..)`.
 
-use quote::{ToTokens as _, format_ident, quote};
-use syn::{ItemTrait, LitStr, Path, TypeParamBound, parse_quote};
-
-use crate::paths::Paths;
-
-use super::bridge::SPEC_CONST;
+use quote::ToTokens as _;
+use syn::{ItemTrait, Path, TypeParamBound, parse_quote};
 
 #[cfg(test)]
 mod tests;
@@ -50,20 +46,6 @@ pub(super) fn check_extends(extends: &[Path], item: &ItemTrait) -> syn::Result<(
             item.ident
         ),
     ))
-}
-
-/// The value of the hidden descriptor constant: the spec's id and the descriptors of the specs
-/// it extends.
-pub(super) fn descriptor(id: &LitStr, extends: &[Path], paths: &Paths) -> syn::Expr {
-    let descriptor = paths.core("spec::SpecDescriptor");
-    let spec_const = format_ident!("{SPEC_CONST}");
-    let extends = extends
-        .iter()
-        .map(|path| quote!(<Self as #path>::#spec_const));
-
-    parse_quote! {
-        &#descriptor::new(#id).extends(&[#(#extends),*])
-    }
 }
 
 /// `path` as it is written in source, without the spaces of a token stream.

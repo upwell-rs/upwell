@@ -2,21 +2,8 @@ use proc_macro2::TokenStream;
 use quote::ToTokens as _;
 
 use super::*;
-use crate::paths::Paths;
-use crate::spec::extend::tests::{record_client, rpc_protocol};
-use crate::spec::{SpecOp, SpecShape, lower};
-
-fn context() -> SpecContext {
-    SpecContext::new(parse_quote!(LedgerApi), Paths::upwell(), rpc_protocol())
-}
-
-/// `method`, lowered and claimed as an operation described by `describe`.
-fn claimed(mut method: TraitItemFn, describe: impl FnOnce(SpecOp) -> SpecOp) -> ClaimedOp {
-    let lowered = lower::lower_method(&mut method).expect("the method is an operation");
-    let op = SpecOp::new(record_client(), SpecShape::Unary);
-
-    ClaimedOp::new(&method, lowered, describe(op))
-}
+use crate::spec::SpecOp;
+use crate::spec::extend::tests::{claimed, ledger_context};
 
 /// The lints a bridge allows.
 fn allowed() -> TokenStream {
@@ -33,7 +20,7 @@ fn allowed() -> TokenStream {
 
 /// The generated bridge of `op`.
 fn bridge_text(op: ClaimedOp) -> String {
-    call_bridge(op, &context())
+    call_bridge(op, &ledger_context())
         .expect("the bridge parses")
         .to_token_stream()
         .to_string()
@@ -170,7 +157,7 @@ fn the_registration_lists_every_route() {
     ];
 
     assert_eq!(
-        registration_const(&ops, &context())
+        registration_const(&ops, &ledger_context())
             .expect("the routes parse")
             .to_token_stream()
             .to_string(),
@@ -192,7 +179,7 @@ fn a_bridge_repeats_the_operations_cfg() {
         ),
         |op| op,
     );
-    let bridge = call_bridge(op, &context()).expect("the bridge parses");
+    let bridge = call_bridge(op, &ledger_context()).expect("the bridge parses");
     let attrs = &bridge.attrs;
     let allowed = allowed();
 
@@ -214,8 +201,13 @@ fn hidden_constants_come_before_the_methods_and_bridges_after() {
         |op| op,
     )];
 
-    add_items(&mut item, parse_quote!(DESCRIPTOR), ops.into(), &context())
-        .expect("the items parse");
+    add_items(
+        &mut item,
+        parse_quote!(DESCRIPTOR),
+        ops.into(),
+        &ledger_context(),
+    )
+    .expect("the items parse");
 
     let names: Vec<String> = item
         .items
@@ -256,6 +248,6 @@ fn tokens_of_the_protocol_that_do_not_parse_are_an_error() {
         |op| op.with_route(quote!(, ,)),
     );
 
-    assert!(call_bridge(dispatch, &context()).is_err());
-    assert!(registration_const(&[route], &context()).is_err());
+    assert!(call_bridge(dispatch, &ledger_context()).is_err());
+    assert!(registration_const(&[route], &ledger_context()).is_err());
 }

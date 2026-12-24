@@ -1,0 +1,5 @@
+error: `super` cannot name a module; name it with `ops = ..`
+ --> tests/ui/spec/ops_module_name.rs:5:7
+  |
+5 | trait Super {
+  |       ^^^^^

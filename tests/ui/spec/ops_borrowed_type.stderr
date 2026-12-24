@@ -1,0 +1,11 @@
+error: an operation's input, output and error types cannot borrow: `Operation` types are `'static`
+ --> tests/ui/spec/ops_borrowed_type.rs:6:33
+  |
+6 |     async fn greet(&self, name: &str);
+  |                                 ^^^^
+
+error: an operation's input, output and error types cannot borrow: `Operation` types are `'static`
+  --> tests/ui/spec/ops_borrowed_type.rs:12:37
+   |
+12 |     async fn call<'a>(&self, name: &'a str);
+   |                                     ^^
