@@ -26,7 +26,8 @@ mod supertraits;
 mod types;
 
 pub use args::SpecArgs;
-pub use bridge::bridge_ident;
+pub(crate) use bridge::SPEC_CONST;
+pub use bridge::{bridge_ident, registration_const_ident};
 pub use expand::expand;
 pub use extend::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape};
 pub use names::marker_ident;

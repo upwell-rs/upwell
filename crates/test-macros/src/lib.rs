@@ -5,11 +5,14 @@
 
 extern crate proc_macro;
 
+mod handlers;
 mod spec;
 
 use proc_macro::TokenStream;
-use syn::ItemTrait;
+use syn::parse::Parse;
+use syn::{ItemImpl, ItemTrait};
 use upwell_macros_core::extend::{NoExt, ParseKeyed};
+use upwell_macros_core::methods::MethodArgs;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{ParseSpecMethod, SpecArgs};
 
@@ -25,22 +28,51 @@ pub fn protocol_less_spec(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand_spec::<NoExt>(attr, item)
 }
 
-/// Parses the arguments and the trait, and expands them for the protocol `Ext`.
+/// Registers an `impl Spec for T` block with the test protocol, for a trait that `#[test_spec]`
+/// lowered. On an inherent block it does what `#[methods]` does.
+#[proc_macro_attribute]
+pub fn test_handlers(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand::<MethodArgs<handlers::TestHandlers>, ItemImpl>(attr, item, |args, item| {
+        let paths = args.paths(test_paths());
+
+        upwell_macros_core::methods::expand(args, item, &paths)
+    })
+}
+
+/// Expands the spec trait `item` for the protocol `Ext`.
 fn expand_spec<Ext>(attr: TokenStream, item: TokenStream) -> TokenStream
 where
     Ext: ParseKeyed + ParseSpecMethod,
 {
-    let args = match syn::parse::<SpecArgs<Ext>>(attr) {
-        Ok(args) => args,
-        Err(error) => return error.into_compile_error().into(),
-    };
-    let paths = args.paths(Paths::new(
-        syn::parse_quote!(::upwell),
-        syn::parse_quote!(::upwell_test_utils::protocol::spec),
-    ));
+    expand::<SpecArgs<Ext>, ItemTrait>(attr, item, |args, item| {
+        let paths = args.paths(test_paths());
 
-    upwell_macros_core::run::<ItemTrait, _>(item.into(), |item| {
         upwell_macros_core::spec::expand(args, item, &paths)
     })
-    .into()
+}
+
+/// The crate roots of the test protocol.
+fn test_paths() -> Paths {
+    Paths::new(
+        syn::parse_quote!(::upwell),
+        syn::parse_quote!(::upwell_test_utils::protocol::spec),
+    )
+}
+
+/// Parses the arguments and the item, and expands them with `expand`.
+fn expand<Args, Item>(
+    attr: TokenStream,
+    item: TokenStream,
+    expand: impl FnOnce(Args, Item) -> syn::Result<proc_macro2::TokenStream>,
+) -> TokenStream
+where
+    Args: Parse,
+    Item: Parse,
+{
+    match syn::parse::<Args>(attr) {
+        Ok(args) => {
+            upwell_macros_core::run::<Item, _>(item.into(), |item| expand(args, item)).into()
+        }
+        Err(error) => error.into_compile_error().into(),
+    }
 }

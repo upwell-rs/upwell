@@ -145,6 +145,9 @@ impl SpecOp {
     /// yields the operation's return value. Name the parameters with the identifiers of the
     /// method's signature, and `self` and `cx` with the call-site span that `quote!` gives them.
     /// Without a dispatch, the bridge calls the operation.
+    ///
+    /// An implementation that overrides the bridge replaces the whole of it, so this body does not
+    /// run there.
     #[must_use]
     pub fn with_dispatch(mut self, dispatch: TokenStream) -> Self {
         self.dispatch = dispatch;

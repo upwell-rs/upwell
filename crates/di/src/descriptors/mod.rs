@@ -3,6 +3,7 @@
 mod builder;
 pub mod catalog;
 pub mod component;
+mod spec_impl;
 
 pub use builder::{erase_provider, provider_live_cell};
 
@@ -14,6 +15,8 @@ pub use component::{
     ReadyComponentFactory, Registration, ScopedConstruction, ServiceComponent, StoredValue, Wired,
     Wiring,
 };
+
+pub use spec_impl::SpecImplDescriptor;
 
 pub use upwell_core::{
     Cardinality, ConditionDescriptor, DependencyDescriptor, DependencyObservation, DescriptorFor,

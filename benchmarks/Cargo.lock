@@ -998,6 +998,7 @@ dependencies = [
  "upwell-core",
  "upwell-hooks",
  "upwell-live",
+ "upwell-spec",
 ]
 
 [[package]]
@@ -1048,6 +1049,10 @@ dependencies = [
  "syn",
  "upwell-build",
 ]
+
+[[package]]
+name = "upwell-spec"
+version = "0.20.0"
 
 [[package]]
 name = "walkdir"

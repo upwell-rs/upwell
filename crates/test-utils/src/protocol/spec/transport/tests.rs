@@ -1,10 +1,8 @@
-use std::convert::Infallible;
-
 use upwell_client::ClientError;
 
 use super::*;
 
-async fn call(transport: &TestTransport) -> Result<u32, ClientError<Infallible>> {
+async fn call(transport: &TestTransport) -> Result<u32, ClientError<()>> {
     transport.unary("Ledger.record", 3_u32).await
 }
 
