@@ -131,6 +131,27 @@ impl HealthApi for Unregistered {
 #[cfg(any())]
 impl HealthApi for Unregistered {}
 
+/// Implemented by a `macro_rules!` that takes its self types as `ty` fragments.
+struct Database;
+
+/// The second type of the same invocation.
+struct Cache;
+
+macro_rules! healthy {
+    ($($t:ty),*) => {
+        $(
+            #[test_handlers]
+            impl HealthApi for $t {
+                async fn check(&self) -> bool {
+                    true
+                }
+            }
+        )*
+    };
+}
+
+healthy!(Database, Cache);
+
 /// A spec whose trait has the name of another spec's.
 mod probes {
     use upwell_test_macros::test_spec;
@@ -160,17 +181,28 @@ impl probes::HealthApi for Probed {
     }
 }
 
+/// Runs `check` with a client of `HealthApi` that `implementation` serves in a fresh session.
+async fn with_health_client<T>(
+    implementation: T,
+    check: impl AsyncFnOnce(HealthApiClient<TestTransport>),
+) where
+    T: Send + Sync + 'static,
+{
+    with_session("spec-impl", async |session| {
+        let transport = TestTransport::serving(Arc::new(implementation), session);
+
+        check(HealthApiClient::new(transport)).await;
+    })
+    .await;
+}
+
 /// Runs `check` with why the call of `HealthApi.check` on `implementation` got no answer.
 async fn with_refused_check<T>(implementation: T, check: impl FnOnce(&TestDispatchError))
 where
     T: Send + Sync + 'static,
 {
-    with_session("spec-impl", async |session| {
-        let transport = TestTransport::serving(Arc::new(implementation), session);
-        let error = HealthApiClient::new(transport)
-            .check(())
-            .await
-            .expect_err("the call gets no answer");
+    with_health_client(implementation, async |client| {
+        let error = client.check(()).await.expect_err("the call gets no answer");
         let cause = error
             .source()
             .and_then(Error::source)
@@ -178,6 +210,17 @@ where
             .expect("the transport says why");
 
         check(cause);
+    })
+    .await;
+}
+
+/// Asserts that `implementation` answers a call of `HealthApi.check` with being healthy.
+async fn assert_answers_healthy<T>(implementation: T)
+where
+    T: Send + Sync + 'static,
+{
+    with_health_client(implementation, async |client| {
+        assert!(client.check(()).await.expect("the implementation answers"));
     })
     .await;
 }
@@ -264,6 +307,12 @@ async fn an_extending_spec_is_called_through_its_own_bridge() {
         assert!(!health.expect("the admin answers"));
     })
     .await;
+}
+
+#[tokio::test]
+async fn an_implementation_for_a_type_fragment_of_a_macro_is_registered() {
+    assert_answers_healthy(Database).await;
+    assert_answers_healthy(Cache).await;
 }
 
 #[tokio::test]

@@ -29,4 +29,5 @@ mod spec_impl;
 pub use args::MethodArgs;
 pub use expand::expand;
 pub use self_ty::self_ty_ident;
+pub(crate) use self_ty::ungrouped;
 pub use spec_impl::{ContextParam, ContextResolution, ParseSpecImpl, SpecImplProtocol};
