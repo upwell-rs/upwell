@@ -222,7 +222,7 @@ files and could run beside T1, but it is stacked after T2 so that the stack stay
   done when: the T1 criteria hold in tests (`an_operation_without_a_client_has_no_client_method`,
   `a_marker_named_like_a_prelude_item_does_not_shadow_it`, a UI case for `default_codec` as an
   unknown argument, `a_marker_is_copy_and_debug`, `an_operation_names_its_spec`) and the checks pass
-- [ ] **T2 — The client surface** (GENERAL-18, RUST-15, RUST-16) — tier: senior; depends on: T1;
+- [x] **T2 — The client surface** (GENERAL-18, RUST-15, RUST-16) — tier: senior; depends on: T1;
   files: `crates/macros-core/src/client/`, `crates/macros-core/src/spec/{client,accessors,expand,operation}.rs`,
   `crates/spec/src/{callable,client}.rs`, `crates/test-macros/`, `crates/test-utils/src/protocol/spec/`;
   done when: the T2 criteria hold in tests (`an_extra_method_is_callable_on_an_accessor_client`,
@@ -246,3 +246,18 @@ files and could run beside T1, but it is stacked after T2 so that the stack stay
 - [ ] **Review** — `workflow:review` passes on the whole change
 
 ## Deviations
+
+- **T2, a dependency is added (owner, Q57, 2026-12-24).** The Rules check says no dependency is
+  added. T2 needs `TestTransport` to implement the streaming capabilities, whose associated types
+  are bounded by `futures::Stream`, and `upwell-test-utils` could not name that trait. The owner
+  approved `futures = { workspace = true, optional = true }` in `crates/test-utils/Cargo.toml`,
+  enabled by its `app` feature. The crate is not published and `futures` already reaches it
+  through `upwell-client`, so no package is new. `crates/test-utils/Cargo.toml` and `Cargo.lock`
+  join the files to touch.
+- **T2, `trailing_args` on streaming client methods (lead).** `ClientMethod::build` put
+  `trailing_args` into the signature only for the unary capability and dropped them for the three
+  streaming ones, though the field's docs state no such limit. T2 fixes it with a test, since an
+  extra client method such as a `_with_headers` sibling of a streaming operation needs it.
+- **T1, additions to the test protocol (implementer).** It gained a `service = ".."` key and a
+  `#[server_only]` attribute to prove the protocol-key and no-client paths, and
+  `ClientMethod::new` with its setters went into a new `client/builder.rs`.
