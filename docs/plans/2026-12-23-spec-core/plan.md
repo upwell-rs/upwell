@@ -608,7 +608,7 @@ None.
   impls, an inherent `#[methods]` block and a `#[hook]` works, and
   `catalog::lookup::<T, SpecImplDescriptor>()` gives the two specs by id; trybuild `missing_op` and
   `wrong_type` (rustc's own errors), `init_in_spec_impl`, `methods_on_trait_impl`
-- [ ] **T7 — Context parameters** (#219; GENERAL-1, GENERAL-2, RUST-10) — tier: senior;
+- [x] **T7 — Context parameters** (#219; GENERAL-1, GENERAL-2, RUST-10) — tier: senior;
   depends on: T6; files: `crates/macros-core/src/methods/spec_impl/{classify.rs,split.rs,mod.rs}`
   with sibling `tests.rs`, `crates/test-macros/src/handlers.rs`,
   `crates/test-utils/src/protocol/spec/call.rs`, `tests/spec_context_params.rs`, `tests/ui.rs`,
