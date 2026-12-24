@@ -7,7 +7,7 @@ use quote::{format_ident, quote};
 use syn::ext::IdentExt as _;
 use syn::{
     Block, Expr, FnArg, Ident, ItemTrait, Signature, Token, TraitItem, TraitItemConst, TraitItemFn,
-    parse_quote,
+    Type, parse_quote,
 };
 
 use super::body::async_fn_body;
@@ -29,6 +29,26 @@ pub(super) const CALL_CONTEXT: &str = "cx";
 /// [`SpecOp::with_route`](super::SpecOp::with_route).
 pub fn bridge_ident(op: &Ident) -> Ident {
     format_ident!("__upwell_call_{}", op.unraw(), span = op.span())
+}
+
+/// The signature of the call bridge of the operation with the signature `sig`: the bridge's name,
+/// and the call context after the receiver.
+///
+/// Its `self` is generated like the body of the bridge: the user's `self` has the hygiene of the
+/// user's tokens, which differs when the method comes from a declarative macro.
+pub(crate) fn bridge_signature(mut sig: Signature, call_context: &Type) -> Signature {
+    let context = format_ident!("{CALL_CONTEXT}");
+
+    sig.ident = bridge_ident(&sig.ident);
+
+    if let Some(FnArg::Receiver(receiver)) = sig.inputs.first_mut() {
+        receiver.self_token = Token![self](Span::call_site());
+    }
+
+    sig.inputs
+        .insert(1, parse_quote!(#context: &mut #call_context));
+
+    sig
 }
 
 /// The name of the hidden registration constant, `__UPWELL_<REGISTRATION>`, with the span of
@@ -125,28 +145,14 @@ fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitI
 /// operation, the names and types of the parameters, which its signature repeats, and a dispatch
 /// that does not use them all. The user's own lint levels on the parameters are left out, so that
 /// none of them applies here.
-///
-/// Its `self` is generated like its body: the user's `self` has the hygiene of the user's tokens,
-/// which differs when the trait comes from a declarative macro.
 fn call_bridge(mut op: ClaimedOp, cx: &SpecContext) -> syn::Result<TraitItemFn> {
-    let context = format_ident!("{CALL_CONTEXT}");
-    let context_ty = &cx.protocol.call_context;
     let gate = SpecFeature::Server.gate(cx.trait_ident.span());
 
     clear_parameter_attrs(&mut op.sig);
 
     let body = bridge_body(&op, cx)?;
-    let ident = bridge_ident(&op.sig.ident);
-    let ClaimedOp { mut sig, cfgs, .. } = op;
-
-    sig.ident = ident;
-
-    if let Some(FnArg::Receiver(receiver)) = sig.inputs.first_mut() {
-        receiver.self_token = Token![self](Span::call_site());
-    }
-
-    sig.inputs
-        .insert(1, parse_quote!(#context: &mut #context_ty));
+    let ClaimedOp { sig, cfgs, .. } = op;
+    let sig = bridge_signature(sig, &cx.protocol.call_context);
 
     Ok(parse_quote! {
         #(#cfgs)*

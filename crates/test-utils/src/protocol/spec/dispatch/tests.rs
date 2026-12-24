@@ -2,10 +2,13 @@ use upwell_app::AppBuilder;
 use upwell_core::{Scope, TypeDescriptor};
 use upwell_di::{
     BoxedComponent, ComponentConstructionContext, ComponentDescriptor, ComponentFactoryDescriptor,
-    ComponentFactoryRole, ScopedConstruction,
+    ComponentFactoryRole, FromContainer, ScopedConstruction, linkme,
 };
 
+use super::super::call::TestSpecCall;
 use super::super::harness::with_registered_session;
+use super::super::registry::{SPEC_IMPLS, TestSpecImpl};
+use super::super::routes::TestRoutes;
 use super::super::tests::Adder;
 use super::*;
 use crate::protocol::{TestProtocol, TestRequest};
@@ -44,6 +47,45 @@ fn fail_to_build(
     Box::pin(async { Err(upwell_di::Error::MissingComponent("broken")) })
 }
 
+/// A component that nothing registers.
+struct Absent;
+
+/// An implementation whose routes answer although their context parameters do not resolve.
+struct Fallback;
+
+/// Asks `cx` for a value of the type `H`, and goes on without it when it does not resolve.
+async fn attempt<H: FromContainer + Send>(cx: &mut TestSpecCall) {
+    tokio::select! {
+        biased;
+
+        _ = cx.context::<H>() => {}
+        () = std::future::ready(()) => {}
+    }
+}
+
+const FALLBACK_ROUTES: TestRoutes<Fallback> = &[
+    TestOpRoute::<Fallback>::new("Fallback.once", |_, cx, _| {
+        Box::pin(async move {
+            attempt::<Arc<Broken>>(cx).await;
+
+            Ok(TestMessage::answer(Ok::<u32, ()>(7)))
+        })
+    }),
+    TestOpRoute::<Fallback>::new("Fallback.twice", |_, cx, _| {
+        Box::pin(async move {
+            attempt::<Arc<Broken>>(cx).await;
+            attempt::<Arc<Absent>>(cx).await;
+
+            Ok(TestMessage::answer(Ok::<u32, ()>(7)))
+        })
+    }),
+];
+
+#[linkme::distributed_slice(SPEC_IMPLS)]
+#[linkme(crate = linkme)]
+#[allow(unsafe_code)]
+static FALLBACK: TestSpecImpl = TestSpecImpl::new::<Fallback>(&FALLBACK_ROUTES);
+
 /// Sends `request` to the operation at `path` of a served [`Adder`] with the offset 10.
 async fn dispatch(path: &str, request: TestMessage) -> Result<TestAnswer, TestDispatchError> {
     dispatch_in(AppBuilder::auto_discover, path, request).await
@@ -55,10 +97,20 @@ async fn dispatch_in(
     path: &str,
     request: TestMessage,
 ) -> Result<TestAnswer, TestDispatchError> {
+    dispatch_to(Adder(10), register, path, request).await
+}
+
+/// [`dispatch_in`] with `implementation` served.
+async fn dispatch_to<T: Send + Sync + 'static>(
+    implementation: T,
+    register: impl FnOnce(AppBuilder<TestProtocol>) -> AppBuilder<TestProtocol>,
+    path: &str,
+    request: TestMessage,
+) -> Result<TestAnswer, TestDispatchError> {
     let mut answer = None;
 
     with_registered_session("test-spec", register, async |session| {
-        let server = SpecServer::new(Arc::new(Adder(10)), session);
+        let server = SpecServer::new(Arc::new(implementation), session);
 
         answer = Some(server.dispatch(path, request).await);
     })
@@ -117,4 +169,35 @@ async fn a_call_whose_scope_does_not_open_keeps_its_cause() {
 
     assert!(matches!(error, TestDispatchError::Scope(_)));
     assert!(error.source().is_some());
+}
+
+#[tokio::test]
+async fn an_answer_after_a_context_parameter_did_not_resolve_is_dropped() {
+    let answer = dispatch_to(
+        Fallback,
+        AppBuilder::auto_discover,
+        "Fallback.once",
+        TestMessage::new(()),
+    )
+    .await;
+
+    assert!(matches!(answer, Err(TestDispatchError::Context(_))));
+}
+
+#[tokio::test]
+async fn a_second_context_parameter_that_does_not_resolve_keeps_the_first_error() {
+    let answer = dispatch_to(
+        Fallback,
+        AppBuilder::auto_discover,
+        "Fallback.twice",
+        TestMessage::new(()),
+    )
+    .await;
+    let Err(TestDispatchError::Context(error)) = answer else {
+        panic!("a context parameter did not resolve");
+    };
+    let message = error.to_string();
+
+    assert!(message.contains("Broken"), "{message}");
+    assert!(!message.contains("Absent"), "{message}");
 }

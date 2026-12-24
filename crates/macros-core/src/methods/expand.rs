@@ -31,8 +31,8 @@ struct Claims {
 /// contribution appended.
 ///
 /// A trait impl, `#[handlers] impl Spec for T`, goes through [`ParseSpecImpl`] instead: the block
-/// is emitted unchanged, and the implementation is registered with the protocol and in the
-/// descriptor catalog.
+/// is emitted unchanged but for its methods with context parameters, and the implementation is
+/// registered with the protocol and in the descriptor catalog.
 pub fn expand<Ext>(
     mut args: MethodArgs<Ext>,
     mut item: ItemImpl,

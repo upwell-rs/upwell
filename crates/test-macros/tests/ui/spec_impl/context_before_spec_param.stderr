@@ -1,0 +1,11 @@
+error: a context parameter must come after every parameter of the spec
+  --> tests/ui/spec_impl/context_before_spec_param.rs:21:9
+   |
+21 |         audit: upwell_test_utils::protocol::spec::Inject<std::sync::Arc<Audit>>,
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: a context parameter must come after every parameter of the spec
+  --> tests/ui/spec_impl/context_before_spec_param.rs:22:9
+   |
+22 |         #[context] other: std::sync::Arc<Audit>,
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

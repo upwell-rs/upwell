@@ -11,9 +11,15 @@
 
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::Ident;
+use syn::spanned::Spanned as _;
+use syn::{Ident, Type};
 
+use crate::attr::arc_inner_type;
 use crate::paths::Paths;
+use crate::source::respan;
+
+#[cfg(test)]
+mod tests;
 
 /// Whether compile-time DI checking is enabled for this build.
 pub fn enabled() -> bool {
@@ -127,4 +133,48 @@ pub fn assert(targets: &[TokenStream], paths: &Paths) -> TokenStream {
             }
         };
     }
+}
+
+/// An uncalled assertion that every injected parameter whose type is in `types` is provided, each
+/// bound spanned at its type so a missing provider points there.
+///
+/// Only a required, concrete `Arc<T>` is checked. Trait-object, optional, dynamic, config and
+/// collection targets are left to preparation, as they are for component fields. Empty unless
+/// `di-check` is on or no type is checked.
+pub fn assert_parameters(types: &[&Type], paths: &Paths) -> TokenStream {
+    let bounds = types
+        .iter()
+        .filter_map(|ty| parameter_bound(ty, paths))
+        .collect::<Vec<_>>();
+
+    if !enabled() || bounds.is_empty() {
+        return quote!();
+    }
+
+    quote! {
+        const _: () = {
+            fn __upwell_assert_di()
+            where
+                #(#bounds,)*
+            {
+            }
+        };
+    }
+}
+
+/// The `Wiring: Provided<..>` bound of a required, concrete `Arc<T>`, or `None` for any other
+/// type.
+fn parameter_bound(ty: &Type, paths: &Paths) -> Option<TokenStream> {
+    let injectable = paths.core("Injectable");
+    let provided = paths.core("Provided");
+    let wiring = paths.core("Wiring");
+    let inner = arc_inner_type(ty).ok()?;
+
+    if matches!(inner, Type::TraitObject(_)) {
+        return None;
+    }
+
+    let bound = quote!(#wiring: #provided<<#ty as #injectable>::Target>);
+
+    Some(respan(bound, ty.span()))
 }

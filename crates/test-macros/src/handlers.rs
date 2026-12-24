@@ -1,17 +1,23 @@
 //! The test protocol's side of `#[test_handlers]`.
 
-use proc_macro2::TokenStream;
-use quote::{ToTokens, format_ident, quote};
-use syn::{ItemImpl, parse_quote};
+use proc_macro2::{Span, TokenStream};
+use quote::{ToTokens, format_ident, quote, quote_spanned};
+use syn::spanned::Spanned as _;
+use syn::{Attribute, ItemImpl, PatType, Type, parse_quote};
+use upwell_macros_core::attr::first_type_arg;
+use upwell_macros_core::di;
 use upwell_macros_core::extend::{ParseItem, ParseKeyed, ParseMethod};
-use upwell_macros_core::methods::{ParseSpecImpl, SpecImplProtocol};
+use upwell_macros_core::methods::{
+    ContextParam, ContextResolution, ParseSpecImpl, SpecImplProtocol,
+};
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::registration_const_ident;
 
 /// The test protocol's impl-block extension.
 ///
 /// On `impl Spec for T` it adds the routes of the spec to the protocol's registered
-/// implementations. On an inherent block it adds nothing to what `#[methods]` does.
+/// implementations. A parameter of the type `Inject<H>`, or one marked `#[context]`, is resolved from
+/// the request scope of the call. On an inherent block it adds nothing to what `#[methods]` does.
 #[derive(Default)]
 pub struct TestHandlers;
 
@@ -49,4 +55,56 @@ impl ParseSpecImpl for TestHandlers {
 
         Ok(SpecImplProtocol::new(parse_quote!(#call), register))
     }
+
+    fn context_param(&mut self, arg: &PatType, paths: &Paths) -> syn::Result<Option<ContextParam>> {
+        let mut arg = arg.clone();
+        let marked = take_marker(&mut arg.attrs)?;
+        let injected = first_type_arg(&arg.ty, "Inject");
+
+        if !marked && injected.is_none() {
+            return Ok(None);
+        }
+
+        Ok(Some(resolved_param(arg, injected.as_ref(), paths)))
+    }
+}
+
+/// The context parameter `arg`, resolved as its own type, or as the type `H` of `Inject<H>` that
+/// `injected` holds.
+fn resolved_param(arg: PatType, injected: Option<&Type>, paths: &Paths) -> ContextParam {
+    let inject = paths.plugin("Inject");
+    let current = paths.core("context::Current");
+    let handle = injected.unwrap_or(&arg.ty);
+    let span = Span::call_site().located_at(handle.span());
+    let from_call = quote_spanned!(span=> cx.context::<#handle>().await);
+    let from_ambient = quote_spanned!(span=> #current::<#handle>::new().get().await);
+    let assertion = di::assert_parameters(&[handle], paths);
+    let resolution = if injected.is_some() {
+        ContextResolution {
+            from_call: quote!(#inject(#from_call)),
+            from_ambient: quote!(#from_ambient.map(#inject)),
+        }
+    } else {
+        ContextResolution {
+            from_call,
+            from_ambient,
+        }
+    };
+
+    ContextParam::new(arg, resolution).with_assertion(assertion)
+}
+
+/// Removes the `#[context]` marker from the attributes of a parameter, and says whether there was
+/// one.
+fn take_marker(attrs: &mut Vec<Attribute>) -> syn::Result<bool> {
+    let Some(index) = attrs
+        .iter()
+        .position(|attr| attr.path().is_ident("context"))
+    else {
+        return Ok(false);
+    };
+
+    attrs.remove(index).meta.require_path_only()?;
+
+    Ok(true)
 }

@@ -38,11 +38,19 @@ impl<S: Scope, T: FromContainer> Scoped<S, T> {
     /// instance, [`ScopedError::ScopeNotActive`] when the chain has no instance of `S`,
     /// [`ScopedError::Unavailable`] when `S` cannot reach a `T`, and
     /// [`ScopedError::Resolution`] when building it fails.
-    pub async fn get(&self) -> Result<T, ScopedError> {
-        let scope =
-            instance_of(innermost()?, S::ID).ok_or_else(ScopedError::scope_not_active::<S>)?;
+    ///
+    /// The future is declared `Send`, as that of [`Current::get`](super::Current::get) is.
+    #[expect(
+        clippy::manual_async_fn,
+        reason = "the declared `Send` is part of the signature"
+    )]
+    pub fn get(&self) -> impl Future<Output = Result<T, ScopedError>> + Send {
+        async move {
+            let scope =
+                instance_of(innermost()?, S::ID).ok_or_else(ScopedError::scope_not_active::<S>)?;
 
-        extract::<T>(&scope).await
+            extract::<T>(&scope).await
+        }
     }
 }
 

@@ -43,17 +43,27 @@ impl<T: FromContainer> Current<T> {
     /// opened and nothing open provides `T`, [`ScopedError::Unavailable`] when nothing on the
     /// chain provides `T`, and
     /// [`ScopedError::Resolution`] when building it fails.
-    pub async fn get(&self) -> Result<T, ScopedError> {
-        let Active {
-            innermost,
-            unopened,
-        } = active()?;
+    ///
+    /// The future is declared `Send`, so an `async fn` that must be `Send` can await a trait object
+    /// such as `Arc<dyn Trait>`: the compiler does not see that its trait object is `'static` when
+    /// it has to look inside.
+    #[expect(
+        clippy::manual_async_fn,
+        reason = "the declared `Send` is part of the signature"
+    )]
+    pub fn get(&self) -> impl Future<Output = Result<T, ScopedError>> + Send {
+        async move {
+            let Active {
+                innermost,
+                unopened,
+            } = active()?;
 
-        match (extract::<T>(&innermost).await, unopened) {
-            (Err(ScopedError::Unavailable { .. }), Some(scope)) => {
-                Err(ScopedError::not_opened(scope))
+            match (extract::<T>(&innermost).await, unopened) {
+                (Err(ScopedError::Unavailable { .. }), Some(scope)) => {
+                    Err(ScopedError::not_opened(scope))
+                }
+                (value, _) => value,
             }
-            (value, _) => value,
         }
     }
 }

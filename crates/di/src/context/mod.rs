@@ -52,6 +52,7 @@
 //! `S::current()` and `S::is_active()` ([`scope_value`], [`scope_is_active`]).
 
 mod access;
+mod direct_call;
 mod error;
 mod invocation_context;
 mod propagate;
@@ -59,6 +60,8 @@ mod runtime;
 mod target;
 
 pub use access::{Current, Scoped, ScopedError, scope_is_active, scope_value};
+#[doc(hidden)]
+pub use direct_call::direct_call_failed;
 pub use error::ContextError;
 pub use invocation_context::{
     ContextState, Entered, InvocationContext, ScopeChain, bind_opened_scope, with_context_state,

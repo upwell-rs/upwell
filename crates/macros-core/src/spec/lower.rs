@@ -54,7 +54,7 @@ pub(super) fn lower_method(method: &mut TraitItemFn) -> syn::Result<Lowered> {
         .span();
     let output = output_type(&method.sig.output);
 
-    reject_cfg_attr(&method.attrs)?;
+    reject_cfg_attr(&method.attrs, "an operation")?;
 
     method.sig.output = parse_quote_spanned! {span=>
         -> impl ::core::future::Future<Output = #output> + ::core::marker::Send
@@ -68,16 +68,16 @@ pub(super) fn lower_method(method: &mut TraitItemFn) -> syn::Result<Lowered> {
     Ok(Lowered { params, output })
 }
 
-/// Rejects `cfg_attr` on an operation: it may expand to a `cfg`, which the items generated for
-/// the operation would not repeat.
-fn reject_cfg_attr(attrs: &[Attribute]) -> syn::Result<()> {
+/// Rejects `cfg_attr` on `subject`, a method: it may expand to a `cfg`, which the items generated
+/// for the method would not repeat.
+pub(crate) fn reject_cfg_attr(attrs: &[Attribute], subject: &str) -> syn::Result<()> {
     let Some(attr) = attrs.iter().find(|attr| attr.path().is_ident("cfg_attr")) else {
         return Ok(());
     };
 
     Err(syn::Error::new_spanned(
         attr,
-        "`cfg_attr` is not supported on an operation; use `#[cfg(..)]`",
+        format!("`cfg_attr` is not supported on {subject}; use `#[cfg(..)]`"),
     ))
 }
 
@@ -159,7 +159,7 @@ fn check_return_type(output: &mut ReturnType) -> syn::Result<()> {
 
 /// Rejects a parameter that may be compiled out: the items generated for the operation name
 /// every parameter.
-fn reject_conditional(attrs: &[Attribute]) -> syn::Result<()> {
+pub(crate) fn reject_conditional(attrs: &[Attribute]) -> syn::Result<()> {
     let conditional = attrs
         .iter()
         .find(|attr| attr.path().is_ident("cfg") || attr.path().is_ident("cfg_attr"));

@@ -1,0 +1,54 @@
+error[E0599]: the method `get` exists for struct `upwell::context::Current<Audit>`, but its trait bounds were not satisfied
+  --> tests/ui/spec_impl/context_not_injectable.rs:17:59
+   |
+10 | struct Audit;
+   | ------------ doesn't satisfy `Audit: FromContainer` or `Audit: Injectable`
+...
+15 | #[test_handlers]
+   | ---------------- in this attribute macro expansion
+16 | impl LedgerApi for Ledger {
+17 |     async fn record(&self, amount: u32, #[context] audit: Audit) -> u32 {
+   |                                                           ^^^^^ method cannot be called on `upwell::context::Current<Audit>` due to unsatisfied trait bounds
+   |
+   = note: the following trait bounds were not satisfied:
+           `Audit: Injectable`
+           which is required by `Audit: FromContainer`
+note: the trait `Injectable` must be implemented
+  --> $WORKSPACE/crates/di/src/descriptors/component/mod.rs
+   |
+   | pub trait Injectable: Clone + Send + Sync + 'static {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `Audit: FromContainer` is not satisfied
+  --> tests/ui/spec_impl/context_not_injectable.rs:17:59
+   |
+17 |     async fn record(&self, amount: u32, #[context] audit: Audit) -> u32 {
+   |                                                           ^^^^^
+   |                                                           |
+   |                                                           unsatisfied trait bound
+   |                                                           required by a bound introduced by this call
+   |
+help: the trait `Injectable` is not implemented for `Audit`
+  --> tests/ui/spec_impl/context_not_injectable.rs:10:1
+   |
+10 | struct Audit;
+   | ^^^^^^^^^^^^
+   = help: the following other types implement trait `Injectable`:
+             Arc<T>
+             Cfg<T>
+             DirectoriesManager
+             HookManager
+             RootResolver
+             RuntimeReloader
+             ShutdownHandle
+             TestHead
+           and $N others
+   = note: required for `Audit` to implement `FromContainer`
+note: required by a bound in `TestSpecCall::context`
+  --> $WORKSPACE/crates/test-utils/src/protocol/spec/call.rs
+   |
+   | impl TestSpecCall {
+...
+   |     pub fn context<H: FromContainer + Send>(&mut self) -> impl Future<Output = H> + Send {
+   |                       ^^^^^^^^^^^^^ required by this bound in `TestSpecCall::context`

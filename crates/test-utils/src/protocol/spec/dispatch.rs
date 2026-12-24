@@ -27,6 +27,8 @@ pub enum TestDispatchError {
     AmbiguousPath(String),
     /// The call's request scope did not open.
     Scope(upwell_app::Error),
+    /// A context parameter of the operation did not resolve, so the operation did not run.
+    Context(upwell_app::Error),
     /// The request does not hold the operation's parameters.
     Request(UnexpectedMessage),
 }
@@ -63,11 +65,19 @@ impl<T: Send + Sync + 'static> Dispatch for SpecServer<T> {
             let mut cx = TestSpecCall::open(&self.session)
                 .await
                 .map_err(TestDispatchError::Scope)?;
+            let mut refused = cx.refused();
+            let answered = route.answer(&self.implementation, &mut cx, request);
+            let answer = tokio::select! {
+                biased;
 
-            route
-                .answer(&self.implementation, &mut cx, request)
-                .await
-                .map_err(TestDispatchError::Request)
+                answer = answered => answer,
+                Ok(error) = &mut refused => return Err(TestDispatchError::Context(error)),
+            };
+
+            match refused.try_recv() {
+                Ok(error) => Err(TestDispatchError::Context(error)),
+                Err(_) => answer.map_err(TestDispatchError::Request),
+            }
         })
     }
 }
@@ -93,6 +103,7 @@ impl fmt::Display for TestDispatchError {
                 write!(f, "more than one operation is registered at `{path}`")
             }
             Self::Scope(_) => f.write_str("the scope of the call did not open"),
+            Self::Context(_) => f.write_str("a context parameter of the operation did not resolve"),
             Self::Request(_) => f.write_str("the request does not fit the operation"),
         }
     }
@@ -102,7 +113,7 @@ impl Error for TestDispatchError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::UnknownPath(_) | Self::AmbiguousPath(_) => None,
-            Self::Scope(error) => Some(error),
+            Self::Scope(error) | Self::Context(error) => Some(error),
             Self::Request(error) => Some(error),
         }
     }

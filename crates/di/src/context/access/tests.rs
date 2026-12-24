@@ -1,3 +1,4 @@
+use std::pin::Pin;
 use std::sync::Arc;
 
 use upwell_core::{ResolutionMode, Scope};
@@ -12,6 +13,9 @@ struct Identity(u32);
 
 /// A value nothing seeds or registers.
 struct Unprovided;
+
+/// A trait nothing provides.
+trait UnprovidedTrait: Send + Sync {}
 
 /// A singleton-held accessor, shared by every invocation.
 static IDENTITY: Current<Arc<Identity>> = Current::new();
@@ -108,6 +112,30 @@ async fn an_unprovided_target_is_unavailable() {
     let result = entered.enter(read(Current::<Arc<Unprovided>>::new())).await;
 
     assert!(matches!(result, Err(ScopedError::Unavailable { .. })));
+}
+
+#[tokio::test]
+async fn a_send_future_can_await_an_accessor_of_a_trait_object() {
+    let chain = chain().await;
+    let entered = context(&chain, &Entry::Http).with_scope(Arc::clone(&chain.request));
+    let reads: Pin<Box<dyn Future<Output = _> + Send>> = Box::pin(async {
+        (
+            Current::<Arc<dyn UnprovidedTrait>>::new().get().await,
+            Scoped::<Request, Arc<dyn UnprovidedTrait>>::new()
+                .get()
+                .await,
+        )
+    });
+
+    let results = entered.enter(reads).await;
+
+    assert!(matches!(
+        results,
+        (
+            Err(ScopedError::Unavailable { .. }),
+            Err(ScopedError::Unavailable { .. })
+        )
+    ));
 }
 
 #[tokio::test]

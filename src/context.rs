@@ -15,3 +15,8 @@ pub use upwell_di::context::{
 /// The reads behind `#[scope]`'s generated `S::is_active()` and `S::current()`.
 #[doc(hidden)]
 pub use upwell_di::context::{scope_is_active, scope_value};
+
+/// How the generated method of a spec impl ends a direct call whose context parameters did not
+/// resolve.
+#[doc(hidden)]
+pub use upwell_di::context::direct_call_failed;
