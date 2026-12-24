@@ -17,6 +17,7 @@ use syn::{GenericArgument, Ident, ItemStruct, LitStr, PathArguments, Type};
 use crate::attr::{ComponentArgs, attrs_named};
 use crate::catalog::catalog_entry;
 use crate::extend::{ComponentContext, ComponentExt};
+use crate::methods::ungrouped;
 use crate::paths::Paths;
 use crate::scopes::ScopeList;
 use crate::when::{self, Condition};
@@ -274,7 +275,7 @@ fn condition_failed(error: syn::Error, item: &ItemStruct) -> TokenStream {
 }
 
 fn contains_live_slot(ty: &Type) -> bool {
-    match ty {
+    match ungrouped(ty) {
         Type::Path(path) => path.path.segments.iter().any(|segment| {
             matches!(segment.ident.to_string().as_str(), "Dep" | "Cfg" | "Live")
                 || match &segment.arguments {
@@ -285,8 +286,6 @@ fn contains_live_slot(ty: &Type) -> bool {
                 }
         }),
         Type::Array(array) => contains_live_slot(&array.elem),
-        Type::Group(group) => contains_live_slot(&group.elem),
-        Type::Paren(paren) => contains_live_slot(&paren.elem),
         Type::Reference(reference) => contains_live_slot(&reference.elem),
         Type::Slice(slice) => contains_live_slot(&slice.elem),
         Type::Tuple(tuple) => tuple.elems.iter().any(contains_live_slot),

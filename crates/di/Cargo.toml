@@ -33,6 +33,7 @@ rayon = ["dep:rayon"]
 [dependencies]
 upwell-core = { workspace = true }
 upwell-hooks = { workspace = true }
+upwell-spec = { workspace = true }
 arc-swap = { workspace = true }
 upwell-live = { workspace = true }
 linkme = { workspace = true }

@@ -3,11 +3,11 @@
 use std::pin::Pin;
 
 use super::call::TestSpecCall;
-use super::message::{TestMessage, UnexpectedMessage};
+use super::message::{TestAnswer, TestMessage, UnexpectedMessage};
 
-/// The answer of a route: the operation's `Result` as a message.
+/// What a route returns: the operation's answer, once it is called.
 pub type TestReply<'a> =
-    Pin<Box<dyn Future<Output = Result<TestMessage, UnexpectedMessage>> + Send + 'a>>;
+    Pin<Box<dyn Future<Output = Result<TestAnswer, UnexpectedMessage>> + Send + 'a>>;
 
 /// Calls one operation of the implementation `T` with the parameters in a message, a tuple.
 pub type TestOpCall<T> = for<'a> fn(&'a T, &'a mut TestSpecCall, TestMessage) -> TestReply<'a>;
@@ -18,13 +18,25 @@ pub type TestRoutes<T> = &'static [TestOpRoute<T>];
 /// The route of one operation of a spec, for the implementation `T`.
 pub struct TestOpRoute<T> {
     name: &'static str,
+    path: &'static str,
     call: TestOpCall<T>,
 }
 
 impl<T> TestOpRoute<T> {
-    /// The route of the operation `name`, called through `call`.
+    /// The route of the operation `name`, called through `call`. Clients call it at its name.
     pub const fn new(name: &'static str, call: TestOpCall<T>) -> Self {
-        Self { name, call }
+        Self {
+            name,
+            path: name,
+            call,
+        }
+    }
+
+    /// Sets the path clients call the operation at.
+    #[must_use]
+    pub const fn at(mut self, path: &'static str) -> Self {
+        self.path = path;
+        self
     }
 
     /// The operation's name.
@@ -32,13 +44,32 @@ impl<T> TestOpRoute<T> {
         self.name
     }
 
+    /// The path clients call the operation at.
+    pub fn path(&self) -> &'static str {
+        self.path
+    }
+
+    /// Calls the operation on `spec` with the tuple of its parameters in `input`.
+    ///
+    /// # Errors
+    ///
+    /// When `input` is not the tuple of the operation's parameters.
+    pub async fn answer(
+        &self,
+        spec: &T,
+        cx: &mut TestSpecCall,
+        input: TestMessage,
+    ) -> Result<TestAnswer, UnexpectedMessage> {
+        (self.call)(spec, cx, input).await
+    }
+
     /// Calls the operation on `spec` with `input`, the tuple of its parameters, and returns its
     /// result. An operation that cannot fail has the error `Infallible`.
     ///
     /// # Errors
     ///
-    /// When `input` is not the tuple of the operation's parameters, or the operation does not
-    /// return `Result<O, E>`.
+    /// When `input` is not the tuple of the operation's parameters, or the operation answers
+    /// with another type.
     pub async fn call<I, O, E>(
         &self,
         spec: &T,
@@ -50,6 +81,9 @@ impl<T> TestOpRoute<T> {
         O: 'static,
         E: 'static,
     {
-        (self.call)(spec, cx, TestMessage::new(input)).await?.take()
+        match self.answer(spec, cx, TestMessage::new(input)).await? {
+            Ok(output) => output.take().map(Ok),
+            Err(error) => error.take().map(Err),
+        }
     }
 }

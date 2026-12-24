@@ -53,12 +53,12 @@ pub use upwell_di::{
     Previous, Provided, ProviderDescriptor, ProviderOf, ProviderOrder, ProviderOrderDirection,
     ReadyComponentFactory, ReadyFactory, ReasonKind, Registration, RegistryFor, ReplacementFactory,
     RootResolver, ScopeContainer, ScopeRegistry, ScopedConstruction, ServiceComponent,
-    StaleGraphCandidate, StoredValue, TransitionPlan, TransitionReason, UnplannedConstruction,
-    UpwellDescriptor, ValidatedConditionEvaluation, Wired, Wiring, dependency_of,
-    dependency_of_observed, dispatch_factory, dispatch_hot_update, dispatch_ready_factory,
-    dispatch_replacement, dispatch_transition, erase_provider, factories, factory_dependencies,
-    from_boxed, hot_update_dependencies, provider_live_cell, replacement_dependencies,
-    topological_sort,
+    SpecImplDescriptor, StaleGraphCandidate, StoredValue, TransitionPlan, TransitionReason,
+    UnplannedConstruction, UpwellDescriptor, ValidatedConditionEvaluation, Wired, Wiring,
+    dependency_of, dependency_of_observed, dispatch_factory, dispatch_hot_update,
+    dispatch_ready_factory, dispatch_replacement, dispatch_transition, erase_provider, factories,
+    factory_dependencies, from_boxed, hot_update_dependencies, provider_live_cell,
+    replacement_dependencies, topological_sort,
 };
 /// The descriptor catalog: every catalogued descriptor of a program, whatever its kind.
 ///

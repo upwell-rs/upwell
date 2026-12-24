@@ -517,11 +517,14 @@ jobs:
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo test -p upwell-test-macros --no-default-features --locked
       # `--all-features` selects the inventory backend, so the linkme path of `register!` runs here.
-      - name: Test the descriptor catalog on the linkme backend
+      # It also turns `tooling` on, so what expands without it is tested here too.
+      - name: Test the descriptor catalog on the linkme backend and the specs without tooling
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: |
           cargo test -p upwell --features tooling --test descriptor_catalog --locked
           cargo test -p upwell-di --lib --locked catalog
+          cargo test -p upwell-macros-core --lib --locked
+          cargo test -p upwell-test-macros --test spec_impl --locked
 
   # Advisories, licences, banned crates and sources, per `deny.toml`.
   deny:

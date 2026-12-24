@@ -1,0 +1,322 @@
+use quote::ToTokens;
+use syn::{Item, PatType, parse_quote};
+
+use super::*;
+use crate::catalog::submissions;
+use crate::client::ClientMethod;
+use crate::extend::{NoExt, ParseItem, ParseKeyed, ParseMethod};
+use crate::methods::{self, ContextParam, ContextResolution, SpecImplProtocol};
+
+/// A protocol that registers a spec impl with one item and takes a `#[context]` parameter for a
+/// context parameter.
+///
+/// Its phases for an inherent block fail, since a trait impl must not run them.
+#[derive(Default)]
+struct Rpcs;
+
+impl ToTokens for Rpcs {
+    fn to_tokens(&self, _tokens: &mut TokenStream) {
+        panic!("a trait impl has none of the inherent output");
+    }
+}
+
+impl ParseKeyed for Rpcs {}
+
+impl ParseItem<ItemImpl> for Rpcs {
+    fn parse_item(&mut self, item: &ItemImpl, _paths: &Paths) -> syn::Result<()> {
+        Err(syn::Error::new_spanned(item, "an inherent phase ran"))
+    }
+}
+
+impl ParseMethod for Rpcs {
+    fn parse_method(&mut self, method: &mut syn::ImplItemFn) -> syn::Result<Option<ClientMethod>> {
+        Err(syn::Error::new_spanned(method, "an inherent phase ran"))
+    }
+}
+
+impl ParseSpecImpl for Rpcs {
+    fn spec_impl(&mut self, _item: &ItemImpl, _paths: &Paths) -> syn::Result<SpecImplProtocol> {
+        Ok(SpecImplProtocol::new(
+            parse_quote!(RpcCall),
+            quote!(register!(ROUTES);),
+        ))
+    }
+
+    fn context_param(
+        &mut self,
+        arg: &PatType,
+        _paths: &Paths,
+    ) -> syn::Result<Option<ContextParam>> {
+        let is_context = arg.attrs.iter().any(|attr| attr.path().is_ident("context"));
+
+        Ok(is_context.then(|| {
+            let resolution = ContextResolution {
+                from_call: quote!(cx.get()),
+                from_ambient: quote!(current()),
+            };
+
+            ContextParam::new(arg.clone(), resolution)
+        }))
+    }
+}
+
+/// A protocol whose registration is no item.
+#[derive(Default)]
+struct Malformed;
+
+impl ToTokens for Malformed {
+    fn to_tokens(&self, _tokens: &mut TokenStream) {}
+}
+
+impl ParseKeyed for Malformed {}
+
+impl ParseItem<ItemImpl> for Malformed {}
+
+impl ParseMethod for Malformed {}
+
+impl ParseSpecImpl for Malformed {
+    fn spec_impl(&mut self, _item: &ItemImpl, _paths: &Paths) -> syn::Result<SpecImplProtocol> {
+        Ok(SpecImplProtocol::new(parse_quote!(RpcCall), quote!(1 + 1)))
+    }
+}
+
+/// A block with a required operation.
+fn ledger() -> ItemImpl {
+    parse_quote! {
+        impl specs::LedgerApi for self::Ledger {
+            async fn record(&self, amount: u32) -> u32 {
+                amount
+            }
+        }
+    }
+}
+
+/// The expansion of `item` with the arguments `args`.
+fn expansion<Ext>(args: MethodArgs<Ext>, item: ItemImpl) -> TokenStream
+where
+    Ext: ParseItem<ItemImpl> + ParseMethod + ParseSpecImpl + ToTokens,
+{
+    methods::expand(args, item, &Paths::upwell()).expect("diagnostics are emitted with the item")
+}
+
+/// Checks that `expanded` is the block `kept` after one diagnostic per message of `messages`, in
+/// order, and nothing else.
+fn assert_rejected(expanded: TokenStream, messages: &[&str], kept: &ItemImpl) {
+    let file: syn::File = syn::parse2(expanded).expect("the expansion is a sequence of items");
+    let (last, errors) = file.items.split_last().expect("the block is kept");
+    let errors: Vec<String> = errors
+        .iter()
+        .map(|item| match item {
+            Item::Macro(item) => item
+                .mac
+                .parse_body::<syn::LitStr>()
+                .expect("a diagnostic has a message")
+                .value(),
+            _ => panic!("only diagnostics stand before the block"),
+        })
+        .collect();
+
+    assert_eq!(errors, messages);
+    assert_eq!(
+        last.to_token_stream().to_string(),
+        kept.to_token_stream().to_string()
+    );
+}
+
+#[cfg(not(feature = "tooling"))]
+#[test]
+fn a_block_is_kept_and_registered_with_the_protocol() {
+    let item = ledger();
+    let expected = quote! {
+        #[cfg(not(target_family = "wasm"))]
+        #item
+
+        #[cfg(not(target_family = "wasm"))]
+        const _: () = {
+            register!(ROUTES);
+        };
+    };
+
+    let expanded = expansion(MethodArgs::<Rpcs>::default(), ledger());
+
+    assert_eq!(expanded.to_string(), expected.to_string());
+}
+
+#[cfg(feature = "tooling")]
+#[test]
+fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
+    let paths = Paths::upwell();
+    let item = ledger();
+    let entry = crate::catalog::catalog_entry(
+        &quote!(self::Ledger),
+        "Ledger",
+        "spec_impl",
+        &quote!(&__UPWELL_SPEC_IMPL),
+        &paths,
+    );
+    let source = crate::source::item_source(proc_macro2::Span::call_site(), "Ledger", &paths);
+    let expected = quote! {
+        #[cfg(not(target_family = "wasm"))]
+        #item
+
+        #[cfg(not(target_family = "wasm"))]
+        const _: () = {
+            register!(ROUTES);
+
+            const __UPWELL_SPEC_IMPL: ::upwell::SpecImplDescriptor =
+                ::upwell::SpecImplDescriptor::new(
+                    <self::Ledger as specs::LedgerApi>::__UPWELL_SPEC,
+                    ::upwell::TypeDescriptor::of::<self::Ledger>("Ledger"),
+                )
+                .with_source(#source);
+
+            #entry
+        };
+    };
+
+    let expanded = expansion(MethodArgs::<Rpcs>::default(), ledger());
+
+    assert_eq!(expanded.to_string(), expected.to_string());
+}
+
+#[test]
+fn the_registration_repeats_the_conditions_of_the_block() {
+    let mut item = ledger();
+
+    item.attrs.push(parse_quote!(#[cfg(unix)]));
+
+    let expanded = expansion(MethodArgs::<Rpcs>::default(), item);
+    let file: syn::File = syn::parse2(expanded).expect("the expansion is a sequence of items");
+    let Some(Item::Const(registration)) = file.items.last() else {
+        panic!("the registration is one constant");
+    };
+    let conditions: Vec<String> = registration
+        .attrs
+        .iter()
+        .map(|attr| attr.to_token_stream().to_string())
+        .collect();
+    let expected = [
+        quote!(#[cfg(not(target_family = "wasm"))]),
+        quote!(#[cfg(unix)]),
+    ]
+    .map(|it| it.to_string());
+
+    assert_eq!(conditions, expected);
+}
+
+#[test]
+fn a_method_with_a_marker_of_an_inherent_block_is_rejected_at_each_marker() {
+    let item = parse_quote! {
+        impl specs::LedgerApi for self::Ledger {
+            #[init]
+            fn open() -> Self { Self }
+
+            async fn record(&self, amount: u32) -> u32 {
+                amount
+            }
+
+            #[replace]
+            fn carry() -> Self { Self }
+
+            #[transition]
+            fn pick() {}
+
+            #[hot_update]
+            fn update() {}
+
+            #[hook(Startup)]
+            async fn load(&self) {}
+        }
+    };
+    let messages = ["init", "replace", "transition", "hot_update", "hook"].map(|marker| {
+        format!(
+            "a spec impl holds only the methods of the spec; move the `#[{marker}]` method to an \
+             inherent impl block"
+        )
+    });
+
+    let expanded = expansion(MethodArgs::<Rpcs>::default(), item);
+
+    assert_eq!(submissions(&expanded.to_string()), 0);
+    assert_rejected(
+        expanded,
+        &messages.each_ref().map(String::as_str),
+        &ledger(),
+    );
+}
+
+#[test]
+fn a_context_parameter_is_rejected() {
+    let item: ItemImpl = parse_quote! {
+        impl specs::LedgerApi for self::Ledger {
+            async fn record(&self, amount: u32, #[context] audit: Audit) -> u32 {
+                amount
+            }
+        }
+    };
+
+    let expanded = expansion(MethodArgs::<Rpcs>::default(), item.clone());
+
+    assert_rejected(
+        expanded,
+        &["context parameters are not supported in a spec impl yet"],
+        &item,
+    );
+}
+
+#[test]
+fn a_generic_block_is_rejected() {
+    let item: ItemImpl = parse_quote!(
+        impl<T> LedgerApi for Ledger<T> {}
+    );
+
+    let expanded = expansion(MethodArgs::<Rpcs>::default(), item.clone());
+
+    assert_rejected(
+        expanded,
+        &["a spec impl cannot be generic, since it is registered for one type"],
+        &item,
+    );
+}
+
+#[test]
+fn a_factory_slice_is_rejected() {
+    let args: MethodArgs<Rpcs> = parse_quote!(factory_slice = LedgerFactories);
+
+    let expanded = expansion(args, ledger());
+
+    assert_rejected(
+        expanded,
+        &["`factory_slice` has no use on a spec impl, which has no factories or hooks"],
+        &ledger(),
+    );
+}
+
+#[test]
+fn a_registration_that_is_no_item_is_an_error() {
+    let expanded = expansion(MethodArgs::<Malformed>::default(), ledger());
+
+    assert!(expanded.to_string().contains("compile_error"));
+}
+
+#[test]
+fn the_base_macro_rejects_a_trait_impl_and_each_misplaced_marker() {
+    let mut item = ledger();
+
+    item.items.push(parse_quote! {
+        #[hook(Startup)]
+        async fn load(&self) {}
+    });
+
+    let expanded = expansion(MethodArgs::<NoExt>::default(), item);
+
+    assert_rejected(
+        expanded,
+        &[
+            "`#[methods]` does not accept a trait impl",
+            "a spec impl holds only the methods of the spec; move the `#[hook]` method to an \
+             inherent impl block",
+        ],
+        &ledger(),
+    );
+}

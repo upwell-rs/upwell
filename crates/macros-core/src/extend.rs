@@ -21,6 +21,9 @@
 //!    seam: the base owns the skeleton and only splices the extension's tokens at a fixed
 //!    point — the extension adds, it never rewrites.)
 //!
+//! For a trait impl (`#[handlers] impl Spec for T`) an impl macro's extension has one more trait,
+//! [`ParseSpecImpl`](crate::methods::ParseSpecImpl), which takes the place of phases 2 to 4.
+//!
 //! [`NoExt`] is the single no-op default for every slot, so `ComponentArgs<NoExt>` is exactly
 //! `#[component]` and `MethodArgs<NoExt>` is exactly `#[methods]`.
 

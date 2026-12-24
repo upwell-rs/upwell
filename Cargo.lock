@@ -3396,6 +3396,7 @@ dependencies = [
  "upwell-core",
  "upwell-hooks",
  "upwell-live",
+ "upwell-spec",
 ]
 
 [[package]]

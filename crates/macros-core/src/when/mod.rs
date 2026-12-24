@@ -12,6 +12,8 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Attribute, MacroDelimiter, Meta, MetaList};
 
+use crate::errors::combine_errors;
+
 mod args;
 mod emit;
 mod impls;
@@ -29,23 +31,19 @@ const WHEN_ATTRIBUTE: &str = "when";
 /// Parses and consumes every `#[when]` in `attrs`, leaving the lowered marker in its place.
 pub(crate) fn take(attrs: &mut [Attribute]) -> syn::Result<Vec<WhenAttr>> {
     let mut whens = Vec::new();
-    let mut errors: Option<syn::Error> = None;
+    let mut errors = Vec::new();
 
     for attr in attrs.iter_mut().filter(|attr| is_when(attr)) {
         match WhenAttr::parse(attr) {
             Ok(when) => whens.push(when),
 
-            Err(error) => match &mut errors {
-                Some(errors) => errors.combine(error),
-
-                None => errors = Some(error),
-            },
+            Err(error) => errors.push(error),
         }
 
         mark_lowered(attr);
     }
 
-    match errors {
+    match combine_errors(errors) {
         Some(errors) => Err(errors),
 
         None => Ok(whens),

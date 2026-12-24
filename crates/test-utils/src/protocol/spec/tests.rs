@@ -2,13 +2,15 @@
 
 use std::convert::Infallible;
 
+use upwell_di::linkme;
+
 use super::*;
 use crate::protocol::TestHead;
 
 /// An implementation with a fixed offset.
-struct Adder(u32);
+pub(super) struct Adder(pub(super) u32);
 
-const ADD: TestOpRoute<Adder> = TestOpRoute::new("add", |adder, cx, input| {
+const ADD: TestOpRoute<Adder> = TestOpRoute::<Adder>::new("add", |adder, cx, input| {
     Box::pin(async move {
         let (left, right) = input.take::<(u32, u32)>()?;
         let has_head = cx.scope().extract::<TestHead>().await.is_ok();
@@ -16,9 +18,17 @@ const ADD: TestOpRoute<Adder> = TestOpRoute::new("add", |adder, cx, input| {
 
         assert!(has_head, "a call's request scope holds a head");
 
-        Ok(TestMessage::new(Ok::<u32, Infallible>(sum)))
+        Ok(TestMessage::answer(Ok::<u32, Infallible>(sum)))
     })
-});
+})
+.at("Adder.add");
+
+#[linkme::distributed_slice(SPEC_IMPLS)]
+#[linkme(crate = linkme)]
+#[allow(unsafe_code)]
+static ADDER: TestSpecImpl = TestSpecImpl::new::<Adder>(&ROUTES);
+
+const ROUTES: TestRoutes<Adder> = &[ADD];
 
 #[tokio::test]
 async fn a_route_calls_its_operation_in_the_calls_scope() {
@@ -26,6 +36,7 @@ async fn a_route_calls_its_operation_in_the_calls_scope() {
         let sum = ADD.call(&Adder(10), &mut cx, (1u32, 2u32)).await;
 
         assert_eq!(ADD.name(), "add");
+        assert_eq!(ADD.path(), "Adder.add");
         assert_eq!(sum, Ok(Ok::<u32, Infallible>(13)));
     })
     .await;

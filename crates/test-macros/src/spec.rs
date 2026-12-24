@@ -58,7 +58,6 @@ impl ParseSpecMethod for TestSpec {
         let marker = marker_ident(&method.sig.ident)?;
         let dispatch = take_dispatch(method, cx)?;
         let types = OpTypes::of(&method.sig);
-        let route = route(&method.sig, &types, cx);
         let OpTypes {
             params,
             output,
@@ -67,6 +66,7 @@ impl ParseSpecMethod for TestSpec {
         } = &types;
         let client = client_method(&method.sig, &types, cx);
         let path = &client.path;
+        let route = route(&method.sig, &types, path, cx);
         let op_impls = quote! {
             #[allow(dead_code)]
             impl #marker {
@@ -191,8 +191,8 @@ impl<'a> OpTypes<'a> {
 }
 
 /// The operation's route: it takes the parameters out of the message, calls the bridge and
-/// answers with a `Result`, also for an operation that cannot fail.
-fn route(sig: &Signature, types: &OpTypes<'_>, cx: &SpecContext) -> TokenStream {
+/// answers with a `Result`, also for an operation that cannot fail. Clients call it at `path`.
+fn route(sig: &Signature, types: &OpTypes<'_>, path: &str, cx: &SpecContext) -> TokenStream {
     let op_route = cx.paths.plugin("TestOpRoute");
     let message = cx.paths.plugin("TestMessage");
     let trait_ident = &cx.trait_ident;
@@ -219,9 +219,10 @@ fn route(sig: &Signature, types: &OpTypes<'_>, cx: &SpecContext) -> TokenStream 
             ::std::boxed::Box::pin(async move {
                 let (#(#args,)*) = input.take::<(#(#params,)*)>()?;
 
-                ::core::result::Result::Ok(#message::new(#reply))
+                ::core::result::Result::Ok(#message::answer(#reply))
             })
         })
+        .at(#path)
     }
 }
 

@@ -19,7 +19,7 @@ use super::{SpecContext, SpecProtocol};
 mod tests;
 
 /// The hidden constant that holds the spec's descriptor.
-pub(super) const SPEC_CONST: &str = "__UPWELL_SPEC";
+pub(crate) const SPEC_CONST: &str = "__UPWELL_SPEC";
 
 /// The name of a call bridge's context parameter, which a protocol's dispatch tokens use.
 pub(super) const CALL_CONTEXT: &str = "cx";
@@ -31,11 +31,19 @@ pub fn bridge_ident(op: &Ident) -> Ident {
     format_ident!("__upwell_call_{}", op.unraw(), span = op.span())
 }
 
+/// The name of the hidden registration constant, `__UPWELL_<REGISTRATION>`, with the span of
+/// `registration`, which is the
+/// [`SpecProtocol::registration_ident`](super::SpecProtocol::registration_ident) of the protocol.
+/// A protocol reads the constant by this name where it registers an implementation.
+pub fn registration_const_ident(registration: &Ident) -> Ident {
+    format_ident!("__UPWELL_{}", registration)
+}
+
 /// Rejects a protocol whose registration constant would have the name of the descriptor's.
 pub(super) fn reject_reserved_registration(protocol: &SpecProtocol) -> syn::Result<()> {
     let ident = &protocol.registration_ident;
 
-    if registration_name(ident) != SPEC_CONST {
+    if registration_const_ident(ident) != SPEC_CONST {
         return Ok(());
     }
 
@@ -43,11 +51,6 @@ pub(super) fn reject_reserved_registration(protocol: &SpecProtocol) -> syn::Resu
         ident.span(),
         format!("`{ident}` is reserved for the spec's descriptor"),
     ))
-}
-
-/// `__UPWELL_<REGISTRATION>`, the name of the registration constant.
-fn registration_name(registration: &Ident) -> Ident {
-    format_ident!("__UPWELL_{}", registration)
 }
 
 /// Adds the hidden items of the spec to its trait: the constants after the trait's own types and
@@ -98,7 +101,7 @@ fn descriptor_const(descriptor: Expr, cx: &SpecContext) -> TraitItemConst {
 /// `__UPWELL_<REGISTRATION>`, a slice with the route of every operation that has one. A route may
 /// name a deprecated operation.
 fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitItemConst> {
-    let name = registration_name(&cx.protocol.registration_ident);
+    let name = registration_const_ident(&cx.protocol.registration_ident);
     let ty = &cx.protocol.registration_ty;
     let gate = SpecFeature::Server.gate(cx.trait_ident.span());
     let routes = ops.iter().filter(|op| !op.op.route.is_empty()).map(|op| {

@@ -39,6 +39,7 @@ mod case;
 mod component;
 mod config;
 mod context;
+mod errors;
 mod injectable;
 mod when;
 

@@ -14,8 +14,12 @@ use syn::{
     Attribute, FnArg, GenericArgument, Ident, ImplItemFn, LitStr, PathArguments, ReturnType, Type,
 };
 
+use super::self_ty::ungrouped;
 use crate::inject::register_factory;
 use crate::paths::Paths;
+
+#[cfg(test)]
+mod tests;
 
 /// A transition-recipe marker an impl-block macro claims.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -173,7 +177,7 @@ fn require_handler_shape(method: &ImplItemFn, params: usize) -> syn::Result<()> 
 }
 
 fn is_previous_of_self(ty: &Type, self_ident: &Ident) -> bool {
-    let Type::Path(path) = ty else {
+    let Type::Path(path) = ungrouped(ty) else {
         return false;
     };
     let Some(segment) = path.path.segments.last() else {
@@ -187,8 +191,12 @@ fn is_previous_of_self(ty: &Type, self_ident: &Ident) -> bool {
         return false;
     }
 
-    match arguments.args.first() {
-        Some(GenericArgument::Type(Type::Path(inner))) => {
+    let Some(GenericArgument::Type(argument)) = arguments.args.first() else {
+        return false;
+    };
+
+    match ungrouped(argument) {
+        Type::Path(inner) => {
             inner.qself.is_none()
                 && (inner.path.is_ident("Self") || inner.path.is_ident(self_ident))
         }

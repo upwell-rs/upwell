@@ -115,6 +115,37 @@ fn retainable_by_value_component_rejects_live_backed_fields() {
     assert!(error.to_string().contains("cannot contain Dep<T>"));
 }
 
+#[test]
+fn retainable_rejects_a_live_field_behind_parentheses_or_an_invisible_group() {
+    let plain: syn::Type = syn::parse_quote!(Live<Config>);
+    let parenthesized: syn::Type = syn::parse_quote!((Live<Config>));
+    let grouped = syn::Type::Group(syn::TypeGroup {
+        group_token: syn::token::Group::default(),
+        elem: Box::new(plain.clone()),
+    });
+
+    for field_type in [plain, parenthesized, grouped] {
+        let args = ComponentArgs::<NoExt> {
+            by_value: true,
+            retainable: true,
+            ..ComponentArgs::default()
+        };
+        let mut item: syn::ItemStruct = syn::parse_quote! {
+            struct UnsafeRetention {
+                dependency: (),
+            }
+        };
+        item.fields
+            .iter_mut()
+            .for_each(|field| field.ty = field_type.clone());
+
+        let error = expand(args, item, &Paths::upwell())
+            .expect_err("a wrapped live-backed field cannot opt into retained cloning");
+
+        assert!(error.to_string().contains("cannot contain Dep<T>"));
+    }
+}
+
 /// The expansion of `struct Example;` under component arguments `args`.
 fn expansion(args: &str) -> String {
     let args = syn::parse_str::<ComponentArgs<NoExt>>(args).expect("component arguments parse");

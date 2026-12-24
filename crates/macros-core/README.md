@@ -12,7 +12,9 @@ lives here as an ordinary library. It owns the base expansions for `#[component]
 the named `app!` application macro, plus the building blocks the
 expansions share: attribute parsing (`attr`), the `scope = ..` argument with its scope lists
 (`scopes::ScopeList`, shared by `#[component]` and `#[init]`), the extension seams (`extend` — `ParseKeyed`,
-`ParseItem`, `ParseMethod`, `ComponentExt`), crate-path resolution (`paths::Paths`), field-injection
+`ParseItem`, `ParseMethod`, `ComponentExt`), the spec seams (`spec::ParseSpecMethod` for `#[spec]` traits,
+`methods::ParseSpecImpl` for `impl Spec for T`, with `methods::ContextParam` and
+`methods::ContextResolution` for its context parameters), crate-path resolution (`paths::Paths`), field-injection
 (`inject`), hooks (`hook`), the DI assertions (`di`), provider wiring (`provide`), client generation
 (`client`), and the base impl-macro state machine (`methods`). These pieces are public so a plugin's
 macro crate (e.g. `upwell-rpc-macros`) can reuse them to build its own macros without forking the
@@ -27,7 +29,7 @@ here to attach to your code. You meet its output indirectly through `#[component
 the protocol macros.
 
 Macro-crate authors reuse it directly. The extension seam is the main surface: implement
-`ComponentExt` / `ParseMethod` / `ParseKeyed` to add protocol-specific keys and codegen, then call
+`ComponentExt` / `ParseMethod` / `ParseSpecImpl` / `ParseKeyed` to add protocol-specific keys and codegen, then call
 `expand_component`, `methods::expand`, or the `run::<T, _>(item, expand)` parse-and-expand harness so
 the macro turns errors into `compile_error!` instead of panicking. `Paths` selects the crate roots
 the generated code refers to.

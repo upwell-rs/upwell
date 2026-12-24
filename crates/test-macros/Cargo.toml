@@ -18,6 +18,8 @@ doctest = false
 default = ["server", "client"]
 server = []
 client = []
+# Catalogue what the macros register, as the macro crate of a protocol forwards it.
+tooling = ["upwell-macros-core/tooling"]
 
 [dependencies]
 upwell-macros-core = { workspace = true }
@@ -39,6 +41,10 @@ required-features = ["server", "client"]
 
 [[test]]
 name = "spec_client"
+required-features = ["server", "client"]
+
+[[test]]
+name = "spec_impl"
 required-features = ["server", "client"]
 
 [[test]]

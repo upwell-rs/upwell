@@ -20,6 +20,8 @@ use syn::{
     Expr, ExprCall, ExprField, ExprLit, ExprMethodCall, ExprPath, Lit, Macro, Member, Token,
 };
 
+use crate::errors::combine_errors;
+
 /// The name of the framework function whose literal argument declares a raw config path.
 const RESOLVE_FN: &str = "resolve";
 
@@ -58,7 +60,7 @@ pub(super) struct Lowering {
     context: syn::Ident,
     pub(super) inputs: Vec<InputSource>,
     pub(super) reads: Vec<InputRead>,
-    errors: Option<syn::Error>,
+    errors: Vec<syn::Error>,
 }
 
 impl Lowering {
@@ -73,7 +75,7 @@ impl Lowering {
             context,
             inputs: Vec::new(),
             reads: Vec::new(),
-            errors: None,
+            errors: Vec::new(),
         }
     }
 
@@ -81,7 +83,7 @@ impl Lowering {
     pub(super) fn lower(mut self, expr: &mut Expr) -> syn::Result<Self> {
         self.visit_expr_mut(expr);
 
-        match self.errors.take() {
+        match combine_errors(self.errors.drain(..)) {
             Some(errors) => Err(errors),
 
             None => Ok(self),
@@ -102,11 +104,7 @@ impl Lowering {
     }
 
     fn error(&mut self, error: syn::Error) {
-        match &mut self.errors {
-            Some(errors) => errors.combine(error),
-
-            None => self.errors = Some(error),
-        }
+        self.errors.push(error);
     }
 
     /// Replaces an input receiver path with a read of its declared value.

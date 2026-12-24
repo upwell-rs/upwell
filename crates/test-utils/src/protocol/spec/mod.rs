@@ -3,18 +3,23 @@
 //! `#[test_spec]` in `upwell-test-macros` lowers a trait to these types: a [`TestSpecCall`] is
 //! the context an operation is called with, and [`TestRoutes`] is what the trait registers, one
 //! [`TestOpRoute`] per operation. Values travel as [`TestMessage`]s, with no wire format.
-//! [`with_call`] sets up a test that calls them. [`TestTransport`] is what a generated client
-//! calls over.
+//! [`with_call`] sets up a test that calls them, and [`with_session`] one that calls them on a
+//! connection. `#[test_handlers]` adds an implementation to [`SPEC_IMPLS`]. [`TestTransport`] is
+//! what a generated client calls over: to replies a test queued, or to a registered implementation.
 
 mod call;
+mod dispatch;
 mod harness;
 mod message;
+mod registry;
 mod routes;
 mod transport;
 
 pub use call::TestSpecCall;
-pub use harness::with_call;
-pub use message::{TestMessage, UnexpectedMessage};
+pub use dispatch::TestDispatchError;
+pub use harness::{with_call, with_session};
+pub use message::{TestAnswer, TestMessage, UnexpectedMessage};
+pub use registry::{SPEC_IMPLS, TestSpecImpl};
 pub use routes::{TestOpCall, TestOpRoute, TestReply, TestRoutes};
 pub use transport::TestTransport;
 
