@@ -147,7 +147,10 @@ impl SpecOp {
     /// Without a dispatch, the bridge calls the operation.
     ///
     /// An implementation that overrides the bridge replaces the whole of it, so this body does not
-    /// run there.
+    /// run there. Every method with context parameters does: its generated bridge resolves them and
+    /// calls the implementation, nothing else. So what each call needs, such as reading the
+    /// parameters from the request and writing the answer, belongs in the
+    /// [route](Self::with_route), which runs whether or not the bridge is overridden.
     #[must_use]
     pub fn with_dispatch(mut self, dispatch: TokenStream) -> Self {
         self.dispatch = dispatch;

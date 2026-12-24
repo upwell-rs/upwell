@@ -26,8 +26,27 @@ pub trait ParseSpecImpl: Default {
     /// value comes from the call and not from the caller. `None`, the default, is a parameter of
     /// the spec.
     ///
-    /// Asked for every parameter of every method but the receiver, in order. Context parameters
-    /// are not supported yet, so for now `Some(..)` is an error at the parameter.
+    /// Asked for every parameter of every method but the receiver, in order. An error is reported,
+    /// and the parameter then counts as a context parameter.
+    ///
+    /// A method with context parameters must be an `async fn` over `&self` without `cfg_attr`, with
+    /// the context parameters after those of the spec. It becomes three:
+    ///
+    /// - the trait method, with the signature of the spec. It resolves the values with
+    ///   [`from_ambient`](ContextResolution::from_ambient), for a caller that has no call context,
+    ///   and panics if one does not resolve, naming the method and its context parameters;
+    /// - an override of the hidden bridge [`bridge_ident`](crate::spec::bridge_ident) names, which
+    ///   the protocol's route calls. It resolves the values with
+    ///   [`from_call`](ContextResolution::from_call) and replaces the protocol's
+    ///   [dispatch](crate::spec::SpecOp::with_dispatch) body;
+    /// - the body, with every attribute but the docs, as the method `__upwell_impl_<op>` of a hidden
+    ///   trait that extends the spec. An attribute that reads the method's name, such as
+    ///   `#[instrument]`, sees that one. `Self` is the implementing type, which another crate may
+    ///   define, and `Self::Type` is the associated type of the spec, as in any method of the
+    ///   block.
+    ///
+    /// The block then stands in a `const _`, so two blocks never clash, whatever their specs and
+    /// types are named.
     fn context_param(&mut self, arg: &PatType, paths: &Paths) -> syn::Result<Option<ContextParam>> {
         let _ = (arg, paths);
 
@@ -37,10 +56,26 @@ pub trait ParseSpecImpl: Default {
 
 /// The two ways to resolve the value of a context parameter. It is written as a literal, so each
 /// stream is named where it is given.
+///
+/// Both are expressions in the body of an `async fn`, so they may `.await`, and both must give the
+/// same value for the same call: a protocol runs its routes inside the invocation that
+/// `from_ambient` reads. The value has the type of the parameter.
+///
+/// The futures they await become part of the operation's future, which must be `Send`. A protocol
+/// function that is generic over the parameter's type therefore returns
+/// `impl Future<Output = ..> + Send`: with an `async fn` the compiler looks inside the future and
+/// rejects a trait object such as `Arc<dyn Trait>`, because it no longer knows it is `'static`.
 pub struct ContextResolution {
-    /// Resolves the value from the call context, the variable `cx`.
+    /// Resolves the value from the call context, the variable `cx`, a `&mut` to
+    /// [`SpecImplProtocol::call_context`]. It reads no ambient state.
+    ///
+    /// It yields the value and not a `Result`, since the bridge returns what the operation
+    /// returns. When there is no value, the protocol ends the call through its own call context:
+    /// it records the failure there and awaits a future that never completes, and the dispatcher,
+    /// which races the route against that record, drops the route and answers with the failure.
     pub from_call: TokenStream,
-    /// Resolves the value from the ambient invocation, as a `Result`.
+    /// Resolves the value from the ambient invocation, as a `Result` whose error implements
+    /// [`std::error::Error`].
     pub from_ambient: TokenStream,
 }
 
@@ -50,11 +85,12 @@ pub struct ContextResolution {
 pub struct ContextParam {
     /// The parameter, without the protocol's marker attributes.
     pub arg: PatType,
-    /// Resolves the value from the call context, the variable `cx`.
+    /// See [`ContextResolution::from_call`].
     pub from_call: TokenStream,
-    /// Resolves the value from the ambient invocation, as a `Result`.
+    /// See [`ContextResolution::from_ambient`].
     pub from_ambient: TokenStream,
-    /// The items that assert at compile time that the value can be provided.
+    /// The items that assert at compile time that the value can be provided, in a `const _` block
+    /// beside the impl block, where `Self` is not defined.
     pub assertion: TokenStream,
 }
 
@@ -79,6 +115,7 @@ impl ContextParam {
     }
 
     /// Sets the items that assert at compile time that the value can be provided.
+    /// [`di::assert_parameters`](crate::di::assert_parameters) gives those for an injected type.
     #[must_use]
     pub fn with_assertion(mut self, assertion: TokenStream) -> Self {
         self.assertion = assertion;

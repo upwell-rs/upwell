@@ -8,11 +8,11 @@ use crate::extend::{NoExt, ParseItem, ParseKeyed, ParseMethod};
 use crate::methods::{self, ContextParam, ContextResolution, SpecImplProtocol};
 
 /// A protocol that registers a spec impl with one item and takes a `#[context]` parameter for a
-/// context parameter.
+/// context parameter, which it asserts with one item. The marker has no arguments.
 ///
 /// Its phases for an inherent block fail, since a trait impl must not run them.
 #[derive(Default)]
-struct Rpcs;
+pub(in crate::methods::spec_impl) struct Rpcs;
 
 impl ToTokens for Rpcs {
     fn to_tokens(&self, _tokens: &mut TokenStream) {
@@ -47,16 +47,22 @@ impl ParseSpecImpl for Rpcs {
         arg: &PatType,
         _paths: &Paths,
     ) -> syn::Result<Option<ContextParam>> {
-        let is_context = arg.attrs.iter().any(|attr| attr.path().is_ident("context"));
+        let mut arg = arg.clone();
+        let Some(marker) = arg.attrs.pop_if(|attr| attr.path().is_ident("context")) else {
+            return Ok(None);
+        };
+        let ty = &arg.ty;
+        let assertion = quote!(assert_provided!(#ty););
+        let resolution = ContextResolution {
+            from_call: quote!(cx.get::<#ty>().await),
+            from_ambient: quote!(current::<#ty>().await),
+        };
 
-        Ok(is_context.then(|| {
-            let resolution = ContextResolution {
-                from_call: quote!(cx.get()),
-                from_ambient: quote!(current()),
-            };
+        marker.meta.require_path_only()?;
 
-            ContextParam::new(arg.clone(), resolution)
-        }))
+        Ok(Some(
+            ContextParam::new(arg, resolution).with_assertion(assertion),
+        ))
     }
 }
 
@@ -246,21 +252,44 @@ fn a_method_with_a_marker_of_an_inherent_block_is_rejected_at_each_marker() {
 }
 
 #[test]
-fn a_context_parameter_is_rejected() {
-    let item: ItemImpl = parse_quote! {
-        impl specs::LedgerApi for self::Ledger {
-            async fn record(&self, amount: u32, #[context] audit: Audit) -> u32 {
-                amount
+fn a_rejected_block_reports_everything_and_keeps_the_signatures_of_the_spec() {
+    let item = parse_quote! {
+        impl<T> specs::LedgerApi for Ledger<T> {
+            #[hook(Startup)]
+            async fn load(&self) {}
+
+            async fn record(&self, #[context] audit: Audit, (left, right): (u32, u32)) -> u32 {
+                left + right
+            }
+
+            async fn check(&self, #[context] audit: Audit) -> bool {
+                true
+            }
+        }
+    };
+    let kept = parse_quote! {
+        impl<T> specs::LedgerApi for Ledger<T> {
+            async fn record(&self, __upwell_arg0: (u32, u32)) -> u32 {
+                ::core::unreachable!()
+            }
+
+            async fn check(&self) -> bool {
+                ::core::unreachable!()
             }
         }
     };
 
-    let expanded = expansion(MethodArgs::<Rpcs>::default(), item.clone());
+    let expanded = expansion(MethodArgs::<Rpcs>::default(), item);
 
     assert_rejected(
         expanded,
-        &["context parameters are not supported in a spec impl yet"],
-        &item,
+        &[
+            "a spec impl cannot be generic, since it is registered for one type",
+            "a context parameter must come after every parameter of the spec",
+            "a spec impl holds only the methods of the spec; move the `#[hook]` method to an \
+             inherent impl block",
+        ],
+        &kept,
     );
 }
 

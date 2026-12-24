@@ -1,0 +1,5 @@
+error: unexpected token in attribute
+  --> tests/ui/spec_impl/context_marker_arguments.rs:14:50
+   |
+14 |     async fn record(&self, amount: u32, #[context(late)] peer: upwell_test_utils::protocol::TestPeer) -> u32 {
+   |                                                  ^

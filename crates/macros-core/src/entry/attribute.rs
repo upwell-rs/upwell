@@ -108,7 +108,7 @@ pub fn expand(args: EntryArgs, item: ItemFn, paths: &Paths) -> syn::Result<Token
         .iter()
         .map(|ty| quote_spanned!(ty.span()=> <#ty as #from_container>::dependency()));
     let source = crate::source::item_source(ident.span(), &ident.unraw().to_string(), paths);
-    let di_assert = di_assertion(&targets, paths);
+    let di_assert = crate::di::assert_parameters(&targets, paths);
     let doc = format!("The entry point declared by [`{}`].", ident.unraw());
 
     let server = crate::gate::native_only(quote! {
@@ -217,48 +217,6 @@ fn validated_key(key: LitStr) -> syn::Result<LitStr> {
     }
 
     Ok(key)
-}
-
-/// An uncalled assertion that every checked target is provided, each bound spanned at its
-/// parameter type so a missing provider points there. Empty unless `di-check` is on or no
-/// target is checked.
-fn di_assertion(targets: &[&Type], paths: &Paths) -> TokenStream {
-    let bounds = targets
-        .iter()
-        .filter_map(|ty| checked_bound(ty, paths))
-        .collect::<Vec<_>>();
-
-    if !crate::di::enabled() || bounds.is_empty() {
-        return quote!();
-    }
-
-    quote! {
-        const _: () = {
-            fn __upwell_assert_di()
-            where
-                #(#bounds,)*
-            {
-            }
-        };
-    }
-}
-
-/// The `Wiring: Provided<..>` bound asserted for a required, concrete `Arc<T>` target under
-/// `di-check`. Trait-object, optional, dynamic, config and collection targets are left to
-/// preparation, as they are for component fields.
-fn checked_bound(ty: &Type, paths: &Paths) -> Option<TokenStream> {
-    let injectable = paths.core("Injectable");
-    let provided = paths.core("Provided");
-    let wiring = paths.core("Wiring");
-    let inner = crate::attr::arc_inner_type(ty).ok()?;
-
-    if matches!(inner, Type::TraitObject(_)) {
-        return None;
-    }
-
-    let bound = quote!(#wiring: #provided<<#ty as #injectable>::Target>);
-
-    Some(crate::source::respan(bound, ty.span()))
 }
 
 #[cfg(test)]

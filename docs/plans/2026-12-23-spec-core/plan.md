@@ -820,3 +820,20 @@ None.
   route inside the invocation context. The test protocol gains `Inject<H>`, and
   `upwell-test-macros` the `[[test]] spec_context_params`; the extra compile-fail case
   `context_non_send_body` is added. Measured: 915 added and 144 deleted code lines.
+- **T7, the gate.** This replaces the body's form in "T7, output" and the "hidden inherent
+  impl" of "The impl side". A block with context parameters becomes one `const _: () = { .. };`
+  that holds a block-local hidden trait `__UpwellBodies: <spec>` with one
+  `__upwell_impl_<op>` per split method, its impl for the type (the methods as written), the
+  spec impl (trait methods and bridges) and the assertions. The body is therefore outside the
+  type's namespace: a type of another crate can implement a local spec with context
+  parameters, two blocks never clash, and `Self::Type` and the spec's other operations work in
+  the body. The block's `cfg` and lint attributes move to the `const _`. `cfg_attr` on a method
+  with context parameters is an error. The bridge's signature comes from one
+  `spec::bridge::bridge_signature`. In the test protocol a context parameter that does not
+  resolve while no dispatcher listens panics with the error. The tidying pass moved the code of
+  `when/mod.rs` to `when/attr.rs`. Not fixed, for the issue: a `#[cfg_attr(.., cfg(..))]` on
+  the block itself is not repeated on the registration (from T6).
+- **Q51, answered by the owner.** The bridge keeps returning the operation's own type for now,
+  and an issue records the typed return channel to decide before 1.0. The owner's concern: a
+  typed channel can end as `Result<Result<T, AppError>, Refusal>` for an operation that itself
+  returns a `Result`.

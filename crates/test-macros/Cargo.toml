@@ -44,6 +44,14 @@ name = "spec_client"
 required-features = ["server", "client"]
 
 [[test]]
+name = "spec_context_blocks"
+required-features = ["server", "client"]
+
+[[test]]
+name = "spec_context_params"
+required-features = ["server", "client"]
+
+[[test]]
 name = "spec_impl"
 required-features = ["server", "client"]
 

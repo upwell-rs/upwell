@@ -67,13 +67,14 @@ fn impl_of<'a>(file: &'a syn::File, name: &str) -> &'a ItemImpl {
 }
 
 /// Whether the header and the first items of `item` are those of `expected`.
-fn starts_as(item: &ItemImpl, expected: &TokenStream) -> bool {
-    let expected: ItemImpl = syn::parse2(expected.clone()).expect("an impl is expected");
-    let mut start = item.clone();
+fn starts_as(item: &ItemImpl, expected: TokenStream) -> bool {
+    let expected: ItemImpl = syn::parse2(expected).expect("an impl is expected");
+    let expected = expected.to_token_stream().to_string();
+    let start = expected
+        .strip_suffix('}')
+        .expect("an impl ends with a brace");
 
-    start.items.truncate(expected.items.len());
-
-    start.to_token_stream().to_string() == expected.to_token_stream().to_string()
+    item.to_token_stream().to_string().starts_with(start)
 }
 
 #[test]
@@ -165,13 +166,14 @@ fn the_module_reads_the_descriptor_through_a_trait_implemented_beside_it() {
             type Ty = ::upwell::spec::SpecDescriptor;
         }
     };
+
     assert_eq!(
         module_of(&file).to_token_stream().to_string(),
         module.to_string()
     );
     assert!(starts_as(
         impl_of(&file, "__UpwellDescribed"),
-        &implementation
+        implementation
     ));
 }
 

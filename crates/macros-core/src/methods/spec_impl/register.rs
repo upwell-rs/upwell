@@ -12,10 +12,8 @@ use crate::paths::Paths;
 use crate::source::item_source;
 use crate::spec::SPEC_CONST;
 
-use super::SpecImplProtocol;
-
-/// The items that register the impl `item` of the trait `spec`, in a block that has the `#[cfg]`
-/// attributes of `item`.
+/// The items that register the impl `item` of the trait `spec`: `register`, the protocol's own, and
+/// the catalog entry. They stand in a block that has the `#[cfg]` attributes of `item`.
 ///
 /// They reach the spec only as `<T as Spec>::..`, so they follow the path the block was written
 /// with.
@@ -26,12 +24,12 @@ use super::SpecImplProtocol;
 pub(super) fn items(
     spec: &Path,
     item: &ItemImpl,
-    protocol: SpecImplProtocol,
+    register: TokenStream,
     paths: &Paths,
 ) -> syn::Result<TokenStream> {
     let cfgs = attrs_named(&item.attrs, "cfg");
     let entry = catalog_items(spec, item, paths)?;
-    let register: File = syn::parse2(protocol.register)?;
+    let register: File = syn::parse2(register)?;
 
     Ok(quote! {
         #(#cfgs)*
