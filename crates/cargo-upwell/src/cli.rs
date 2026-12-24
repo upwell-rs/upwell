@@ -386,8 +386,8 @@ impl Cli {
                 }
             },
             Command::Init(arguments) => {
-                let template = arguments.template_path.map_or_else(
-                    || TemplateSelection::Catalog {
+                let template = arguments.template_path.map_or(
+                    TemplateSelection::Catalog {
                         template: arguments.template,
                         catalog_path: arguments.catalog,
                     },

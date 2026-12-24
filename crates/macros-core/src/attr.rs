@@ -42,9 +42,7 @@ const COMPONENT_KEYS: &[&str] = &[
 /// Parses an `upwell = <path>` / `crate = <path>` override value into a [`syn::Path`]. Shared
 /// by the component and impl-block macros so the crate-root override is spelled identically.
 pub(crate) fn parse_path_override(input: ParseStream) -> syn::Result<syn::Path> {
-    input.parse::<Token![=]>()?;
-
-    input.parse()
+    parse_value(input)
 }
 
 /// Resolves the lowercase scope aliases (`singleton`, `connection`, `request`, `transient`)
@@ -327,8 +325,8 @@ fn parse_order_targets(
     Ok(())
 }
 
-/// Parses the `= "value"` half of a string-valued argument.
-fn parse_value(input: ParseStream) -> syn::Result<LitStr> {
+/// Parses the `= value` half of an argument.
+pub(crate) fn parse_value<T: Parse>(input: ParseStream) -> syn::Result<T> {
     input.parse::<Token![=]>()?;
 
     input.parse()
