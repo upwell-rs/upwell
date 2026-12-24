@@ -11,6 +11,7 @@ use syn::{
 };
 
 use super::body::async_fn_body;
+use super::features::SpecFeature;
 use super::operation::ClaimedOp;
 use super::{SpecContext, SpecProtocol};
 
@@ -50,7 +51,8 @@ fn registration_name(registration: &Ident) -> Ident {
 }
 
 /// Adds the hidden items of the spec to its trait: the constants after the trait's own types and
-/// constants, and the call bridges after its methods.
+/// constants, and the call bridges after its methods. The registration constant and the bridges
+/// are compiled only with the `server` feature of the spec crate.
 ///
 /// # Errors
 ///
@@ -98,6 +100,7 @@ fn descriptor_const(descriptor: Expr, cx: &SpecContext) -> TraitItemConst {
 fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitItemConst> {
     let name = registration_name(&cx.protocol.registration_ident);
     let ty = &cx.protocol.registration_ty;
+    let gate = SpecFeature::Server.gate(cx.trait_ident.span());
     let routes = ops.iter().filter(|op| !op.op.route.is_empty()).map(|op| {
         let cfgs = &op.cfgs;
         let route = &op.op.route;
@@ -106,6 +109,7 @@ fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitI
     });
 
     syn::parse2(quote! {
+        #gate
         #[doc(hidden)]
         #[allow(deprecated)]
         const #name: #ty = &[#(#routes),*];
@@ -124,6 +128,7 @@ fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitI
 fn call_bridge(mut op: ClaimedOp, cx: &SpecContext) -> syn::Result<TraitItemFn> {
     let context = format_ident!("{CALL_CONTEXT}");
     let context_ty = &cx.protocol.call_context;
+    let gate = SpecFeature::Server.gate(cx.trait_ident.span());
 
     clear_parameter_attrs(&mut op.sig);
 
@@ -142,6 +147,7 @@ fn call_bridge(mut op: ClaimedOp, cx: &SpecContext) -> syn::Result<TraitItemFn> 
 
     Ok(parse_quote! {
         #(#cfgs)*
+        #gate
         #[doc(hidden)]
         #[allow(
             deprecated,

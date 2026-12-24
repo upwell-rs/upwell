@@ -52,7 +52,7 @@ pub fn marker_ident(op: &Ident) -> syn::Result<Ident> {
 pub(super) fn module_ident(ops: Option<Ident>, trait_ident: &Ident) -> syn::Result<Ident> {
     let module = match ops {
         Some(ops) => ops,
-        None => snake_case_ident(trait_ident)?,
+        None => snake_case_ident(trait_ident).ok_or_else(|| no_module_name(trait_ident))?,
     };
     let trait_name = trait_ident.unraw();
 
@@ -69,31 +69,42 @@ pub(super) fn module_ident(ops: Option<Ident>, trait_ident: &Ident) -> syn::Resu
     ))
 }
 
-/// The trait's name in snake case as an identifier, raw if that is a keyword.
-fn snake_case_ident(trait_ident: &Ident) -> syn::Result<Ident> {
-    let name = trait_ident.unraw().to_string().to_snake_case();
+/// The name of the trait `trait_ident` in snake case, which need not be an identifier.
+fn snake_case_name(trait_ident: &Ident) -> String {
+    trait_ident.unraw().to_string().to_snake_case()
+}
+
+/// The name of the trait `trait_ident` in snake case as an identifier, raw if that is a keyword,
+/// or `None` if it is no identifier or a keyword that cannot be a raw one.
+pub(super) fn snake_case_ident(trait_ident: &Ident) -> Option<Ident> {
+    let name = snake_case_name(trait_ident);
     let span = trait_ident.span();
     let is_word = !matches!(name.as_str(), "crate" | "self" | "super")
         && Ident::parse_any.parse_str(&name).is_ok();
+    let is_plain = name != "gen" && syn::parse_str::<Ident>(&name).is_ok();
 
-    if !is_word {
-        let shown = if name.is_empty() {
-            trait_ident.to_string()
+    is_word.then(|| {
+        if is_plain {
+            Ident::new(&name, span)
         } else {
-            name
-        };
+            Ident::new_raw(&name, span)
+        }
+    })
+}
 
-        return Err(syn::Error::new(
-            span,
-            format!("`{shown}` cannot name a module; name it with `ops = ..`"),
-        ));
-    }
+/// The error for a trait whose name in snake case cannot name the module of the spec.
+fn no_module_name(trait_ident: &Ident) -> syn::Error {
+    let name = snake_case_name(trait_ident);
+    let shown = if name.is_empty() {
+        trait_ident.to_string()
+    } else {
+        name
+    };
 
-    if name != "gen" && syn::parse_str::<Ident>(&name).is_ok() {
-        return Ok(Ident::new(&name, span));
-    }
-
-    Ok(Ident::new_raw(&name, span))
+    syn::Error::new(
+        trait_ident.span(),
+        format!("`{shown}` cannot name a module; name it with `ops = ..`"),
+    )
 }
 
 /// The marker name of every operation, in order.

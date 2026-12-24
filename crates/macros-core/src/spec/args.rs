@@ -44,6 +44,9 @@ pub struct SpecArgs<Ext = NoExt> {
     /// The codec the spec uses by default (`default_codec = path`).
     pub default_codec: Option<syn::Path>,
     /// The supertraits that are specs themselves (`extends(A, B)`).
+    ///
+    /// The client of the spec `path::A` is named as `path::AClient`. A spec that is imported under
+    /// another name needs its client imported under the matching one.
     pub extends: Vec<syn::Path>,
     /// Override for the core `upwell` facade root (`upwell = ::path`).
     pub upwell: Option<syn::Path>,

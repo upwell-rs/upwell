@@ -2,7 +2,8 @@ use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
 use syn::{ItemTrait, TraitItemFn, parse_quote};
 
-use crate::client::{Capability, ClientMethod};
+use crate::client::Capability;
+pub(in crate::spec) use crate::client::tests::record_client;
 use crate::extend::NoExt;
 use crate::paths::Paths;
 use crate::spec::lower;
@@ -33,31 +34,6 @@ fn a_spec_without_a_protocol_is_rejected() {
         error.map(|error| error.to_string()),
         Some("`#[spec]` needs a protocol".into())
     );
-}
-
-/// A client method whose fields are all at their simplest.
-pub(in crate::spec) fn record_client() -> ClientMethod {
-    ClientMethod {
-        ident: parse_quote!(record),
-        path: "Ledger.record".into(),
-        capability: Capability::Unary,
-        request: None,
-        encode_as: None,
-        req_item: None,
-        resp_item: None,
-        response: parse_quote!(()),
-        error_ty: None,
-        extra_args: Vec::new(),
-        request_envelope: None,
-        request_builder: None,
-        response_envelope: None,
-        response_mapper: None,
-        override_bounds: None,
-        override_ret: None,
-        override_body: None,
-        trailing_args: Vec::new(),
-        attrs: Vec::new(),
-    }
 }
 
 /// A protocol named `rpc` that registers a slice of `Route`s.

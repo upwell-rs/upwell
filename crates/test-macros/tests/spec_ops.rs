@@ -108,6 +108,8 @@ mod shadowed {
 }
 
 use health::HealthApi as Probe;
+#[cfg(feature = "client")]
+use health::HealthApiClient as ProbeClient;
 use types::{Balance, LedgerError, RecordTx, Recorded};
 
 /// A ledger spec with every kind of operation and two extended specs.

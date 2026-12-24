@@ -40,6 +40,7 @@ fn a_bridge_without_dispatch_calls_the_operation() {
     assert_eq!(
         bridge_text(op),
         quote! {
+            #[cfg(feature = "server")]
             #[doc(hidden)]
             #allowed
             fn __upwell_call_record(&self, cx: &mut Connection, tx: RecordTx, note: String)
@@ -68,6 +69,7 @@ fn a_bridge_without_dispatch_calls_a_raw_operation_by_its_name() {
     assert_eq!(
         bridge_text(op),
         quote! {
+            #[cfg(feature = "server")]
             #[doc(hidden)]
             #allowed
             fn __upwell_call_move(&self, cx: &mut Connection)
@@ -102,6 +104,7 @@ fn a_bridge_runs_the_protocols_dispatch() {
     assert_eq!(
         bridge_text(op),
         quote! {
+            #[cfg(feature = "server")]
             #[doc(hidden)]
             #allowed
             fn __upwell_call_move(&self, cx: &mut Connection, note: String)
@@ -162,6 +165,7 @@ fn the_registration_lists_every_route() {
             .to_token_stream()
             .to_string(),
         quote! {
+            #[cfg(feature = "server")]
             #[doc(hidden)]
             #[allow(deprecated)]
             const __UPWELL_ROUTES: &[Route] = &[Route(1), #[cfg(unix)] Route(2)];
@@ -185,7 +189,7 @@ fn a_bridge_repeats_the_operations_cfg() {
 
     assert_eq!(
         quote!(#(#attrs)*).to_string(),
-        quote!(#[cfg(unix)] #[doc(hidden)] #allowed).to_string()
+        quote!(#[cfg(unix)] #[cfg(feature = "server")] #[doc(hidden)] #allowed).to_string()
     );
 }
 

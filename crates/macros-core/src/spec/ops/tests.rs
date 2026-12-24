@@ -12,7 +12,9 @@ use crate::spec::names::module_ident;
 fn emitted(item: ItemTrait, ops: &[ClaimedOp]) -> syn::Result<syn::File> {
     let module = module_ident(None, &item.ident)?;
     let identity = SpecIdentity::from_args(&mut SpecArgs::<NoExt>::default(), &item);
-    let tokens = items(&item, &module, &identity, ops, &ledger_context())?;
+    let cx = ledger_context();
+    let names = ModuleNames::new(&item, &module, ops, &cx)?;
+    let tokens = items(&item, &names, &identity, ops, &cx)?;
 
     syn::parse2(tokens)
 }
@@ -237,7 +239,6 @@ fn the_protocols_impls_share_a_block_with_the_marker_and_the_conditions() {
             impl Marked for Record {}
         };
     };
-
     let text = file.to_token_stream().to_string();
 
     assert!(text.contains(&block.to_string()), "{text}");
@@ -274,7 +275,6 @@ fn protocol_impls_that_do_not_parse_are_an_error() {
         ),
         |op| op.with_op_impls(quote!(let)),
     )];
-
     let result = emitted(
         parse_quote!(
             trait LedgerApi {}

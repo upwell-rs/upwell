@@ -63,7 +63,10 @@ impl SpecContext {
 /// A protocol's description of one operation it claims. Build it with [`SpecOp::new`].
 #[non_exhaustive]
 pub struct SpecOp {
-    /// The client method that calls the operation.
+    /// The client method that calls the operation. The spec expansion adds the operation's docs
+    /// and `#[cfg]` attributes to it, and it cannot be named `new`, `transport` or as the accessor
+    /// of an extended spec's client. An [`override_body`](ClientMethod::override_body) reaches the
+    /// transport with `self.transport()`, a `&C`, since the client may borrow it.
     pub client: ClientMethod,
     /// The operation's call shape.
     pub shape: SpecShape,
@@ -215,9 +218,26 @@ pub trait ParseSpecMethod: Default {
         cx: &SpecContext,
     ) -> syn::Result<Option<SpecOp>>;
 
-    /// Extra tokens the protocol emits alongside the generated client, as
-    /// [`ParseMethod::extra_client_tokens`](crate::ParseMethod::extra_client_tokens) does.
-    /// Empty by default.
+    /// Extra items the protocol emits beside the spec trait, alongside the generated client
+    /// `client_ident`. Empty by default.
+    ///
+    /// Unlike those of
+    /// [`ParseMethod::extra_client_tokens`](crate::ParseMethod::extra_client_tokens), the items
+    /// are compiled only with the `client` feature of the spec crate; any other gating is the
+    /// protocol's. The [`attrs`](ClientMethod::attrs) of `methods` hold the operations' docs and
+    /// `#[cfg]` attributes, which an item for one method repeats.
+    ///
+    /// The client is `Client<C, __UpwellHolder = C>` and holds its transport `C` through
+    /// `__UpwellHolder`. Items of
+    /// `impl<C, __UpwellHolder: ::core::borrow::Borrow<C>> Client<C, __UpwellHolder>` that reach
+    /// the transport with `self.transport()` are also on the client an extending spec's accessor
+    /// gives; those of `impl<C> Client<C>` are only on a client that owns its transport. Keep the
+    /// parameter's name: a plain one such as `H` hides an operation's type of that name.
+    ///
+    /// `Client::__upwell_over(holder)` builds a client over any `Borrow<C>`. One that holds its
+    /// transport neither as `C` nor as `&C`, such as through an `Arc<C>`, has the operations but
+    /// not the accessors of the extended specs' clients, since one signature cannot return the
+    /// borrow of every holder. `Client::<C, &C>::__upwell_over(client.transport())` has them.
     fn extra_client_tokens(
         &self,
         client_ident: &Ident,

@@ -76,7 +76,6 @@ impl ParseSpecMethod for Reserved {
 /// Expands `item` for [`Marked`] with `args`, and returns the lowered trait.
 fn expanded(args: TokenStream, item: ItemTrait) -> syn::Result<ItemTrait> {
     let args: SpecArgs<Marked> = syn::parse2(args)?;
-
     let file: syn::File = syn::parse2(expand(args, item, &Paths::upwell())?)?;
 
     file.items
@@ -86,6 +85,15 @@ fn expanded(args: TokenStream, item: ItemTrait) -> syn::Result<ItemTrait> {
             _ => None,
         })
         .ok_or_else(|| syn::Error::new(proc_macro2::Span::call_site(), "no trait"))
+}
+
+/// Expands `item` for [`Marked`] with `args`, and returns all emitted items as text.
+fn expansion(args: TokenStream, item: ItemTrait) -> String {
+    let args: SpecArgs<Marked> = syn::parse2(args).expect("the arguments parse");
+
+    expand(args, item, &Paths::upwell())
+        .expect("the spec expands")
+        .to_string()
 }
 
 fn rejection(args: TokenStream, item: ItemTrait) -> String {
@@ -163,7 +171,6 @@ fn an_unclaimed_method_is_unchanged() {
         async fn local(&mut self, (a, b): (u8, u8)) -> u8 { a + b }
     };
     let item = expanded(quote!(), parse_quote!(trait LedgerApi { #local })).expect("it expands");
-
     let unchanged = item
         .items
         .iter()
@@ -197,16 +204,11 @@ fn the_id_is_recorded_in_the_descriptor() {
     let item: ItemTrait = parse_quote!(
         trait LedgerApi {}
     );
-    let expansion = |args: TokenStream| {
-        let args: SpecArgs<Marked> = syn::parse2(args).expect("the arguments parse");
+    let default = expansion(quote!(), item.clone());
+    let named = expansion(quote!(id = "ledger"), item);
 
-        expand(args, item.clone(), &Paths::upwell())
-            .expect("the spec expands")
-            .to_string()
-    };
-
-    assert!(expansion(quote!()).contains(&quote!(new("ledger_api")).to_string()));
-    assert!(expansion(quote!(id = "ledger")).contains(&quote!(new("ledger")).to_string()));
+    assert!(default.contains(&quote!(new("ledger_api")).to_string()));
+    assert!(named.contains(&quote!(new("ledger")).to_string()));
 }
 
 #[test]
@@ -260,6 +262,21 @@ fn extends_must_name_a_supertrait() {
 }
 
 #[test]
+fn an_extending_spec_reaches_the_client_it_extends() {
+    let item = parse_quote!(
+        trait AdminApi: health::HealthApi {}
+    );
+    let text = expansion(quote!(extends(health::HealthApi)), item);
+
+    assert!(
+        text.contains(
+            &quote!(pub fn health_api(&self) -> health::HealthApiClient<C, &C>).to_string()
+        ),
+        "{text}"
+    );
+}
+
+#[test]
 fn the_trait_points_at_the_descriptor_of_the_named_module() {
     let item = expanded(
         quote!(ops = ledger_ops),
@@ -274,4 +291,26 @@ fn the_trait_points_at_the_descriptor_of_the_named_module() {
         text.contains(&quote!(= &ledger_ops::SPEC;).to_string()),
         "{text}"
     );
+}
+
+#[test]
+fn both_halves_of_a_spec_are_gated_and_its_features_are_checked() {
+    let item = parse_quote!(
+        trait LedgerApi {
+            #[op]
+            async fn record(&self);
+        }
+    );
+    let text = expansion(quote!(), item);
+
+    for expected in [
+        quote!(#[cfg(feature = "server")] #[doc(hidden)] const __UPWELL_ROUTES),
+        quote!(#[cfg(feature = "server")] #[doc(hidden)] fn __upwell_call_record),
+        quote!(#[deny(unexpected_cfgs)]),
+        quote!(#[cfg(feature = "client")] #[allow(dead_code)] impl<C> LedgerApiClient<C>),
+        quote!(#[cfg(feature = "client")] impl<C> ::upwell::spec::CallableWith<C>),
+        quote!(#[doc(hidden)] const __UPWELL_SPEC),
+    ] {
+        assert!(text.contains(&expected.to_string()), "{expected} in {text}");
+    }
 }

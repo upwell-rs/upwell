@@ -7,13 +7,16 @@
 //! [`ParseKeyed`](crate::extend::ParseKeyed) and describes its protocol and operations through
 //! [`ParseSpecMethod`].
 
+mod accessors;
 mod args;
 mod body;
 mod bridge;
+mod client;
 mod descriptor;
 mod expand;
 mod expectation;
 mod extend;
+mod features;
 mod lower;
 mod names;
 mod operation;

@@ -24,11 +24,13 @@ use super::types::associated_type;
 mod tests;
 
 /// The names that the module of a spec and the items beside it share.
-struct ModuleNames<'a> {
+pub(super) struct ModuleNames<'a> {
     /// The module's name.
-    module: &'a Ident,
+    pub(super) module: &'a Ident,
+    /// The marker name of every operation, in order.
+    pub(super) markers: Vec<Ident>,
     /// The trait's `#[cfg]` attributes, which every item of the spec repeats.
-    spec_cfgs: Vec<Attribute>,
+    pub(super) spec_cfgs: Vec<Attribute>,
     /// The descriptor's type, as the trait's module names it.
     descriptor_ty: Path,
     /// The type in the module that stands for the spec.
@@ -39,48 +41,64 @@ struct ModuleNames<'a> {
     spec_const: Ident,
 }
 
-/// The items emitted beside the spec trait `item`: the module `module` with its markers and its
+impl<'a> ModuleNames<'a> {
+    /// The names for the spec trait `item`, whose module is `module` and whose operations are
+    /// `ops`.
+    ///
+    /// # Errors
+    ///
+    /// When an operation's name gives no marker name or a name the module reserves, or when two
+    /// operations give the same marker name.
+    pub(super) fn new(
+        item: &ItemTrait,
+        module: &'a Ident,
+        ops: &[ClaimedOp],
+        cx: &SpecContext,
+    ) -> syn::Result<Self> {
+        Ok(Self {
+            module,
+            markers: markers(ops)?,
+            spec_cfgs: attrs_named(&item.attrs, "cfg"),
+            descriptor_ty: cx.paths.core("spec::SpecDescriptor"),
+            holder: format_ident!("{DESCRIPTOR_HOLDER}"),
+            describer: format_ident!("{DESCRIPTOR_TRAIT}"),
+            spec_const: format_ident!("{DESCRIPTOR_CONST}"),
+        })
+    }
+}
+
+/// The items emitted beside the spec trait `item`: the module of `names` with its markers and its
 /// descriptor `SPEC`, the impls of the markers and the hidden constant with the trait's name,
 /// through which an extending spec reaches the descriptor.
 ///
 /// # Errors
 ///
-/// When an operation's name gives no marker name or a name the module reserves, when two
-/// operations give the same marker name, when an operation's type borrows or when the protocol's
-/// types or marker impls do not parse.
+/// When an operation's type borrows or when the protocol's types or marker impls do not parse.
 pub(super) fn items(
     item: &ItemTrait,
-    module: &Ident,
+    names: &ModuleNames<'_>,
     identity: &SpecIdentity,
     ops: &[ClaimedOp],
     cx: &SpecContext,
 ) -> syn::Result<TokenStream> {
-    let markers = markers(ops)?;
-    let names = ModuleNames {
-        module,
-        spec_cfgs: attrs_named(&item.attrs, "cfg"),
-        descriptor_ty: cx.paths.core("spec::SpecDescriptor"),
-        holder: format_ident!("{DESCRIPTOR_HOLDER}"),
-        describer: format_ident!("{DESCRIPTOR_TRAIT}"),
-        spec_const: format_ident!("{DESCRIPTOR_CONST}"),
-    };
-    let module_items = module_items(item, ops, &markers, &names);
+    let module_items = module_items(item, ops, names);
     let descriptor = descriptor(identity, ops, cx);
     let vis = &item.vis;
     let trait_ident = &item.ident;
     let impls = ops
         .iter()
-        .zip(&markers)
-        .map(|(op, marker)| marker_impls(op, marker, &names, cx))
+        .zip(&names.markers)
+        .map(|(op, marker)| marker_impls(op, marker, names, cx))
         .collect::<syn::Result<Vec<_>>>()?;
     let ModuleNames {
+        module,
         spec_cfgs,
         descriptor_ty,
         holder,
         describer,
         spec_const,
         ..
-    } = &names;
+    } = names;
 
     Ok(quote! {
         #module_items
@@ -105,14 +123,10 @@ pub(super) fn items(
 ///
 /// No path of the trait's module is named inside: the descriptor's type and value are associated
 /// items of the hidden trait, which is implemented beside the spec trait.
-fn module_items(
-    item: &ItemTrait,
-    ops: &[ClaimedOp],
-    markers: &[Ident],
-    names: &ModuleNames,
-) -> TokenStream {
+fn module_items(item: &ItemTrait, ops: &[ClaimedOp], names: &ModuleNames<'_>) -> TokenStream {
     let ModuleNames {
         module,
+        markers,
         spec_cfgs,
         holder,
         describer,
@@ -165,7 +179,7 @@ fn module_items(
 fn marker_impls(
     op: &ClaimedOp,
     marker: &Ident,
-    names: &ModuleNames,
+    names: &ModuleNames<'_>,
     cx: &SpecContext,
 ) -> syn::Result<TokenStream> {
     let module = names.module;
@@ -187,7 +201,6 @@ fn marker_impls(
             #error
         }
     })?;
-
     let scope = (!op_impls.is_empty())
         .then(|| {
             syn::parse2::<ItemConst>(quote! {
