@@ -694,3 +694,34 @@ None.
 - **Deferred at the T3 gate, for the issue of deferred findings:** F30 (`ops/tests.rs`: `starts_as`
   clones a token stream it could take by value) and F31 (`ops/tests.rs`: missing blank line before
   an `assert_eq!`).
+- **T4, the super-client accessor (owner's answer to Q50, 2026-12-24).** The `&C` forwarding impls
+  of "Supertraits" cannot be written: the capability traits bound their methods with
+  `where Self: Encodes<..> + Decodes<..>`, and a blanket `Encodes<T> for &C` overlaps the
+  `FormatTransport` impl. Step T4.1 and `crates/client/src/forward.rs` are dropped; T4.1 is ticked
+  as replaced by the following, and `upwell-client` is unchanged. The RUST-13 line of the rules
+  check now holds through `Borrow`, still without `unsafe`.
+  - A spec client is `<Trait>Client<C, H = C>(H, PhantomData<fn() -> C>)` with its methods under
+    `impl<C, H: Borrow<C>>`. `new(transport: C)` exists for `H = C` only, so `C` is inferred;
+    `transport(&self) -> &C` borrows from the holder; a hidden `__upwell_over(holder: H)` builds
+    the borrowed form.
+  - For `extends(path::HealthApi)` the client gets
+    `pub fn health_api(&self) -> path::HealthApiClient<C, &C>`. The client type is found by name
+    beside the written path, so a spec extended under another name needs its client imported
+    under the matching name (`HealthApi as Probe`, `HealthApiClient as ProbeClient`).
+  - `generate_client` keeps its output for non-spec clients (`self.0`); only the spec path uses
+    the holder (crate-private `ClientForm::{Field, Holder}`). In a spec, a protocol's
+    `override_body` and `extra_client_tokens` write `self.transport()` and
+    `impl<C, H: Borrow<C>> Client<C, H>`.
+  - An operation named `new`, `transport`, `__upwell_over` or like an accessor is a spanned error.
+  - `crates/macros-core/src/client.rs` is split into `client/{mod,method,generate,form}.rs`.
+- **T4, where the spec tests live.** The `server` and `client` gates are evaluated in the crate
+  that writes the spec, and the published `upwell` package declares neither feature. The spec
+  tests (`spec_lowering.rs`, `spec_ops.rs`, `spec_client.rs`, `ui/spec/*`) therefore live in the
+  unpublished `crates/test-macros` package, which has both features by default and
+  `required-features` on the targets that need them. Only `tests/ui/spec_features/missing_features`
+  stays in the root package, because it needs a package without the features. The new
+  `upwell-test-macros::ui` binary is treated like `upwell::ui` in `.config/nextest.toml` and
+  `just test-ui`. `upwell-test-utils` gains an optional `upwell-client` dependency under `app` for
+  `TestTransport`.
+- **T4, the missing-feature check.** The `#[deny(unexpected_cfgs)]` item works; the `Cargo.toml`
+  fallback was not needed. All gates carry the span of the trait's name.
