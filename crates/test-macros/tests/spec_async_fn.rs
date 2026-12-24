@@ -180,6 +180,20 @@ mod warning_free {
         async fn dispatched(&self) -> u8;
     }
 
+    /// A deprecated spec, with a sibling of a client method.
+    #[test_spec]
+    #[deprecated(since = "1.0.0")]
+    pub trait RetiredApi {
+        #[deprecated(since = "1.0.0")]
+        #[tagged]
+        async fn old(&self) -> u8;
+    }
+
+    /// A spec that extends a deprecated one.
+    #[test_spec(extends(RetiredApi))]
+    #[allow(deprecated)]
+    pub trait SuccessorApi: RetiredApi {}
+
     /// A spec whose operations leave parameters unused, and never return.
     #[test_spec]
     pub trait UnusedApi {

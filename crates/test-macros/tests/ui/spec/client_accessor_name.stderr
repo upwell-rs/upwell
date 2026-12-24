@@ -4,11 +4,11 @@ error: the client of a spec has its own method `health_api` for the extended spe
 12 |     async fn health_api(&self);
    |              ^^^^^^^^^^
 
-error: the client of a spec already has a method `transport`; import `Transport` and its client under other names
+error: the client of a spec already has a method `new`; import `New` and its client under other names
   --> tests/ui/spec/client_accessor_name.rs:29:28
    |
-29 | #[test_spec(extends(named::Transport))]
-   |                            ^^^^^^^^^
+29 | #[test_spec(extends(named::New))]
+   |                            ^^^
 
 error: the client of a spec already has a method `health_api` for the extended spec `HealthApi`; import `HealthApi` and its client under other names
   --> tests/ui/spec/client_accessor_name.rs:33:39

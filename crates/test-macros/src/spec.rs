@@ -5,42 +5,44 @@ use quote::{ToTokens, format_ident, quote};
 use syn::ext::IdentExt as _;
 use syn::parse::ParseStream;
 use syn::{
-    Attribute, Expr, FnArg, Ident, ItemTrait, LitStr, Meta, PatType, Path, Signature, Token,
-    TraitItemFn, Type, parse_quote,
+    Expr, FnArg, Ident, ItemTrait, LitStr, Meta, PatType, Path, Signature, Token, TraitItemFn,
+    Type, parse_quote,
 };
 use upwell_macros_core::attr::{output_type, result_type_args};
-use upwell_macros_core::client::{Capability, ClientMethod};
+use upwell_macros_core::client::{ClientMethod, spec_client_impl};
 use upwell_macros_core::extend::ParseKeyed;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{
-    OpTypes, ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape, bridge_ident,
-    call_context_ident,
+    OpTypes, ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, bridge_ident, call_context_ident,
 };
 
-/// The attribute that gives an operation a dispatch.
-const AUDITED: &str = "audited";
-
-/// The attribute of an operation that no client calls.
-const SERVER_ONLY: &str = "server_only";
+use crate::client;
+use crate::markers::{AUDITED, Markers, take_marker};
 
 /// The spec argument that names the service in the paths clients call.
 const SERVICE: &str = "service";
 
-/// The test protocol's spec extension: it claims every `async fn` as a unary operation.
+/// The test protocol's spec extension: it claims every `async fn` as an operation, a unary
+/// one without a `#[shape(..)]`.
 ///
 /// The bridge of an `#[audited]` operation records the call in the call context and then calls
 /// the operation; with `#[audited(expr)]` it answers with `expr` instead.
 ///
 /// `#[shape(..)]` on an operation, with a variant of [`SpecShape`], describes it with another
-/// shape. It is still routed and called as a unary operation.
+/// shape, and its client method calls the capability of that shape. It is still routed as a unary
+/// operation. `#[shape(<shape>, client = <shape>)]` gives the client method a shape of its own, so
+/// that the two can disagree.
 ///
-/// A `#[server_only]` operation has no client method.
+/// A `#[server_only]` operation has no client method. A `#[tagged]` one has a second method
+/// `<operation>_with_tag`, which takes a tag after the request and adds it to the path as `#<tag>`.
 ///
 /// Clients call an operation at `<service>.<operation>`, where the service is the argument
 /// `service = ".."` or the trait's name.
 #[derive(Default)]
 pub struct TestSpec {
     service: Option<LitStr>,
+    /// The operations whose client method has a tagged sibling.
+    tagged: Vec<Ident>,
 }
 
 impl ToTokens for TestSpec {
@@ -88,25 +90,45 @@ impl ParseSpecMethod for TestSpec {
             return Ok(None);
         }
 
-        let shape = take_shape(method)?;
-        let server_only = take_server_only(method)?;
+        let markers = Markers::take(method)?;
         let dispatch = take_dispatch(method, cx)?;
+        let ident = &method.sig.ident;
         let carried = Carried::of(&method.sig);
-        let path = self.path(&method.sig.ident, cx);
-        let op = SpecOp::new(shape, carried.op_types())
-            .with_op_impls(marker_impl(&path, &cx.marker_path(&method.sig.ident)?))
+        let path = self.path(ident, cx);
+        let op = SpecOp::new(markers.shape, carried.op_types())
+            .with_op_impls(marker_impl(&path, &cx.marker_path(ident)?))
             .with_dispatch(dispatch.unwrap_or_default())
             .with_route(route(&method.sig, &carried, &path, cx));
-
-        if server_only {
+        let Some(call) = markers.client else {
             return Ok(Some(op));
+        };
+
+        if call.tagged {
+            self.tagged.push(ident.clone());
         }
 
-        Ok(Some(op.with_client(client_method(
-            &method.sig,
-            &carried,
+        Ok(Some(op.with_client(client::method(
+            ident,
             path,
+            call.capability,
+            carried.input(),
+            (&carried.output, &carried.error),
         ))))
+    }
+
+    fn extra_client_tokens(
+        &self,
+        cx: &SpecContext,
+        client_ident: &Ident,
+        methods: &[ClientMethod],
+    ) -> TokenStream {
+        let siblings: Vec<_> = methods
+            .iter()
+            .filter(|method| self.tagged.contains(&method.ident))
+            .map(client::tagged)
+            .collect();
+
+        spec_client_impl(client_ident, &siblings, &cx.paths).unwrap_or_default()
     }
 }
 
@@ -138,38 +160,9 @@ fn marker_impl(path: &str, marker: &Path) -> TokenStream {
     }
 }
 
-/// Strips the first attribute `name` of `method` and returns it.
-fn take_attribute(method: &mut TraitItemFn, name: &str) -> Option<Attribute> {
-    let index = method
-        .attrs
-        .iter()
-        .position(|attr| attr.path().is_ident(name))?;
-
-    Some(method.attrs.remove(index))
-}
-
-/// Strips `#[server_only]` from `method`, and says whether there was one. It takes no argument
-/// and is written once.
-fn take_server_only(method: &mut TraitItemFn) -> syn::Result<bool> {
-    let Some(attr) = take_attribute(method, SERVER_ONLY) else {
-        return Ok(false);
-    };
-
-    attr.meta.require_path_only()?;
-
-    if let Some(repeat) = take_attribute(method, SERVER_ONLY) {
-        return Err(syn::Error::new_spanned(
-            repeat,
-            "duplicate `#[server_only]` attribute",
-        ));
-    }
-
-    Ok(true)
-}
-
 /// Strips the `#[audited]` attribute of `method` and returns the dispatch it stands for.
 fn take_dispatch(method: &mut TraitItemFn, cx: &SpecContext) -> syn::Result<Option<TokenStream>> {
-    let Some(attr) = take_attribute(method, AUDITED) else {
+    let Some(attr) = take_marker(method, AUDITED)? else {
         return Ok(None);
     };
     let call = call_context_ident();
@@ -208,23 +201,6 @@ fn typed(arg: &FnArg) -> Option<&PatType> {
     match arg {
         FnArg::Receiver(_) => None,
         FnArg::Typed(arg) => Some(arg),
-    }
-}
-
-/// The shape `#[shape(..)]` gives the operation, or `Unary` without it. The attribute is removed.
-fn take_shape(method: &mut TraitItemFn) -> syn::Result<SpecShape> {
-    let Some(attr) = take_attribute(method, "shape") else {
-        return Ok(SpecShape::Unary);
-    };
-    let shape: Ident = attr.parse_args()?;
-
-    match shape.to_string().as_str() {
-        "Unary" => Ok(SpecShape::Unary),
-        "ServerStreaming" => Ok(SpecShape::ServerStreaming),
-        "ClientStreaming" => Ok(SpecShape::ClientStreaming),
-        "Bidi" => Ok(SpecShape::Bidi),
-        "Message" => Ok(SpecShape::Message),
-        _ => Err(syn::Error::new(shape.span(), "unknown shape")),
     }
 }
 
@@ -311,18 +287,4 @@ fn route(sig: &Signature, carried: &Carried<'_>, path: &str, cx: &SpecContext) -
         })
         .at(#path)
     }
-}
-
-/// The client method of the operation called at `path`: it sends the parameters as one tuple.
-fn client_method(sig: &Signature, carried: &Carried<'_>, path: String) -> ClientMethod {
-    let error = &carried.error;
-
-    ClientMethod::new(
-        sig.ident.clone(),
-        path,
-        Capability::Unary,
-        carried.output.clone(),
-    )
-    .with_request(carried.input())
-    .with_error_ty(quote!(#error))
 }

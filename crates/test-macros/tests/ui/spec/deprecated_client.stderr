@@ -1,0 +1,23 @@
+error: use of deprecated struct `BookApiClient`: use `LedgerApi`
+  --> tests/ui/spec/deprecated_client.rs:26:13
+   |
+26 |     let _ = BookApiClient::new(TestTransport::new());
+   |             ^^^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> tests/ui/spec/deprecated_client.rs:1:9
+   |
+ 1 | #![deny(deprecated)]
+   |         ^^^^^^^^^^
+
+error: use of deprecated method `LedgerApiClient::<C, __UpwellHolder>::store`: use `record`
+  --> tests/ui/spec/deprecated_client.rs:20:20
+   |
+20 |     let _ = client.store(()).await;
+   |                    ^^^^^
+
+error: use of deprecated method `LedgerApiClient::<C, __UpwellHolder>::store_with_tag`: use `record`
+  --> tests/ui/spec/deprecated_client.rs:21:20
+   |
+21 |     let _ = client.store_with_tag((), "a").await;
+   |                    ^^^^^^^^^^^^^^

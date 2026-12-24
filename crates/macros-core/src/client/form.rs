@@ -1,6 +1,6 @@
 //! The two forms of a generated client type.
 
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::Ident;
 
@@ -8,20 +8,31 @@ use syn::Ident;
 /// resolve in its scope, so it has a name no user type has.
 pub(crate) const HOLDER_PARAM: &str = "__UpwellHolder";
 
+/// The name of the variable that holds the transport, a `&C`, in the body of every generated client
+/// method, with the call-site span. A protocol names the transport so in an
+/// [`override_body`](super::ClientMethod::override_body) or a
+/// [`request_builder`](super::ClientMethod::request_builder), which then works in both
+/// [forms](ClientForm) of a client.
+#[must_use]
+pub fn transport_ident() -> Ident {
+    Ident::new("__upwell_transport", Span::call_site())
+}
+
 /// How a client type holds its transport `C`, which decides the `impl` block of its methods and
 /// how they reach the transport.
-#[derive(Clone, Copy)]
-pub(crate) enum ClientForm {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ClientForm {
     /// `{Service}Client<C>`, a type the protocol writes, with the transport in its field `0`.
     Field,
     /// `{Trait}Client<C, __UpwellHolder>`, the client of a spec, which owns or borrows the
-    /// transport through [`HOLDER_PARAM`], a `Borrow<C>`, and gives it with `transport()`.
+    /// transport through `__UpwellHolder`, a `Borrow<C>`, in its field `0`.
     Holder,
 }
 
 impl ClientForm {
     /// The `impl` header for the client type `client_ident`, over every transport and holder.
-    pub(crate) fn impl_header(self, client_ident: &Ident) -> TokenStream {
+    pub(super) fn impl_header(self, client_ident: &Ident) -> TokenStream {
         let holder = format_ident!("{HOLDER_PARAM}");
 
         match self {
@@ -32,11 +43,15 @@ impl ClientForm {
         }
     }
 
-    /// The expression for the transport inside a method of the client.
-    pub(super) fn transport(self) -> TokenStream {
+    /// The expression for the transport, a `&C`, inside a method of the client.
+    pub(crate) fn transport(self) -> TokenStream {
         match self {
-            Self::Field => quote!(self.0),
-            Self::Holder => quote!(self.transport()),
+            Self::Field => quote!(&self.0),
+            Self::Holder => {
+                let holder = format_ident!("{HOLDER_PARAM}");
+
+                quote!(<#holder as ::core::borrow::Borrow<C>>::borrow(&self.0))
+            }
         }
     }
 }

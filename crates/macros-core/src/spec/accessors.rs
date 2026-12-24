@@ -7,17 +7,16 @@ use syn::ext::IdentExt as _;
 use syn::{Ident, Path, PathArguments};
 
 use crate::client::client_ident;
+use crate::paths::Paths;
 
 use super::names::snake_case_ident;
 
 #[cfg(test)]
 mod tests;
 
-/// The hidden constructor of every client, which takes what holds the transport.
-pub(super) const HOLDER_CONSTRUCTOR: &str = "__upwell_over";
-
-/// The methods every client has, whose names neither an operation nor an accessor can take.
-const CLIENT_METHODS: &[&str] = &["new", "transport", HOLDER_CONSTRUCTOR];
+/// The function every client has of its own, whose name neither an operation nor an accessor can
+/// take. The others are those of the `SpecClient` trait, which a client's own method hides.
+const CONSTRUCTOR: &str = "new";
 
 /// The method of a client that gives the client of an extended spec.
 struct Accessor {
@@ -29,8 +28,8 @@ struct Accessor {
     client: Path,
 }
 
-/// The methods a spec's client has apart from those of its operations: the ones of every client
-/// and an accessor per extended spec.
+/// The methods a spec's client has apart from those of its operations: its constructor and an
+/// accessor per extended spec.
 pub(super) struct ClientSurface {
     accessors: Vec<Accessor>,
 }
@@ -40,8 +39,8 @@ impl ClientSurface {
     ///
     /// # Errors
     ///
-    /// When a path gives no name for its accessor, or the name of a method every client has or
-    /// of another accessor.
+    /// When a path gives no name for its accessor, or the name of the constructor or of
+    /// another accessor.
     pub(super) fn new(extends: &[Path]) -> syn::Result<Self> {
         let mut surface = Self {
             accessors: Vec::with_capacity(extends.len()),
@@ -84,18 +83,24 @@ impl ClientSurface {
     }
 
     /// The `impl` blocks with the accessors of the client `client_ident`, or `None` without any.
+    /// `paths` gives the `SpecClient` trait they build a client through.
     ///
     /// One block is for a client that owns its transport and lends it, the other for a client
     /// that borrows it and hands that borrow on, so that what it returns can outlive it.
-    pub(super) fn accessor_impls(&self, client_ident: &Ident) -> Option<TokenStream> {
+    pub(super) fn accessor_impls(
+        &self,
+        client_ident: &Ident,
+        paths: &Paths,
+    ) -> Option<TokenStream> {
+        let spec_client = paths.core("spec::SpecClient");
         let owned = self
             .accessors
             .iter()
-            .map(|accessor| accessor.method(&quote!(&C), &quote!(&self.0)));
+            .map(|accessor| accessor.method(&spec_client, &quote!(&C), &quote!(&self.0)));
         let borrowed = self
             .accessors
             .iter()
-            .map(|accessor| accessor.method(&quote!(&'t C), &quote!(self.0)));
+            .map(|accessor| accessor.method(&spec_client, &quote!(&'t C), &quote!(self.0)));
 
         (!self.accessors.is_empty()).then(|| {
             quote! {
@@ -121,7 +126,7 @@ impl ClientSurface {
             .iter()
             .find(|accessor| accessor.ident.unraw() == name);
 
-        if CLIENT_METHODS.iter().any(|taken| name == taken) {
+        if name == CONSTRUCTOR {
             return Some(String::new());
         }
 
@@ -160,14 +165,18 @@ impl Accessor {
     }
 
     /// The method, whose client holds the transport as the type `holder`, given by the expression
-    /// `transport`.
-    fn method(&self, holder: &TokenStream, transport: &TokenStream) -> TokenStream {
+    /// `transport`, and is built through the trait `spec_client`.
+    fn method(
+        &self,
+        spec_client: &Path,
+        holder: &TokenStream,
+        transport: &TokenStream,
+    ) -> TokenStream {
         let Self {
             ident,
             spec,
             client,
         } = self;
-        let constructor = Ident::new(HOLDER_CONSTRUCTOR, spec.span());
         let doc = format!(
             " The client of the extended spec `{}`, over the same transport.",
             spec.unraw()
@@ -176,7 +185,7 @@ impl Accessor {
         quote! {
             #[doc = #doc]
             pub fn #ident(&self) -> #client<C, #holder> {
-                #client::#constructor(#transport)
+                <#client<C, #holder> as #spec_client<C>>::over(#transport)
             }
         }
     }

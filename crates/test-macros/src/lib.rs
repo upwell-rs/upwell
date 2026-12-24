@@ -5,7 +5,9 @@
 
 extern crate proc_macro;
 
+mod client;
 mod handlers;
+mod markers;
 mod spec;
 
 use proc_macro::TokenStream;
@@ -16,7 +18,7 @@ use upwell_macros_core::methods::MethodArgs;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{ParseSpecMethod, SpecArgs};
 
-/// Lowers a service trait for the test protocol. Every `async fn` is a unary operation.
+/// Lowers a service trait for the test protocol. Every `async fn` is an operation.
 #[proc_macro_attribute]
 pub fn test_spec(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand_spec::<spec::TestSpec>(attr, item)

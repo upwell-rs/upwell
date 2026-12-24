@@ -1,0 +1,17 @@
+error[E0277]: the trait bound `ledger_api::Compact: upwell::spec::__private::Sealed<Silent>` is not satisfied
+  --> tests/ui/spec/callable_sealed.rs:14:31
+   |
+14 | impl CallableWith<Silent> for ledger_api::Compact {}
+   |                               ^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `upwell::spec::__private::Sealed<Silent>` is not implemented for `ledger_api::Compact`
+  --> tests/ui/spec/callable_sealed.rs:5:1
+   |
+ 5 | #[test_spec]
+   | ^^^^^^^^^^^^
+note: required by a bound in `CallableWith`
+  --> $WORKSPACE/crates/spec/src/callable.rs
+   |
+   | pub trait CallableWith<C: ?Sized>: Operation + Sealed<C> {}
+   |                                                ^^^^^^^^^ required by this bound in `CallableWith`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)

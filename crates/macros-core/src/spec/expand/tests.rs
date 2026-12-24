@@ -340,10 +340,38 @@ fn both_halves_of_a_spec_are_gated_and_its_features_are_checked() {
             fn __upwell_call_record
         },
         quote!(#[deny(unexpected_cfgs)]),
-        quote!(#[cfg(feature = "client")] #[allow(dead_code)] impl<C> LedgerApiClient<C>),
-        quote!(#[cfg(feature = "client")] impl<C> ::upwell::spec::CallableWith<C>),
+        quote!(#[cfg(feature = "client")] #[allow(deprecated)] #[allow(dead_code)] impl<C> LedgerApiClient<C>),
+        quote!(#[cfg(feature = "client")] #[allow(deprecated)] impl<C> ::upwell::spec::CallableWith<C>),
         quote!(#[doc(hidden)] const __UPWELL_SPEC),
     ] {
         assert!(text.contains(&expected.to_string()), "{expected} in {text}");
+    }
+}
+
+#[test]
+fn the_client_method_calls_the_shape_of_the_operation() {
+    let shapes = [
+        (SpecShape::Unary, None),
+        (SpecShape::Message, None),
+        (
+            SpecShape::Bidi,
+            Some(
+                "the operation `record` has the shape `Bidi`, but its client method calls `Unary`",
+            ),
+        ),
+    ];
+
+    for (shape, expected) in shapes {
+        let called = SpecOp::new(shape, unit_types()).with_client(record_client());
+        let uncalled = SpecOp::new(shape, unit_types());
+        let ident = parse_quote!(record);
+        let error = check_client_shape(&ident, &called).err();
+
+        assert_eq!(
+            error.map(|error| error.to_string()).as_deref(),
+            expected,
+            "{shape:?}"
+        );
+        assert!(check_client_shape(&ident, &uncalled).is_ok());
     }
 }

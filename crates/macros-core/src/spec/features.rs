@@ -3,7 +3,9 @@
 //! The gates are emitted as `#[cfg(feature = "..")]`, so they are evaluated where the spec is
 //! written, not in the macro crate. A feature that crate does not declare would silently drop its
 //! half, so the expansion also emits a check that turns Cargo's own `unexpected_cfgs` lint into
-//! an error, which names the feature to add to `Cargo.toml`.
+//! an error, which names the feature to add to `Cargo.toml`. As a lint, the check is silent where
+//! lints are capped or the compiler is not told the crate's features; [`expand`](super::expand)
+//! lists when.
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote_spanned;

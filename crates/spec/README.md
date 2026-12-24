@@ -15,7 +15,9 @@ share the spec types of a server. It defines:
 - `Shape`, the call shape of an operation;
 - `OpDescriptor` and `SpecDescriptor`, the static descriptions of an operation and of a spec, built with
   `const` constructors that generated code and hand-written specs share;
-- `CallableWith`, a marker that a call context can carry an operation.
+- `SpecClient`, what every generated client offers beside its operations: a constructor over an
+  owned, shared or borrowed transport, and access to that transport;
+- `CallableWith`, a sealed marker that a call context can carry an operation.
 
 ## Usage
 

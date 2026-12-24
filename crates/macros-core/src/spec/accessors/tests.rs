@@ -10,7 +10,7 @@ fn surface(extended: Path) -> ClientSurface {
 /// The accessor of the client of `extended` on `AdminApiClient`, as text.
 fn accessor_impls(extended: Path) -> String {
     surface(extended)
-        .accessor_impls(&parse_quote!(AdminApiClient))
+        .accessor_impls(&parse_quote!(AdminApiClient), &Paths::upwell())
         .expect("there is an accessor")
         .to_string()
 }
@@ -30,7 +30,7 @@ fn an_accessor_borrows_the_transport_for_the_client_beside_the_written_path() {
         impl<C> AdminApiClient<C> {
             #[doc = " The client of the extended spec `HealthApi`, over the same transport."]
             pub fn health_api(&self) -> super::health::HealthApiClient<C, &C> {
-                super::health::HealthApiClient::__upwell_over(&self.0)
+                <super::health::HealthApiClient<C, &C> as ::upwell::spec::SpecClient<C>>::over(&self.0)
             }
         }
 
@@ -38,7 +38,7 @@ fn an_accessor_borrows_the_transport_for_the_client_beside_the_written_path() {
         impl<'t, C> AdminApiClient<C, &'t C> {
             #[doc = " The client of the extended spec `HealthApi`, over the same transport."]
             pub fn health_api(&self) -> super::health::HealthApiClient<C, &'t C> {
-                super::health::HealthApiClient::__upwell_over(self.0)
+                <super::health::HealthApiClient<C, &'t C> as ::upwell::spec::SpecClient<C>>::over(self.0)
             }
         }
     };
@@ -55,7 +55,7 @@ fn a_client_without_extended_specs_has_no_accessors() {
 
     assert!(
         surface
-            .accessor_impls(&parse_quote!(AdminApiClient))
+            .accessor_impls(&parse_quote!(AdminApiClient), &Paths::upwell())
             .is_none()
     );
 }
@@ -77,11 +77,11 @@ fn a_spec_whose_name_gives_no_accessor_is_rejected() {
 }
 
 #[test]
-fn an_accessor_cannot_take_the_name_of_a_client_method() {
+fn an_accessor_cannot_take_the_name_of_the_constructor() {
     assert_eq!(
-        rejection(&[parse_quote!(Transport)]),
-        "the client of a spec already has a method `transport`; import `Transport` and its client \
-         under other names"
+        rejection(&[parse_quote!(New)]),
+        "the client of a spec already has a method `new`; import `New` and its client under other \
+         names"
     );
 }
 
