@@ -125,6 +125,31 @@ fn required_and_provided_operations_get_a_bridge() {
 }
 
 #[test]
+fn the_errors_of_all_operations_are_reported_together() {
+    let error = expanded(
+        quote!(),
+        parse_quote! {
+            trait LedgerApi {
+                #[op] async fn record(&mut self);
+                #[op] async fn balance(&self);
+                #[op] async fn find<T>(&self, key: T);
+            }
+        },
+    )
+    .err()
+    .expect("two operations are not valid");
+    let messages: Vec<String> = error.into_iter().map(|error| error.to_string()).collect();
+
+    assert_eq!(
+        messages,
+        [
+            "an operation must take `&self`",
+            "an operation cannot have type or const parameters"
+        ]
+    );
+}
+
+#[test]
 fn an_unclaimed_method_is_unchanged() {
     let local: TraitItemFn = parse_quote! {
         async fn local(&mut self, (a, b): (u8, u8)) -> u8 { a + b }

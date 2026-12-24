@@ -8,7 +8,8 @@ fn rejection(method: TraitItemFn) -> String {
     let mut method = method;
 
     lower_method(&mut method)
-        .expect_err("the method is no operation")
+        .err()
+        .expect("the method is no operation")
         .to_string()
 }
 
@@ -18,9 +19,13 @@ fn a_required_operation_returns_a_send_future() {
         #[doc = " Records it."]
         async fn record(&self, tx: RecordTx, note: &str) -> Result<Recorded, LedgerError>;
     };
-    let params = lower_method(&mut method).expect("the method is an operation");
+    let lowered = lower_method(&mut method).expect("the method is an operation");
 
-    assert_eq!(params, ["tx", "note"]);
+    assert_eq!(lowered.params, ["tx", "note"]);
+    assert_eq!(
+        lowered.output.to_token_stream().to_string(),
+        quote!(Result<Recorded, LedgerError>).to_string()
+    );
     assert_eq!(
         method.to_token_stream().to_string(),
         quote! {
@@ -35,18 +40,20 @@ fn a_required_operation_returns_a_send_future() {
 
 #[test]
 fn a_provided_operation_keeps_its_body() {
-    let mut method = parse_quote! {
-        async fn ping(&self) { self.touch().await; }
+    let mut method: TraitItemFn = parse_quote! {
+        async fn ping(&self, #[expect(unused_variables)] note: String) { self.touch().await; }
     };
+    let body = method.default.as_ref().expect("the method has a body");
+    let block = body::async_fn_body(&method.sig, &parse_quote!(()), body, method.span());
 
     lower_method(&mut method).expect("the method is an operation");
 
     assert_eq!(
         method.to_token_stream().to_string(),
         quote! {
-            fn ping(&self) -> impl ::core::future::Future<Output = ()> + ::core::marker::Send {
-                async move { self.touch().await; }
-            }
+            fn ping(&self, note: String)
+                -> impl ::core::future::Future<Output = ()> + ::core::marker::Send
+            #block
         }
         .to_string()
     );
@@ -131,6 +138,29 @@ fn an_operation_with_an_abi_is_rejected() {
         )),
         "an operation cannot have an ABI"
     );
+}
+
+#[test]
+fn an_operation_with_a_where_clause_is_rejected() {
+    for method in [
+        parse_quote!(
+            async fn add(&self)
+            where
+                Self: Clone;
+        ),
+        parse_quote!(
+            async fn add<'a, 'b>(&'a self, note: &'b str)
+            where
+                'b: 'a,
+            {
+            }
+        ),
+    ] {
+        assert_eq!(
+            rejection(method),
+            "an operation cannot have a `where` clause"
+        );
+    }
 }
 
 #[test]

@@ -3,14 +3,20 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::ext::IdentExt as _;
-use syn::{FnArg, ItemTrait, Signature, TraitItemFn, Type, parse_quote};
+use syn::{Expr, FnArg, ItemTrait, Meta, PatType, Signature, TraitItemFn, Type, parse_quote};
 use upwell_macros_core::attr::{output_type, result_type_args};
 use upwell_macros_core::client::{Capability, ClientMethod};
 use upwell_macros_core::extend::ParseKeyed;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, bridge_ident};
 
+/// The attribute that gives an operation a dispatch.
+const AUDITED: &str = "audited";
+
 /// The test protocol's spec extension: it claims every `async fn` as a unary operation.
+///
+/// The bridge of an `#[audited]` operation records the call in the call context and then calls
+/// the operation; with `#[audited(expr)]` it answers with `expr` instead.
 #[derive(Default)]
 pub struct TestSpec;
 
@@ -41,6 +47,7 @@ impl ParseSpecMethod for TestSpec {
             return Ok(None);
         }
 
+        let dispatch = take_dispatch(method, cx)?;
         let types = OpTypes::of(&method.sig);
         let route = route(&method.sig, &types, cx);
         let OpTypes {
@@ -54,9 +61,57 @@ impl ParseSpecMethod for TestSpec {
             .with_input(quote!((#(#params,)*)))
             .with_output(quote!(#output))
             .with_error(quote!(#error))
+            .with_dispatch(dispatch.unwrap_or_default())
             .with_route(route);
 
         Ok(Some(op))
+    }
+}
+
+/// Strips the `#[audited]` attribute of `method` and returns the dispatch it stands for.
+fn take_dispatch(method: &mut TraitItemFn, cx: &SpecContext) -> syn::Result<Option<TokenStream>> {
+    let audited = method
+        .attrs
+        .iter()
+        .position(|attr| attr.path().is_ident(AUDITED));
+    let Some(attr) = audited.map(|index| method.attrs.remove(index)) else {
+        return Ok(None);
+    };
+    let trait_ident = &cx.trait_ident;
+    let ident = &method.sig.ident;
+    let name = ident.unraw().to_string();
+    let params: Vec<_> = method
+        .sig
+        .inputs
+        .iter()
+        .filter_map(typed)
+        .map(|arg| arg.pat.as_ref())
+        .collect();
+    let answer = match &attr.meta {
+        Meta::Path(_) => None,
+        _ => Some(attr.parse_args::<Expr>()?),
+    };
+
+    let Some(answer) = answer else {
+        return Ok(Some(quote! {
+            cx.audit(::std::format!("{}{:?}", #name, (#(&#params,)*))).await;
+
+            <Self as #trait_ident>::#ident(self #(, #params)*).await
+        }));
+    };
+
+    Ok(Some(quote! {
+        cx.audit(::std::string::String::from(#name)).await;
+
+        #answer
+    }))
+}
+
+/// A parameter after `&self`.
+fn typed(arg: &FnArg) -> Option<&PatType> {
+    match arg {
+        FnArg::Receiver(_) => None,
+        FnArg::Typed(arg) => Some(arg),
     }
 }
 
@@ -75,10 +130,8 @@ impl<'a> OpTypes<'a> {
         let params = sig
             .inputs
             .iter()
-            .filter_map(|arg| match arg {
-                FnArg::Receiver(_) => None,
-                FnArg::Typed(arg) => Some(arg.ty.as_ref()),
-            })
+            .filter_map(typed)
+            .map(|arg| arg.ty.as_ref())
             .collect();
 
         if let Some((output, Some(error))) = result_type_args(&sig.output) {

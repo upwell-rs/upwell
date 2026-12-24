@@ -15,8 +15,8 @@ mod specs {
     #[derive(Debug, PartialEq, Eq)]
     pub struct LedgerFull;
 
-    /// A spec with a required, a provided and a compiled-out operation, and a method that is no
-    /// operation.
+    /// A spec with a required, a provided, a dispatched and a compiled-out operation, and a method
+    /// that is no operation.
     #[test_spec(id = "ledger")]
     pub trait LedgerApi {
         /// Records an amount and returns the new balance.
@@ -24,6 +24,14 @@ mod specs {
 
         async fn describe(&self) -> String {
             format!("{} of {}", self.name(), self.limit())
+        }
+
+        /// Closes the ledger with a note, and returns the note.
+        #[audited]
+        async fn close(&self, note: String) -> Result<String, LedgerFull> {
+            tokio::task::yield_now().await;
+
+            Ok(format!("{}: {note}", self.name()))
         }
 
         #[cfg(any())]
@@ -114,7 +122,7 @@ fn the_hidden_items_follow_a_renamed_and_a_re_exported_trait() {
     assert_eq!(<Ledger as exported::Accounts>::__UPWELL_SPEC.id, "ledger");
     assert_eq!(
         names(<Ledger as exported::Accounts>::__UPWELL_ROUTES),
-        ["record", "describe"]
+        ["record", "describe", "close"]
     );
 }
 
@@ -122,8 +130,8 @@ fn the_hidden_items_follow_a_renamed_and_a_re_exported_trait() {
 async fn required_and_provided_operations_are_called_through_their_routes() {
     with_call("spec-lowering", async |mut cx| {
         let ledger = Ledger { limit: 5 };
-        let [record, describe] = <Ledger as Renamed>::__UPWELL_ROUTES else {
-            panic!("the spec has two operations");
+        let [record, describe, _] = <Ledger as Renamed>::__UPWELL_ROUTES else {
+            panic!("the spec has three operations");
         };
         let recorded = record
             .call(&ledger, &mut cx, (3u32, "rent".to_owned()))
@@ -144,11 +152,50 @@ async fn required_and_provided_operations_are_called_through_their_routes() {
 }
 
 #[tokio::test]
-async fn an_operation_is_called_directly_as_a_send_future() {
-    let ledger = Ledger { limit: 5 };
-    let described = assert_send(ledger.describe()).await;
+async fn a_dispatched_operation_runs_the_protocols_dispatch() {
+    with_call("spec-lowering", async |mut cx| {
+        let ledger = Ledger { limit: 5 };
+        let [_, _, close] = <Ledger as Renamed>::__UPWELL_ROUTES else {
+            panic!("the spec has three operations");
+        };
+        let closed = assert_send(close.call(&ledger, &mut cx, ("done".to_owned(),))).await;
 
+        assert_eq!(
+            closed,
+            Ok(Ok::<String, LedgerFull>("ledger: done".to_owned()))
+        );
+        assert_eq!(cx.audited(), [r#"close("done",)"#]);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_operation_is_called_directly_as_a_send_future() {
+    async fn check<T: Renamed>(spec: &T) -> (Result<u32, LedgerFull>, String) {
+        let recorded = assert_send(spec.record(3, "rent".to_owned())).await;
+        let described = assert_send(spec.describe()).await;
+
+        (recorded, described)
+    }
+
+    let (recorded, described) = check(&Ledger { limit: 5 }).await;
+
+    assert_eq!(recorded, Ok(3));
     assert_eq!(described, "ledger of 5");
+}
+
+#[tokio::test]
+async fn a_bridge_with_dispatch_is_a_send_future_of_any_implementation() {
+    async fn check<T: Renamed>(spec: &T, cx: &mut TestSpecCall) -> Result<String, LedgerFull> {
+        assert_send(spec.__upwell_call_close(cx, "done".to_owned())).await
+    }
+
+    with_call("spec-lowering", async |mut cx| {
+        let closed = check(&Ledger { limit: 5 }, &mut cx).await;
+
+        assert_eq!(closed, Ok("ledger: done".to_owned()));
+    })
+    .await;
 }
 
 #[test]

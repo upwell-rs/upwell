@@ -12,6 +12,8 @@ use syn::{
 use crate::attr::output_type;
 
 use super::bridge::CALL_CONTEXT;
+use super::operation::Lowered;
+use super::{body, expectation};
 
 #[cfg(test)]
 mod tests;
@@ -23,7 +25,7 @@ const GENERIC_OPERATION: &str = "an operation cannot have type or const paramete
 const IMPL_TRAIT_RETURN: &str = "an operation cannot return `impl Trait`";
 
 /// Lowers `method` from `async fn f(..) -> T` to `fn f(..) -> impl Future<Output = T> + Send`,
-/// keeping a default body, and returns the names of its parameters.
+/// keeping a default body, and returns the names of its parameters and `T`.
 ///
 /// The generated tokens carry the span of the `async` keyword, so a default body whose future is
 /// not `Send` is reported at the method.
@@ -32,9 +34,9 @@ const IMPL_TRAIT_RETURN: &str = "an operation cannot return `impl Trait`";
 ///
 /// When the method does not have the form of an operation: an `async fn` over `&self`, neither
 /// `unsafe` nor with an ABI, with `name: Type` parameters and no type or const parameters, `impl
-/// Trait` included, and no `impl Trait` in its return type. Neither the method nor a parameter may
-/// carry `cfg_attr`, and a parameter may not carry `cfg`.
-pub(super) fn lower_method(method: &mut TraitItemFn) -> syn::Result<Vec<Ident>> {
+/// Trait` included, no `where` clause, and no `impl Trait` in its return type. Neither the method
+/// nor a parameter may carry `cfg_attr`, and a parameter may not carry `cfg`.
+pub(super) fn lower_method(method: &mut TraitItemFn) -> syn::Result<Lowered> {
     let params = check_signature(&mut method.sig)?;
     let span = method
         .sig
@@ -54,12 +56,13 @@ pub(super) fn lower_method(method: &mut TraitItemFn) -> syn::Result<Vec<Ident>> 
     method.sig.output = parse_quote_spanned! {span=>
         -> impl ::core::future::Future<Output = #output> + ::core::marker::Send
     };
-    method.default = method
-        .default
-        .take()
-        .map(|body| parse_quote_spanned!(span=> { async move #body }));
 
-    Ok(params)
+    if let Some(default) = &mut method.default {
+        *default = body::async_fn_body(&method.sig, &output, default, span);
+        expectation::strip_moved(&mut method.sig);
+    }
+
+    Ok(Lowered { params, output })
 }
 
 /// Rejects `cfg_attr` on an operation: it may expand to a `cfg`, which the items generated for
@@ -100,6 +103,13 @@ fn check_signature(sig: &mut Signature) -> syn::Result<Vec<Ident>> {
 
     if let Some(param) = generic {
         return Err(syn::Error::new_spanned(param, GENERIC_OPERATION));
+    }
+
+    if let Some(clause) = &sig.generics.where_clause {
+        return Err(syn::Error::new_spanned(
+            clause,
+            "an operation cannot have a `where` clause",
+        ));
     }
 
     if !sig.receiver().is_some_and(is_shared_self) {

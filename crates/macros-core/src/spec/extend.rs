@@ -127,7 +127,9 @@ impl SpecOp {
     ///
     /// It runs as the body of an async function whose variables are `self`, the call context `cx`
     /// (a `&mut` to [`SpecProtocol::call_context`]) and the operation's own parameters, and it
-    /// yields the operation's return value. Without it, the bridge calls the operation.
+    /// yields the operation's return value. Name the parameters with the identifiers of the
+    /// method's signature, and `self` and `cx` with the call-site span that `quote!` gives them.
+    /// Without a dispatch, the bridge calls the operation.
     #[must_use]
     pub fn with_dispatch(mut self, dispatch: TokenStream) -> Self {
         self.dispatch = dispatch;

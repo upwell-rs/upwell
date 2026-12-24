@@ -4,7 +4,7 @@ use heck::ToSnakeCase as _;
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::ext::IdentExt as _;
-use syn::{ItemTrait, LitStr, TraitItem};
+use syn::{ItemTrait, LitStr, TraitItem, TraitItemFn};
 
 use crate::attr::attrs_named;
 use crate::extend::ParseKeyed;
@@ -93,26 +93,45 @@ fn reject_generics(item: &ItemTrait) -> syn::Result<()> {
     ))
 }
 
-/// Offers every method to the protocol once, and checks and lowers those it claims.
+/// Offers every method to the protocol once, and checks and lowers those it claims. The errors of
+/// all methods are reported together.
 fn claim_methods<Ext: ParseSpecMethod>(
     ext: &mut Ext,
     item: &mut ItemTrait,
     cx: &SpecContext,
 ) -> syn::Result<Vec<ClaimedOp>> {
     let mut ops = Vec::new();
+    let mut errors: Option<syn::Error> = None;
 
     for trait_item in &mut item.items {
         let TraitItem::Fn(method) = trait_item else {
             continue;
         };
-        let Some(op) = ext.parse_spec_method(method, cx)? else {
-            continue;
-        };
 
-        let params = lower::lower_method(method)?;
+        match claim_method(ext, method, cx) {
+            Ok(op) => ops.extend(op),
 
-        ops.push(ClaimedOp::new(method, params, op));
+            Err(error) => match &mut errors {
+                Some(errors) => errors.combine(error),
+
+                None => errors = Some(error),
+            },
+        }
     }
 
-    Ok(ops)
+    errors.map_or(Ok(ops), Err)
+}
+
+/// Offers `method` to the protocol, and checks and lowers it when the protocol claims it.
+fn claim_method<Ext: ParseSpecMethod>(
+    ext: &mut Ext,
+    method: &mut TraitItemFn,
+    cx: &SpecContext,
+) -> syn::Result<Option<ClaimedOp>> {
+    let Some(op) = ext.parse_spec_method(method, cx)? else {
+        return Ok(None);
+    };
+    let lowered = lower::lower_method(method)?;
+
+    Ok(Some(ClaimedOp::new(method, lowered, op)))
 }

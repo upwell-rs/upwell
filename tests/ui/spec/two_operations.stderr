@@ -1,0 +1,11 @@
+error: an operation must take `&self`
+ --> tests/ui/spec/two_operations.rs:6:21
+  |
+6 |     async fn record(&mut self, amount: u32);
+  |                     ^^^^^^^^^
+
+error: an operation cannot have type or const parameters
+  --> tests/ui/spec/two_operations.rs:10:19
+   |
+10 |     async fn find<T>(&self, key: T);
+   |                   ^

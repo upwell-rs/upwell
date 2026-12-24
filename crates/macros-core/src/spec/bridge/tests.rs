@@ -1,3 +1,4 @@
+use proc_macro2::TokenStream;
 use quote::ToTokens as _;
 
 use super::*;
@@ -11,10 +12,23 @@ fn context() -> SpecContext {
 
 /// `method`, lowered and claimed as an operation described by `describe`.
 fn claimed(mut method: TraitItemFn, describe: impl FnOnce(SpecOp) -> SpecOp) -> ClaimedOp {
-    let params = lower::lower_method(&mut method).expect("the method is an operation");
+    let lowered = lower::lower_method(&mut method).expect("the method is an operation");
     let op = SpecOp::new(record_client(), SpecShape::Unary);
 
-    ClaimedOp::new(&method, params, describe(op))
+    ClaimedOp::new(&method, lowered, describe(op))
+}
+
+/// The lints a bridge allows.
+fn allowed() -> TokenStream {
+    quote! {
+        #[allow(
+            deprecated,
+            non_snake_case,
+            unused_variables,
+            clippy::all,
+            clippy::pedantic
+        )]
+    }
 }
 
 /// The generated bridge of `op`.
@@ -34,10 +48,13 @@ fn a_bridge_without_dispatch_calls_the_operation() {
         |op| op,
     );
 
+    let allowed = allowed();
+
     assert_eq!(
         bridge_text(op),
         quote! {
             #[doc(hidden)]
+            #allowed
             fn __upwell_call_record(&self, cx: &mut Connection, tx: RecordTx, note: String)
                 -> impl ::core::future::Future<Output = Recorded> + ::core::marker::Send
             {
@@ -59,10 +76,13 @@ fn a_bridge_without_dispatch_calls_a_raw_operation_by_its_name() {
         |op| op,
     );
 
+    let allowed = allowed();
+
     assert_eq!(
         bridge_text(op),
         quote! {
             #[doc(hidden)]
+            #allowed
             fn __upwell_call_move(&self, cx: &mut Connection)
                 -> impl ::core::future::Future<Output = ()> + ::core::marker::Send
             {
@@ -79,23 +99,49 @@ fn a_bridge_without_dispatch_calls_a_raw_operation_by_its_name() {
 fn a_bridge_runs_the_protocols_dispatch() {
     let op = claimed(
         parse_quote!(
-            async fn r#move(&self) {}
+            async fn r#move(&self, note: String) -> Moved {}
         ),
         |op| op.with_dispatch(quote!(cx.run(self).await)),
     );
+    let block = async_fn_body(
+        &op.sig,
+        &parse_quote!(Moved),
+        &parse_quote!({ cx.run(self).await }),
+        Span::call_site(),
+    );
+
+    let allowed = allowed();
 
     assert_eq!(
         bridge_text(op),
         quote! {
             #[doc(hidden)]
-            fn __upwell_call_move(&self, cx: &mut Connection)
-                -> impl ::core::future::Future<Output = ()> + ::core::marker::Send
-            {
-                async move { cx.run(self).await }
-            }
+            #allowed
+            fn __upwell_call_move(&self, cx: &mut Connection, note: String)
+                -> impl ::core::future::Future<Output = Moved> + ::core::marker::Send
+            #block
         }
         .to_string()
     );
+}
+
+#[test]
+fn a_bridge_leaves_out_the_attributes_of_the_parameters() {
+    let describe = |op: SpecOp| op.with_dispatch(quote!(cx.run(self).await));
+    let annotated = claimed(
+        parse_quote!(
+            async fn sync(#[allow(unused)] &self, #[deny(unused_variables)] note: String);
+        ),
+        describe,
+    );
+    let plain = claimed(
+        parse_quote!(
+            async fn sync(&self, note: String);
+        ),
+        describe,
+    );
+
+    assert_eq!(bridge_text(annotated), bridge_text(plain));
 }
 
 #[test]
@@ -130,6 +176,7 @@ fn the_registration_lists_every_route() {
             .to_string(),
         quote! {
             #[doc(hidden)]
+            #[allow(deprecated)]
             const __UPWELL_ROUTES: &[Route] = &[Route(1), #[cfg(unix)] Route(2)];
         }
         .to_string()
@@ -147,10 +194,11 @@ fn a_bridge_repeats_the_operations_cfg() {
     );
     let bridge = call_bridge(op, &context()).expect("the bridge parses");
     let attrs = &bridge.attrs;
+    let allowed = allowed();
 
     assert_eq!(
         quote!(#(#attrs)*).to_string(),
-        quote!(#[cfg(unix)] #[doc(hidden)]).to_string()
+        quote!(#[cfg(unix)] #[doc(hidden)] #allowed).to_string()
     );
 }
 

@@ -10,12 +10,16 @@ use super::super::seeds::TestHead;
 /// scope.
 pub struct TestSpecCall {
     scope: EntryScope<TestRequest>,
+    audited: Vec<String>,
 }
 
 impl TestSpecCall {
     /// A call that runs in `scope`.
     pub fn new(scope: EntryScope<TestRequest>) -> Self {
-        Self { scope }
+        Self {
+            scope,
+            audited: Vec::new(),
+        }
     }
 
     /// Opens a request scope with an empty head on `session`, for one call.
@@ -40,5 +44,24 @@ impl TestSpecCall {
     /// The request scope the call runs in.
     pub fn scope(&self) -> &EntryScope<TestRequest> {
         &self.scope
+    }
+
+    /// Records `entry` once the request scope answers with its head. The dispatch of an
+    /// `#[audited]` operation awaits this before it goes on.
+    ///
+    /// # Panics
+    ///
+    /// When the request scope has no head.
+    pub async fn audit(&mut self, entry: String) {
+        self.scope
+            .extract::<TestHead>()
+            .await
+            .expect("the request scope has a head");
+        self.audited.push(entry);
+    }
+
+    /// The entries recorded by [`audit`](Self::audit), in order.
+    pub fn audited(&self) -> &[String] {
+        &self.audited
     }
 }

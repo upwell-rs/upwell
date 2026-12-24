@@ -2,10 +2,15 @@
 //! called. They have defaults, so an implementer never writes them, and they are reached as
 //! `<T as Spec>::..`, so they follow the trait through renames and re-exports.
 
+use proc_macro2::Span;
 use quote::{format_ident, quote};
 use syn::ext::IdentExt as _;
-use syn::{Block, Expr, Ident, ItemTrait, TraitItem, TraitItemConst, TraitItemFn, parse_quote};
+use syn::{
+    Block, Expr, FnArg, Ident, ItemTrait, Signature, Token, TraitItem, TraitItemConst, TraitItemFn,
+    parse_quote,
+};
 
+use super::body::async_fn_body;
 use super::operation::ClaimedOp;
 use super::{SpecContext, SpecProtocol};
 
@@ -88,7 +93,8 @@ fn descriptor_const(descriptor: Expr, cx: &SpecContext) -> TraitItemConst {
     }
 }
 
-/// `__UPWELL_<REGISTRATION>`, a slice with the route of every operation that has one.
+/// `__UPWELL_<REGISTRATION>`, a slice with the route of every operation that has one. A route may
+/// name a deprecated operation.
 fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitItemConst> {
     let name = registration_name(&cx.protocol.registration_ident);
     let ty = &cx.protocol.registration_ty;
@@ -101,40 +107,82 @@ fn registration_const(ops: &[ClaimedOp], cx: &SpecContext) -> syn::Result<TraitI
 
     syn::parse2(quote! {
         #[doc(hidden)]
+        #[allow(deprecated)]
         const #name: #ty = &[#(#routes),*];
     })
 }
 
 /// `__upwell_call_<op>`, the operation called with the protocol's call context.
-fn call_bridge(op: ClaimedOp, cx: &SpecContext) -> syn::Result<TraitItemFn> {
+///
+/// The bridge allows the lints on what it takes from the user and the protocol: a deprecated
+/// operation, the names and types of the parameters, which its signature repeats, and a dispatch
+/// that does not use them all. The user's own lint levels on the parameters are left out, so that
+/// none of them applies here.
+///
+/// Its `self` is generated like its body: the user's `self` has the hygiene of the user's tokens,
+/// which differs when the trait comes from a declarative macro.
+fn call_bridge(mut op: ClaimedOp, cx: &SpecContext) -> syn::Result<TraitItemFn> {
     let context = format_ident!("{CALL_CONTEXT}");
     let context_ty = &cx.protocol.call_context;
+
+    clear_parameter_attrs(&mut op.sig);
+
     let body = bridge_body(&op, cx)?;
     let ident = bridge_ident(&op.sig.ident);
     let ClaimedOp { mut sig, cfgs, .. } = op;
 
     sig.ident = ident;
+
+    if let Some(FnArg::Receiver(receiver)) = sig.inputs.first_mut() {
+        receiver.self_token = Token![self](Span::call_site());
+    }
+
     sig.inputs
         .insert(1, parse_quote!(#context: &mut #context_ty));
 
     Ok(parse_quote! {
         #(#cfgs)*
         #[doc(hidden)]
+        #[allow(
+            deprecated,
+            non_snake_case,
+            unused_variables,
+            clippy::all,
+            clippy::pedantic
+        )]
         #sig #body
     })
 }
 
-/// The protocol's dispatch tokens as an async block, or a plain call of the operation without
-/// them. The call names the trait, since a supertrait may have a method of the same name.
+/// Removes the attributes of every parameter of `sig`, the receiver included.
+fn clear_parameter_attrs(sig: &mut Signature) {
+    for arg in &mut sig.inputs {
+        match arg {
+            FnArg::Receiver(receiver) => receiver.attrs.clear(),
+            FnArg::Typed(arg) => arg.attrs.clear(),
+        }
+    }
+}
+
+/// The protocol's dispatch tokens as the body of an async function, or a plain call of the
+/// operation without them. The call names the trait, since a supertrait may have a method of the
+/// same name.
 fn bridge_body(op: &ClaimedOp, cx: &SpecContext) -> syn::Result<Block> {
     let dispatch = &op.op.dispatch;
     let context = format_ident!("{CALL_CONTEXT}");
     let trait_ident = &cx.trait_ident;
     let ident = &op.sig.ident;
-    let params = &op.params;
+    let params = &op.lowered.params;
 
     if !dispatch.is_empty() {
-        return syn::parse2(quote!({ async move { #dispatch } }));
+        let body = syn::parse2(quote!({ #dispatch }))?;
+
+        return Ok(async_fn_body(
+            &op.sig,
+            &op.lowered.output,
+            &body,
+            Span::call_site(),
+        ));
     }
 
     Ok(parse_quote!({
