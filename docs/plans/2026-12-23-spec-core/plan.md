@@ -742,3 +742,20 @@ None.
   descriptor: &'static D)`. `CatalogEntry` has a hand-written `Debug` (subject, kind,
   contributor), `DescriptorKind` derives `Debug`, and the three types are re-exported at the root
   of `upwell-core`.
+- **T5.2, the registry.** `upwell-di` owns both halves of the catalog: the `linkme` slice
+  `CATALOG` and the `inventory` collection of `DescriptorFor<Catalog, CatalogEntry>`, where
+  `Catalog` is a type of `upwell-di`, so a registering crate implements nothing. `entries()` reads
+  both halves in every build, because the proc macros choose a backend for the host and
+  `upwell-di` for the target. `catalog_entry` emits a call of the hidden
+  `upwell::catalog::__submit!` instead of `dual_backend` tokens, for the same reason.
+  `register!` registers whatever the features; only the framework's own macros depend on
+  `tooling`. `of` and `lookup` also take `?Sized` subjects. `upwell-di` gains the marker feature
+  `hybrid-registry`, which the facade's `hybrid-registry` forwards to.
+- **T5.3, the producers.** Kinds are named `component`, `hook` and `factory`. Only `#[init]`
+  factories are catalogued, as the approach lists; the default field-injection factory and the
+  `#[replace]`, `#[transition]` and `#[hot_update]` recipes are not. With `tooling`, a hook or
+  factory literal is written once as a constant that the registration and the entry share
+  (crate-private `catalog::Catalogued`); without it the registration keeps the inline literal.
+  `ComponentDescriptor` implements `UpwellDescriptor` (`crates/di/src/descriptors/component/mod.rs`,
+  a file the step did not name). The contributor of a hook or factory entry is the type in the
+  `impl` header. The acceptance test has `required-features = ["tooling"]`.
