@@ -172,10 +172,10 @@ mod warning_free {
     /// A spec with deprecated operations.
     #[test_spec]
     pub trait DeprecatedApi {
-        #[deprecated]
+        #[deprecated(since = "1.0.0")]
         async fn old(&self) -> u8;
 
-        #[deprecated]
+        #[deprecated(since = "1.0.0")]
         #[audited]
         async fn dispatched(&self) -> u8;
     }
