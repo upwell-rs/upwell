@@ -3,7 +3,7 @@
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote, quote_spanned};
 use syn::spanned::Spanned as _;
-use syn::{Attribute, ItemImpl, PatType, parse_quote};
+use syn::{Attribute, ItemImpl, PatType, Type, parse_quote};
 use upwell_macros_core::attr::first_type_arg;
 use upwell_macros_core::di;
 use upwell_macros_core::extend::{ParseItem, ParseKeyed, ParseMethod};
@@ -65,29 +65,33 @@ impl ParseSpecImpl for TestHandlers {
             return Ok(None);
         }
 
-        let inject = paths.plugin("Inject");
-        let current = paths.core("context::Current");
-        let handle = injected.as_ref().unwrap_or(&arg.ty);
-        let span = Span::call_site().located_at(handle.span());
-        let from_call = quote_spanned!(span=> cx.context::<#handle>().await);
-        let from_ambient = quote_spanned!(span=> #current::<#handle>::new().get().await);
-        let assertion = di::assert_parameters(&[handle], paths);
-        let resolution = if injected.is_some() {
-            ContextResolution {
-                from_call: quote!(#inject(#from_call)),
-                from_ambient: quote!(#from_ambient.map(#inject)),
-            }
-        } else {
-            ContextResolution {
-                from_call,
-                from_ambient,
-            }
-        };
-
-        Ok(Some(
-            ContextParam::new(arg, resolution).with_assertion(assertion),
-        ))
+        Ok(Some(resolved_param(arg, injected.as_ref(), paths)))
     }
+}
+
+/// The context parameter `arg`, resolved as its own type, or as the type `H` of `Inject<H>` that
+/// `injected` holds.
+fn resolved_param(arg: PatType, injected: Option<&Type>, paths: &Paths) -> ContextParam {
+    let inject = paths.plugin("Inject");
+    let current = paths.core("context::Current");
+    let handle = injected.unwrap_or(&arg.ty);
+    let span = Span::call_site().located_at(handle.span());
+    let from_call = quote_spanned!(span=> cx.context::<#handle>().await);
+    let from_ambient = quote_spanned!(span=> #current::<#handle>::new().get().await);
+    let assertion = di::assert_parameters(&[handle], paths);
+    let resolution = if injected.is_some() {
+        ContextResolution {
+            from_call: quote!(#inject(#from_call)),
+            from_ambient: quote!(#from_ambient.map(#inject)),
+        }
+    } else {
+        ContextResolution {
+            from_call,
+            from_ambient,
+        }
+    };
+
+    ContextParam::new(arg, resolution).with_assertion(assertion)
 }
 
 /// Removes the `#[context]` marker from the attributes of a parameter, and says whether there was

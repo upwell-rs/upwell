@@ -49,7 +49,8 @@ impl<T> TestOpRoute<T> {
         self.path
     }
 
-    /// Calls the operation on `spec` with the tuple of its parameters in `input`.
+    /// Calls the operation on `spec` with the tuple of its parameters in `input`, inside the
+    /// invocation context of `cx`.
     ///
     /// # Errors
     ///
@@ -60,7 +61,10 @@ impl<T> TestOpRoute<T> {
         cx: &mut TestSpecCall,
         input: TestMessage,
     ) -> Result<TestAnswer, UnexpectedMessage> {
-        (self.call)(spec, cx, input).await
+        let invocation = cx.invocation();
+        let reply = (self.call)(spec, cx, input);
+
+        invocation.enter(reply).await
     }
 
     /// Calls the operation on `spec` with `input`, the tuple of its parameters, and returns its

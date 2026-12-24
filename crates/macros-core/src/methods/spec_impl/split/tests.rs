@@ -101,7 +101,7 @@ fn a_method_with_context_parameters_becomes_three() {
                         }
                     };
 
-                    Self::__upwell_impl_record(
+                    <Self as __UpwellBodies>::__upwell_impl_record(
                         self, __upwell_arg0, __upwell_arg1, __upwell_context0, __upwell_context1
                     ).await
                 }
@@ -118,7 +118,7 @@ fn a_method_with_context_parameters_becomes_three() {
                     let __upwell_context0 = cx.get::<Extract<Audit> >().await;
                     let __upwell_context1 = cx.get::<Peer>().await;
 
-                    Self::__upwell_impl_record(
+                    <Self as __UpwellBodies>::__upwell_impl_record(
                         self, __upwell_arg0, __upwell_arg1, __upwell_context0, __upwell_context1
                     ).await
                 }
@@ -183,7 +183,7 @@ fn every_piece_repeats_the_conditions_and_lint_levels() {
                         }
                     };
 
-                    Self::__upwell_impl_move(self, __upwell_context0).await
+                    <Self as __UpwellBodies>::__upwell_impl_move(self, __upwell_context0).await
                 }
 
                 #[cfg(test)]
@@ -192,7 +192,7 @@ fn every_piece_repeats_the_conditions_and_lint_levels() {
                 async fn __upwell_call_move(&self, cx: &mut RpcCall) {
                     let __upwell_context0 = cx.get::<Peer>().await;
 
-                    Self::__upwell_impl_move(self, __upwell_context0).await
+                    <Self as __UpwellBodies>::__upwell_impl_move(self, __upwell_context0).await
                 }
             }
 

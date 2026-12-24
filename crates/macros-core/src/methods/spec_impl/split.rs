@@ -76,6 +76,28 @@ pub(super) fn split(
         return item.into_token_stream();
     }
 
+    const_block(
+        item,
+        &imported,
+        spec,
+        bridges,
+        &declarations,
+        &bodies,
+        &assertions,
+    )
+}
+
+/// The `const _` of a block with split methods: the hidden trait with its `declarations` and
+/// `bodies`, `item` with the `bridges` added, and the `assertions`.
+fn const_block(
+    mut item: ItemImpl,
+    imported: &Path,
+    spec: &Path,
+    bridges: Vec<ImplItem>,
+    declarations: &[TraitItemFn],
+    bodies: &[ImplItemFn],
+    assertions: &[TokenStream],
+) -> TokenStream {
     let block_attrs: Vec<Attribute> = item
         .attrs
         .extract_if(.., |attr| {
@@ -267,7 +289,7 @@ impl SplitMethod {
         parse_quote!({
             #(let #values = #resolved;)*
 
-            Self::#body_ident(self #(, #args)* #(, #values)*).await
+            <Self as __UpwellBodies>::#body_ident(self #(, #args)* #(, #values)*).await
         })
     }
 }

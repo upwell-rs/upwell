@@ -164,6 +164,36 @@ async fn a_direct_call_in_a_routed_operation_shares_its_request_scope() {
 }
 
 #[tokio::test]
+async fn an_inherent_function_of_the_name_of_a_hidden_body_does_not_replace_it() {
+    with_session("spec-context", async |session| {
+        let direct = session
+            .call(|| async { Ok::<_, LedgerFull>(LedgerApi::record_one(&Ledger::default()).await) })
+            .await
+            .expect("the request runs");
+
+        assert_eq!(direct.as_deref(), Ok("1 2 3 #10"));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_route_called_by_hand_binds_its_direct_calls_to_the_request_of_the_call() {
+    with_call("spec-context", async |mut cx| {
+        let route = <Ledger as LedgerApi>::__UPWELL_ROUTES
+            .iter()
+            .find(|route| route.name() == "record_one")
+            .expect("the operation has a route");
+        let recorded = route
+            .call::<_, String, LedgerFull>(&Ledger::default(), &mut cx, ())
+            .await
+            .expect("the request fits the operation");
+
+        assert_eq!(recorded.as_deref(), Ok("1 2 3 #10"));
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn specs_with_an_operation_of_the_same_name_split_beside_each_other() {
     with_session("spec-context", async |session| {
         let peer = session.peer().id;
@@ -224,4 +254,15 @@ async fn a_context_parameter_that_does_not_resolve_ends_the_call_before_the_body
 )]
 async fn a_direct_call_outside_an_invocation_names_the_method_and_its_context_parameters() {
     let _ = LedgerApi::record(&Ledger::default(), 1, (2, 3)).await;
+}
+
+/// Inherent functions with the names of the hidden bodies, which the bodies must win over.
+#[allow(dead_code, reason = "nothing may call them")]
+impl Ledger {
+    async fn __upwell_impl_record_one(
+        &self,
+        _audit: Arc<RequestAudit>,
+    ) -> Result<String, LedgerFull> {
+        Ok("inherent".to_owned())
+    }
 }

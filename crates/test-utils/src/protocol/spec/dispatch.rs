@@ -65,15 +65,18 @@ impl<T: Send + Sync + 'static> Dispatch for SpecServer<T> {
             let mut cx = TestSpecCall::open(&self.session)
                 .await
                 .map_err(TestDispatchError::Scope)?;
-            let invocation = cx.invocation(&self.session);
-            let refused = cx.refused();
-            let answered = invocation.enter(route.answer(&self.implementation, &mut cx, request));
-
-            tokio::select! {
+            let mut refused = cx.refused();
+            let answered = route.answer(&self.implementation, &mut cx, request);
+            let answer = tokio::select! {
                 biased;
 
-                answer = answered => answer.map_err(TestDispatchError::Request),
-                Ok(error) = refused => Err(TestDispatchError::Context(error)),
+                answer = answered => answer,
+                Ok(error) = &mut refused => return Err(TestDispatchError::Context(error)),
+            };
+
+            match refused.try_recv() {
+                Ok(error) => Err(TestDispatchError::Context(error)),
+                Err(_) => answer.map_err(TestDispatchError::Request),
             }
         })
     }
