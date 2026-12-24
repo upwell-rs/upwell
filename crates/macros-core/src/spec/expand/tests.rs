@@ -304,8 +304,24 @@ fn both_halves_of_a_spec_are_gated_and_its_features_are_checked() {
     let text = expansion(quote!(), item);
 
     for expected in [
-        quote!(#[cfg(feature = "server")] #[doc(hidden)] const __UPWELL_ROUTES),
-        quote!(#[cfg(feature = "server")] #[doc(hidden)] fn __upwell_call_record),
+        quote! {
+            #[cfg(feature = "server")]
+            #[doc(hidden)]
+            #[allow(deprecated)]
+            const __UPWELL_ROUTES
+        },
+        quote! {
+            #[cfg(feature = "server")]
+            #[doc(hidden)]
+            #[allow(
+                deprecated,
+                non_snake_case,
+                unused_variables,
+                clippy::all,
+                clippy::pedantic
+            )]
+            fn __upwell_call_record
+        },
         quote!(#[deny(unexpected_cfgs)]),
         quote!(#[cfg(feature = "client")] #[allow(dead_code)] impl<C> LedgerApiClient<C>),
         quote!(#[cfg(feature = "client")] impl<C> ::upwell::spec::CallableWith<C>),
