@@ -549,11 +549,11 @@ None.
     and fails for a transport without `Unary` (trybuild `callable_needs_capability`); the client
     of a spec with `extends` reaches the super-spec's op; the trait's docs are on the client
     (expansion test); trybuild `missing_features`; done when: the task's done-when passes
-- [ ] **T5 — The descriptor catalog** (#361; GENERAL-15, GENERAL-16, RUST-8, RUST-15) —
+- [x] **T5 — The descriptor catalog** (#361; GENERAL-15, GENERAL-16, RUST-8, RUST-15) —
   done when: `cargo nextest run --workspace --all-features --locked --no-fail-fast` and the same
   with `--features hybrid-registry` in place of `--all-features` pass apart from the known fish
   test, `cargo check --workspace --no-default-features --locked` passes, and clippy is warning-free
-  - [ ] **T5.1 — Catalog types in `upwell-core`** — tier: standard; depends on: T4; files:
+  - [x] **T5.1 — Catalog types in `upwell-core`** — tier: standard; depends on: T4; files:
     `crates/core/src/descriptor/catalog.rs`, `crates/core/src/descriptor/catalog/tests.rs`,
     `crates/core/src/descriptor.rs`, `crates/core/src/lib.rs`; adds: `DescriptorKind`,
     `ErasedDescriptor` with its blanket impl, `CatalogEntry` with `new`, `contributed_at` and
@@ -561,7 +561,7 @@ None.
     catalog"; tests: `downcast` returns the descriptor for its own kind and `None` for another;
     two kinds over one subject have different `kind.type_id` and equal `subject.type_id`;
     `contributed_at` sets only `contributor`; done when: `cargo nextest run -p upwell-core --locked` passes
-  - [ ] **T5.2 — Registry, accessors and `register!` in `upwell-di`** — tier: senior;
+  - [x] **T5.2 — Registry, accessors and `register!` in `upwell-di`** — tier: senior;
     depends on: T5.1; files: `crates/di/src/descriptors/catalog/**`, `crates/di/src/descriptors/mod.rs`,
     `crates/di/src/lib.rs`, `src/lib.rs`, `crates/macros-core/src/catalog.rs` with `catalog/tests.rs`,
     `crates/macros-core/src/lib.rs`; copy: the `#[entry]` link-time registry in `crates/app/src/entry/`
@@ -575,7 +575,7 @@ None.
     done when: `cargo nextest run -p upwell-di -p upwell-macros-core --all-features --locked` passes,
     and again with `--features hybrid-registry`. Senior because it is public API over two link-time
     backends, and the `inventory` path must stay orphan-legal for a third-party kind.
-  - [ ] **T5.3 — Core producers, outside-crate fixture and acceptance tests** — tier: standard;
+  - [x] **T5.3 — Core producers, outside-crate fixture and acceptance tests** — tier: standard;
     depends on: T5.2; files: the emitters in `crates/macros-core/src/component/`,
     `crates/macros-core/src/hook.rs`, `crates/macros-core/src/methods/init.rs`,
     `tests/descriptor_catalog.rs`, `tests/fixtures/descriptor-kind/**`, `Cargo.toml`;
