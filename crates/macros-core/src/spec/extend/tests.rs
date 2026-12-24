@@ -69,6 +69,15 @@ pub(in crate::spec) fn unit_types() -> OpTypes {
     )
 }
 
+/// The types of an operation of the ledger that records a transaction and can fail.
+pub(in crate::spec) fn ledger_types() -> OpTypes {
+    OpTypes::new(
+        parse_quote!(RecordTx),
+        parse_quote!(Recorded),
+        parse_quote!(LedgerError),
+    )
+}
+
 /// `method`, lowered and claimed as a unary operation with a client method and unit types, which
 /// `describe` completes.
 pub(in crate::spec) fn claimed(
@@ -97,12 +106,7 @@ fn a_new_protocol_keeps_what_it_was_given() {
 
 #[test]
 fn a_new_operation_has_its_types_and_neither_client_nor_bodies() {
-    let types = OpTypes::new(
-        parse_quote!(RecordTx),
-        parse_quote!(Recorded),
-        parse_quote!(LedgerError),
-    );
-    let op = SpecOp::new(SpecShape::Message, types);
+    let op = SpecOp::new(SpecShape::Message, ledger_types());
 
     assert!(op.client.is_none());
     assert_eq!(op.shape, SpecShape::Message);

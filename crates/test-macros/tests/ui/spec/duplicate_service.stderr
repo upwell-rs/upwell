@@ -1,0 +1,5 @@
+error: duplicate `service` argument
+ --> tests/ui/spec/duplicate_service.rs:4:33
+  |
+4 | #[test_spec(service = "ledger", service = "accounts")]
+  |                                 ^^^^^^^

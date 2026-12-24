@@ -5,8 +5,8 @@ use quote::{ToTokens, format_ident, quote};
 use syn::ext::IdentExt as _;
 use syn::parse::ParseStream;
 use syn::{
-    Expr, FnArg, Ident, ItemTrait, LitStr, Meta, PatType, Path, Signature, Token, TraitItemFn,
-    Type, parse_quote,
+    Attribute, Expr, FnArg, Ident, ItemTrait, LitStr, Meta, PatType, Path, Signature, Token,
+    TraitItemFn, Type, parse_quote,
 };
 use upwell_macros_core::attr::{output_type, result_type_args};
 use upwell_macros_core::client::{Capability, ClientMethod};
@@ -54,7 +54,10 @@ impl ParseKeyed for TestSpec {
         }
 
         input.parse::<Token![=]>()?;
-        self.service = Some(input.parse()?);
+
+        if self.service.replace(input.parse()?).is_some() {
+            return Err(syn::Error::new(key.span(), "duplicate `service` argument"));
+        }
 
         Ok(true)
     }
@@ -86,7 +89,7 @@ impl ParseSpecMethod for TestSpec {
         }
 
         let shape = take_shape(method)?;
-        let server_only = take_attribute(method, SERVER_ONLY);
+        let server_only = take_server_only(method)?;
         let dispatch = take_dispatch(method, cx)?;
         let carried = Carried::of(&method.sig);
         let path = self.path(&method.sig.ident, cx);
@@ -135,22 +138,38 @@ fn marker_impl(path: &str, marker: &Path) -> TokenStream {
     }
 }
 
-/// Strips the attribute `name` of `method`, and says whether there was one.
-fn take_attribute(method: &mut TraitItemFn, name: &str) -> bool {
-    let before = method.attrs.len();
+/// Strips the first attribute `name` of `method` and returns it.
+fn take_attribute(method: &mut TraitItemFn, name: &str) -> Option<Attribute> {
+    let index = method
+        .attrs
+        .iter()
+        .position(|attr| attr.path().is_ident(name))?;
 
-    method.attrs.retain(|attr| !attr.path().is_ident(name));
+    Some(method.attrs.remove(index))
+}
 
-    method.attrs.len() < before
+/// Strips `#[server_only]` from `method`, and says whether there was one. It takes no argument
+/// and is written once.
+fn take_server_only(method: &mut TraitItemFn) -> syn::Result<bool> {
+    let Some(attr) = take_attribute(method, SERVER_ONLY) else {
+        return Ok(false);
+    };
+
+    attr.meta.require_path_only()?;
+
+    if let Some(repeat) = take_attribute(method, SERVER_ONLY) {
+        return Err(syn::Error::new_spanned(
+            repeat,
+            "duplicate `#[server_only]` attribute",
+        ));
+    }
+
+    Ok(true)
 }
 
 /// Strips the `#[audited]` attribute of `method` and returns the dispatch it stands for.
 fn take_dispatch(method: &mut TraitItemFn, cx: &SpecContext) -> syn::Result<Option<TokenStream>> {
-    let audited = method
-        .attrs
-        .iter()
-        .position(|attr| attr.path().is_ident(AUDITED));
-    let Some(attr) = audited.map(|index| method.attrs.remove(index)) else {
+    let Some(attr) = take_attribute(method, AUDITED) else {
         return Ok(None);
     };
     let call = call_context_ident();
@@ -194,14 +213,10 @@ fn typed(arg: &FnArg) -> Option<&PatType> {
 
 /// The shape `#[shape(..)]` gives the operation, or `Unary` without it. The attribute is removed.
 fn take_shape(method: &mut TraitItemFn) -> syn::Result<SpecShape> {
-    let Some(index) = method
-        .attrs
-        .iter()
-        .position(|attr| attr.path().is_ident("shape"))
-    else {
+    let Some(attr) = take_attribute(method, "shape") else {
         return Ok(SpecShape::Unary);
     };
-    let shape: Ident = method.attrs.remove(index).parse_args()?;
+    let shape: Ident = attr.parse_args()?;
 
     match shape.to_string().as_str() {
         "Unary" => Ok(SpecShape::Unary),

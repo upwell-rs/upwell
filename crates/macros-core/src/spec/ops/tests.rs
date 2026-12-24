@@ -4,9 +4,8 @@ use syn::{Item, ItemMod, Visibility, parse_quote};
 
 use super::*;
 use crate::extend::NoExt;
-use crate::spec::OpTypes;
 use crate::spec::SpecArgs;
-use crate::spec::extend::tests::{claimed, ledger_context};
+use crate::spec::extend::tests::{claimed, ledger_context, ledger_types};
 
 /// The items emitted beside `item`, whose operations are `ops`, parsed.
 fn emitted(item: ItemTrait, ops: &[ClaimedOp]) -> syn::Result<syn::File> {
@@ -185,11 +184,7 @@ fn a_marker_implements_operation_with_the_protocols_types() {
             async fn record(&self);
         ),
         |mut op| {
-            op.types = OpTypes::new(
-                parse_quote!(RecordTx),
-                parse_quote!(Recorded),
-                parse_quote!(LedgerError),
-            );
+            op.types = ledger_types();
             op
         },
     )];

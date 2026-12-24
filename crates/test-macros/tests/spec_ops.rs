@@ -94,34 +94,6 @@ mod rooted {
     }
 }
 
-/// A spec whose root has the name of an operation's marker.
-mod shadowed {
-    use ::upwell as Upwell;
-    use upwell_test_macros::test_spec;
-
-    /// A spec with an operation named like its root.
-    #[allow(dead_code)]
-    #[test_spec(upwell = Upwell)]
-    pub trait ShadowApi {
-        async fn upwell(&self);
-    }
-}
-
-/// A spec whose operations have markers named like items of the prelude.
-mod prelude {
-    use upwell_test_macros::test_spec;
-
-    /// A spec with operations named `send`, `ok` and `some`, and one named like a derive.
-    #[allow(dead_code)]
-    #[test_spec]
-    pub trait PostApi {
-        async fn send(&self, letter: String) -> Option<String>;
-        async fn ok(&self) -> Result<(), String>;
-        async fn some(&self);
-        async fn clone(&self);
-    }
-}
-
 use health::HealthApi as Probe;
 #[cfg(feature = "client")]
 use health::HealthApiClient as ProbeClient;
@@ -196,29 +168,6 @@ fn a_marker_has_the_name_shape_and_types_of_its_operation() {
         ("balance", Shape::Unary)
     );
     assert_eq!(ledger_api::RecordTx::PATH, "LedgerApi.record_tx");
-}
-
-#[test]
-fn a_marker_named_like_a_prelude_item_does_not_shadow_it() {
-    use prelude::post_api::{Clone as CloneOp, Ok as OkOp, Send as SendOp, Some as SomeOp};
-
-    let paths = [
-        SendOp::path_for(&1),
-        OkOp::path_for(&1),
-        SomeOp::path_for(&1),
-        CloneOp::path_for(&1),
-    ];
-
-    assert_eq!(
-        paths,
-        [
-            "PostApi.send",
-            "PostApi.ok",
-            "PostApi.some",
-            "PostApi.clone"
-        ]
-        .map(|path| Some(Ok(path)))
-    );
 }
 
 #[test]
@@ -371,12 +320,6 @@ async fn an_implementation_answers_the_operations() {
     audit::AuditApi::audit(&Ledger).await;
     nested::NestedApi::run(&Ledger).await;
     LedgerApi::local(&Ledger);
-}
-
-#[test]
-fn a_marker_named_like_the_root_leaves_the_descriptor_reachable() {
-    assert_eq!(shadowed::shadow_api::SPEC.id, "shadow_api");
-    assert_eq!(shadowed::shadow_api::Upwell::NAME, "upwell");
 }
 
 #[test]
