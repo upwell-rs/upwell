@@ -787,3 +787,36 @@ None.
   `TestAnswer`. `upwell-test-macros` gains the feature `tooling` and the `[[test]] spec_impl`.
   The branch adds about 1040 code lines, about 140 of them the factory markers moved from
   `methods/mod.rs` to `methods/factory.rs`; it stays one pull request.
+- **T6, the gate.** `ContextParam::new(arg, ContextResolution { from_call, from_ambient })`
+  names the two streams. A trait impl reports the misplaced-marker errors together with a
+  failed registration. The test transport answers `TestDispatchError::AmbiguousPath` when two
+  routes of one type share a path, and a test covers `TestDispatchError::Scope`.
+  `methods/mod.rs` holds declarations and re-exports only: its code moved to
+  `methods/{args,expand,self_ty}.rs`, and `errors::combine_errors` folds diagnostics for
+  `methods` and `when`. Measured against the catalog branch the pull request is 1362 added and
+  458 deleted code lines, about 375 of the added ones the moved body of `methods/mod.rs`.
+  Deferred: `when/mod.rs` still holds implementation (fixed in the tidying pass on the top
+  branch).
+- **T7, the seam.** The signatures are T6's; their contract is now documented. `from_call` is
+  an expression that yields the value, may `.await` and sees `cx: &mut CallContext`;
+  `from_ambient` yields a `Result` whose error implements `std::error::Error`. The bridge
+  returns the operation's own type, so a failed `from_call` has no return channel: the protocol
+  records the failure in its call context and awaits a future that never completes, and its
+  dispatcher races the route against that record (`TestDispatchError::Context` in the test
+  protocol). Whether the bridge gets a typed return channel instead is open with the owner
+  (Q51). An overriding bridge does not run `SpecOp::with_dispatch`: decoding and encoding
+  belong in the route.
+- **T7, output.** The hidden body is named `__upwell_impl_<spec path>__<op>`, not
+  `__upwell_impl_<op>`, so two specs with the same operation name on one type do not clash.
+  The ambient failure panics in one hidden function, `upwell_di::context::direct_call_failed`
+  (re-exported in `src/context.rs`), which keeps the error's source chain. A method with
+  context parameters must be `async`, take `&self` and have no `#[cfg]` on a parameter; a
+  rejected block keeps the spec's signatures with stub bodies. Every misplaced context
+  parameter and every failed registration check is reported, not only the first.
+- **T7, outside the macro.** `Current::get` and `Scoped::get` are `fn -> impl Future + Send`
+  instead of `async fn`, so a context parameter such as `Arc<dyn Trait>` compiles; callers are
+  unchanged. The `di-check` assertion of `#[entry]` moved to the public
+  `upwell_macros_core::di::assert_parameters` and is shared. The test dispatcher runs each
+  route inside the invocation context. The test protocol gains `Inject<H>`, and
+  `upwell-test-macros` the `[[test]] spec_context_params`; the extra compile-fail case
+  `context_non_send_body` is added. Measured: 915 added and 144 deleted code lines.
