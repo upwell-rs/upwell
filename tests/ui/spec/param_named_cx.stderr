@@ -1,0 +1,11 @@
+error: a parameter of an operation cannot be named `cx`, which is the call context
+ --> tests/ui/spec/param_named_cx.rs:6:25
+  |
+6 |     async fn add(&self, cx: u8) -> u8;
+  |                         ^^
+
+error: a parameter of an operation cannot be named `cx`, which is the call context
+  --> tests/ui/spec/param_named_cx.rs:12:25
+   |
+12 |     async fn put(&self, r#cx: u8) -> u8;
+   |                         ^^^^

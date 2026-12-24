@@ -1,0 +1,11 @@
+error: unknown argument `bogus`, expected one of: id, version, name, ops, default_codec, extends, upwell, crate
+ --> tests/ui/spec/arguments.rs:4:13
+  |
+4 | #[test_spec(bogus = 1)]
+  |             ^^^^^
+
+error: expected string literal
+ --> tests/ui/spec/arguments.rs:8:18
+  |
+8 | #[test_spec(id = 3)]
+  |                  ^

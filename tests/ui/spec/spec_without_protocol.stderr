@@ -1,0 +1,5 @@
+error: `#[spec]` needs a protocol
+ --> tests/ui/spec/spec_without_protocol.rs:5:7
+  |
+5 | trait LedgerApi {
+  |       ^^^^^^^^^

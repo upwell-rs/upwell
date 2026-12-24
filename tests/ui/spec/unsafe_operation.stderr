@@ -1,0 +1,11 @@
+error: an operation cannot be `unsafe`
+ --> tests/ui/spec/unsafe_operation.rs:6:11
+  |
+6 |     async unsafe fn reset(&self);
+  |           ^^^^^^
+
+error: an operation cannot have an ABI
+  --> tests/ui/spec/unsafe_operation.rs:12:11
+   |
+12 |     async extern "C" fn reset(&self);
+   |           ^^^^^^^^^^

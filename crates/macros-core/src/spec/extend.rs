@@ -9,7 +9,7 @@ use crate::extend::NoExt;
 use crate::paths::Paths;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// What the framework knows about the spec trait while its methods are parsed. Build it with
 /// [`SpecContext::new`].
@@ -124,13 +124,24 @@ impl SpecOp {
     }
 
     /// Sets the body of the operation's hidden `__upwell_call_<op>` bridge.
+    ///
+    /// It runs as the body of an async function whose variables are `self`, the call context `cx`
+    /// (a `&mut` to [`SpecProtocol::call_context`]) and the operation's own parameters, and it
+    /// yields the operation's return value. Name the parameters with the identifiers of the
+    /// method's signature, and `self` and `cx` with the call-site span that `quote!` gives them.
+    /// Without a dispatch, the bridge calls the operation.
     #[must_use]
     pub fn with_dispatch(mut self, dispatch: TokenStream) -> Self {
         self.dispatch = dispatch;
         self
     }
 
-    /// Sets the operation's element of the registration constant.
+    /// Sets the operation's element of the registration constant, a const expression inside the
+    /// trait, where `Self` is the implementation. An operation without one is not registered.
+    ///
+    /// Call the bridge through the trait from [`SpecContext::trait_ident`], as
+    /// `<Self as Spec>::..`, since an extended spec may have an operation of the same name.
+    /// [`bridge_ident`](super::bridge_ident) gives the bridge's name.
     #[must_use]
     pub fn with_route(mut self, route: TokenStream) -> Self {
         self.route = route;
@@ -210,7 +221,7 @@ pub struct SpecProtocol {
     pub name: LitStr,
     /// The type of the context an operation is called with on the server.
     pub call_context: syn::Type,
-    /// The type of the registration constant.
+    /// The type of the registration constant: a `&'static` slice of the operations' routes.
     pub registration_ty: syn::Type,
     /// The `<REGISTRATION>` part of the `__UPWELL_<REGISTRATION>` constant, such as `ROUTES`.
     pub registration_ident: Ident,

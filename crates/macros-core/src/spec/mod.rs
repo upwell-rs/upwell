@@ -1,13 +1,23 @@
-//! The `#[spec]` seam: the base arguments of a spec macro and the trait a protocol implements
-//! to lower a service trait.
+//! The `#[spec]` seam: the base arguments of a spec macro, the trait a protocol implements to
+//! lower a service trait, and the expansion that joins them.
 //!
-//! A protocol exports its own `#[spec]` as [`SpecArgs<Ext>`], the way `#[handlers]` is
-//! [`MethodArgs<Ext>`](crate::methods::MethodArgs). The extension parses its own keys through
+//! A protocol exports its own `#[spec]` as [`SpecArgs<Ext>`] over [`expand`], the way
+//! `#[handlers]` is [`MethodArgs<Ext>`](crate::methods::MethodArgs) over
+//! [`methods::expand`](crate::methods::expand). The extension parses its own keys through
 //! [`ParseKeyed`](crate::extend::ParseKeyed) and describes its protocol and operations through
 //! [`ParseSpecMethod`].
 
 mod args;
+mod body;
+mod bridge;
+mod expand;
+mod expectation;
 mod extend;
+mod lower;
+mod operation;
+mod supertraits;
 
 pub use args::SpecArgs;
+pub use bridge::bridge_ident;
+pub use expand::expand;
 pub use extend::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape};

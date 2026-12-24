@@ -479,7 +479,7 @@ None.
     ops, default_codec, extends, upwell, crate" plus the extension's keys; `id = 3` is an error at
     the value; each `Capability` maps to its `SpecShape`;
     done when: `cargo nextest run -p upwell-macros-core --all-features --locked` passes
-- [ ] **T2 — Trait lowering, hidden bridges and supertraits** (#228; GENERAL-14, GENERAL-16,
+- [x] **T2 — Trait lowering, hidden bridges and supertraits** (#228; GENERAL-14, GENERAL-16,
   RUST-2) — tier: senior; depends on: T1; files: `crates/macros-core/src/spec/{mod.rs,expand.rs,lower.rs,bridge.rs,supertraits.rs}`
   with sibling `tests.rs`, `crates/test-macros/**`, `crates/test-utils/Cargo.toml`,
   `crates/test-utils/src/protocol/mod.rs`, `crates/test-utils/src/protocol/spec/**`, `Cargo.toml`,
@@ -629,3 +629,22 @@ None.
   `context_not_injectable` (a type error at the parameter) and, with `di-check`,
   `context_not_provided`
 - [ ] **Review** — `workflow:review` passes on the whole change
+
+## Deviations
+
+- **T1, review gate (2026-12-23).** The signatures written under Approach changed:
+  - `SpecDescriptor::new` takes only `id`; `version`, `name`, `protocol`,
+    `defined_in(crate_name, crate_version)`, `ops` and `extends` are `const fn` setters. Neither
+    it nor `OpDescriptor::new` is `#[doc(hidden)]`: both are the documented hand-written path.
+  - `OpDescriptor`, `SpecArgs`, `SpecContext`, `SpecOp` and `SpecProtocol` are `#[non_exhaustive]`
+    (gate row F23, decided for the owner). A protocol builds them with
+    `SpecProtocol::new(name, call_context, (registration_ident, registration_ty))` +
+    `with_op_trait`, and `SpecOp::new(client, shape)` + `with_input`, `with_output`, `with_error`,
+    `with_dispatch`, `with_route`, `with_op_impls`. `SpecOp::new` defaults input and output to
+    `()`, the error to `::core::convert::Infallible`, and the rest to empty tokens.
+  - `SpecContext` holds `protocol: SpecProtocol` in place of the four copied fields, gains
+    `default_codec: Option<syn::Path>`, and is built with
+    `SpecContext::new(trait_ident, paths, protocol)` + `with_default_codec`, `with_docs`.
+  - `SpecArgs` rejects a repeated key, a path repeated in `extends(..)` and a missing comma.
+- **Deferred from the T1 gate (F13).** `SpecShape` mirrors `upwell_spec::Shape`; T3 adds the
+  conversion and a test that maps every `SpecShape` to the emitted `Shape` path.
