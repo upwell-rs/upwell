@@ -671,3 +671,26 @@ None.
   expression in the child's `SPEC`: `.extends(&[path::HealthApi])`. The trait's `__UPWELL_SPEC`
   points at the module's `SPEC`. A spec trait's name is thereby taken in the value namespace of
   its module too.
+- **T3 gate (feat/spec/229/ops), changes to the seam and to what a spec accepts.**
+  - `SpecProtocol::op_trait` and `with_op_trait` are removed (owner's Q48, left to the lead): no
+    code read them. A protocol with a trait for its markers implements it through
+    `SpecOp::with_op_impls`.
+  - The module's `SPEC` names no `upwell` path. The module declares a hidden
+    `trait __UpwellDescribed { type Ty; const VALUE: Self::Ty; }`, implemented for the hidden
+    `__UpwellSpec` beside the spec trait, and `SPEC` is `<__UpwellSpec as __UpwellDescribed>::VALUE`.
+    `SPEC` stays a `SpecDescriptor` value. A relative or block-local `upwell = ..` root thereby works.
+  - An operation's input, output and error types may not use `Self` (also `Self::X`,
+    `<Self as T>::X`) and may not borrow (only `'static`; `fn(&str)` and `Box<dyn Fn(&str)>` are
+    refused too, stricter than rustc). They must be at least as visible as the trait; the E0446 of
+    a less visible one points at the user's type.
+  - New spanned errors: a trait whose snake-case name cannot name a module, a module that would
+    have the trait's name, a marker named `SPEC`, `__UpwellSpec` or `__UpwellDescribed`.
+  - The module and the hidden constant take the trait's visibility. Markers carry a generated
+    plain doc line, not the method's docs; `ClaimedOp::docs` is gone.
+  - Internal: `SpecIdentity::from_args(&mut SpecArgs<Ext>, &ItemTrait)` replaces `new`; new modules
+    `spec/names.rs` (`marker_ident`, `module_ident`, `markers`), `spec/scope.rs`
+    (`inner_visibility`) and `spec/types.rs` (`associated_type`); shared test fixtures
+    `ledger_context()` and `claimed(method, describe)` in `spec/extend/tests.rs`.
+- **Deferred at the T3 gate, for the issue of deferred findings:** F30 (`ops/tests.rs`: `starts_as`
+  clones a token stream it could take by value) and F31 (`ops/tests.rs`: missing blank line before
+  an `assert_eq!`).
