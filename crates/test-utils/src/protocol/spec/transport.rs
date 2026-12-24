@@ -7,7 +7,7 @@ use upwell_client::{
     ClientError, CodecError, Decodes, Encodes, ErrorBody, Transport, TransportError, Unary,
 };
 
-use super::dispatch::{Dispatch, SpecServer};
+use super::dispatch::{Dispatch, SpecServer, TestDispatchError};
 use super::message::TestMessage;
 use crate::protocol::TestSession;
 
@@ -20,6 +20,10 @@ mod tests;
 /// queued, in order. One made with [`serving`](Self::serving) calls an implementation instead: it
 /// neither keeps requests nor reads queued replies, and an operation's error is
 /// [`ClientError::Remote`], whose body the transport decodes.
+///
+/// A streaming call takes every reply queued so far as its responses, and keeps a stream of
+/// requests as one `Vec` of them. No implementation is called with one: over a serving transport it
+/// fails with [`TestDispatchError::Streaming`].
 ///
 /// A request and a response are the values themselves. The body its [`Encodes`] gives is only the
 /// ticket under which the value is held until [`Decodes`] takes it.
@@ -111,6 +115,55 @@ impl TestTransport {
         self.wire()
             .release(ticket)
             .ok_or_else(|| CodecError::bad_input("no value is held under this ticket"))
+    }
+
+    /// Keeps `request` as sent to `path` by a streaming call, which only a transport that calls no
+    /// implementation carries.
+    pub(super) fn keep_streamed<E>(
+        &self,
+        path: &str,
+        request: TestMessage,
+    ) -> Result<(), ClientError<(), E>> {
+        if self.server.is_some() {
+            let error = TestDispatchError::Streaming(path.to_owned());
+
+            return Err(TransportError::other(error).into());
+        }
+
+        self.wire().sent.push_back((path.to_owned(), request));
+
+        Ok(())
+    }
+
+    /// Takes the next queued reply.
+    pub(super) fn next_reply(&self) -> Option<TestMessage> {
+        self.wire().replies.pop_front()
+    }
+
+    /// Takes every reply queued so far.
+    pub(super) fn queued_replies(&self) -> VecDeque<TestMessage> {
+        std::mem::take(&mut self.wire().replies)
+    }
+
+    /// The message that carries `value`.
+    pub(super) fn message<T, E>(&self, value: T) -> Result<TestMessage, ClientError<(), E>>
+    where
+        Self: Encodes<T>,
+    {
+        self.encode(value)
+            .and_then(|ticket| self.release(&ticket))
+            .map_err(|error| ClientError::Encode(error.to_string()))
+    }
+
+    /// The value that `message` carries.
+    pub(super) fn value<T, E>(&self, message: TestMessage) -> Result<T, ClientError<(), E>>
+    where
+        Self: Decodes<T>,
+    {
+        let ticket = self.wire().hold(message);
+
+        self.decode(ticket)
+            .map_err(|error| ClientError::Decode(error.to_string()))
     }
 
     fn wire(&self) -> MutexGuard<'_, Wire> {
