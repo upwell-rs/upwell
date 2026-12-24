@@ -735,3 +735,10 @@ None.
   client from `transport()` first. `ClientMethod::build` returns `MethodParts`. CI runs
   `cargo test -p upwell-test-macros --no-default-features --locked`. The branch has 1153 added
   code lines, about 300 of them the moved body of `client.rs`; it stays one pull request.
+- **T5.1, `CatalogEntry::new` without the subject type parameter.** The approach writes
+  `new<T: 'static, D: UpwellDescriptor>(subject, kind, descriptor)`. `T` was used nowhere, forced
+  callers to write `new::<Subject, _>(..)` and could disagree with the `subject` given. The
+  signature is `new<D: UpwellDescriptor>(subject: TypeDescriptor, kind: &'static str,
+  descriptor: &'static D)`. `CatalogEntry` has a hand-written `Debug` (subject, kind,
+  contributor), `DescriptorKind` derives `Debug`, and the three types are re-exported at the root
+  of `upwell-core`.
