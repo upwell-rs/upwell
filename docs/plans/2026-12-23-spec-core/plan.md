@@ -759,3 +759,31 @@ None.
   `ComponentDescriptor` implements `UpwellDescriptor` (`crates/di/src/descriptors/component/mod.rs`,
   a file the step did not name). The contributor of a hook or factory entry is the type in the
   `impl` header. The acceptance test has `required-features = ["tooling"]`.
+- **T5, gate changes.** The catalog is the sibling module `crates/core/src/catalog.rs`, not a
+  child of `descriptor.rs`. `catalog_entry` and `Catalogued::new` take the subject's name as its
+  own argument (the last path segment), since `stringify!` of a type path prints
+  `self :: Ledger`; `register!` names a subject as it is written. `hook.rs` is split into
+  `hook/{mod,parse,generate}.rs`, and hooks and `#[init]` factories register through one
+  `inject::registrations::register_catalogued`. CI runs the catalog tests with default features
+  in the `wasm-client` job, because `--all-features` always selects `inventory`.
+- **T6, the seam.** `SpecImplProtocol` holds `call_context` and `register` only: no framework
+  code would read `registration_ident`, so the public helper `spec::registration_const_ident`
+  replaces it. `SpecImplProtocol` and `ContextParam` are `#[non_exhaustive]` with constructors
+  (`new`, `with_assertion`). `context_param` has the default body `Ok(None)`; `spec_impl` is
+  required, so each macro words its own rejection. A trait impl runs only `ParseSpecImpl`, not
+  `ParseItem`, `ParseMethod` or `ToTokens`. Until T7 a `Some` from `context_param` is a spanned
+  error ("context parameters are not supported in a spec impl yet").
+- **T6, output.** The block is emitted unchanged, followed by one `const _: () = { .. };` under
+  `#[cfg(not(target_family = "wasm"))]` that holds the protocol's registration and, with
+  `tooling`, the catalog entry of kind `spec_impl`; the block's own `#[cfg]`s are repeated on it.
+  `#[init]`, `#[replace]`, `#[transition]`, `#[hot_update]` and `#[hook]` give one spanned error
+  each; a generic impl block and a `factory_slice` argument are rejected too.
+  `SpecImplDescriptor { spec, subject, source }` is `#[non_exhaustive]` and re-exported as
+  `upwell::SpecImplDescriptor`.
+- **T6, files and the test protocol.** The running tests and compile-fail cases live in
+  `crates/test-macros/tests/`, not the root `tests/`. Extra files: `spec_impl/markers.rs` and
+  `spec_impl/expand.rs`, `test-utils` `spec/{registry,dispatch}.rs`. `SPEC_IMPLS` always uses
+  `linkme`. The test protocol's `Status` is `()` instead of `Infallible` and route replies are
+  `TestAnswer`. `upwell-test-macros` gains the feature `tooling` and the `[[test]] spec_impl`.
+  The branch adds about 1040 code lines, about 140 of them the factory markers moved from
+  `methods/mod.rs` to `methods/factory.rs`; it stays one pull request.
