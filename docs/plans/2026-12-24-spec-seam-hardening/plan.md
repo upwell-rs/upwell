@@ -216,7 +216,7 @@ files and could run beside T1, but it is stacked after T2 so that the stack stay
 
 ## Tasks
 
-- [ ] **T1 — The operation contract** (GENERAL-16, GENERAL-21, RUST-15) — tier: senior;
+- [x] **T1 — The operation contract** (GENERAL-16, GENERAL-21, RUST-15) — tier: senior;
   files: `crates/spec/src/`, `crates/macros-core/src/spec/`, `crates/macros-core/src/client/method.rs`,
   `crates/core/src/catalog.rs`, `crates/test-macros/src/spec.rs`, tests beside them;
   done when: the T1 criteria hold in tests (`an_operation_without_a_client_has_no_client_method`,
