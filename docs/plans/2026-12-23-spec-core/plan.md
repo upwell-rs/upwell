@@ -516,13 +516,13 @@ None.
   a provided op, `ops = ledger_ops`; `tests/spec_ops.rs` asserts `NAME`, `SHAPE`, the associated
   types (through a generic fn bounded on them) and every `SPEC` field including `extends`, and
   that a marker's `Input` has no serde impl; trybuild `ops_collision`
-- [ ] **T4 — Clients, `CallableWith` and feature gating** (#230; GENERAL-16, RUST-13) —
+- [x] **T4 — Clients, `CallableWith` and feature gating** (#230; GENERAL-16, RUST-13) —
   done when: `cargo nextest run --workspace --all-features --locked --no-fail-fast` passes apart
   from the known fish test, and in `tests/fixtures/spec-crate`
   `cargo check --no-default-features --features client`,
   `cargo check --no-default-features --features server` and
   `cargo check --no-default-features --features client --target wasm32-unknown-unknown` pass
-  - [ ] **T4.1 — `&C` forwarding impls in `upwell-client`** — tier: standard; depends on: T3;
+  - [x] **T4.1 — `&C` forwarding impls in `upwell-client`** — tier: standard; depends on: T3;
     files: `crates/client/src/forward.rs`, `crates/client/src/forward/tests.rs`,
     `crates/client/src/lib.rs`; adds: `impl<C: Transport + ?Sized> Transport for &C`, and the same
     for `Unary`, `ServerStreaming`, `ClientStreaming`, `BidiStreaming`, `Encodes<T>` and
@@ -530,7 +530,7 @@ None.
     transport called through `&C` sees the same path and request as through `C`, per capability;
     done when: `cargo nextest run -p upwell-client --all-features --locked` and
     `cargo check -p upwell-client --target wasm32-unknown-unknown --locked` pass
-  - [ ] **T4.2 — Client, `CallableWith` and gates in `spec::expand`** — tier: senior; depends on: T3;
+  - [x] **T4.2 — Client, `CallableWith` and gates in `spec::expand`** — tier: senior; depends on: T3;
     files: `crates/macros-core/src/spec/{client.rs,features.rs,expand.rs}` with sibling `tests.rs`,
     `crates/macros-core/src/client.rs`; adds: `pub fn client_method_bounds(m: &ClientMethod, paths: &Paths) -> TokenStream`
     in `client.rs`, the client struct with `new` and `transport`, the methods through
@@ -539,7 +539,7 @@ None.
     gating"; done when: `cargo nextest run -p upwell-macros-core --all-features --locked` passes.
     Senior because the gates interact with the macro crate's own `client` feature
     (`generate_client` returns nothing without it) and the missing-feature mechanism is chosen here.
-  - [ ] **T4.3 — In-memory transport, fixture crate and tests** — tier: standard; depends on: T4.1,
+  - [x] **T4.3 — In-memory transport, fixture crate and tests** — tier: standard; depends on: T4.1,
     T4.2; files: `crates/test-utils/src/protocol/spec/transport.rs`, `crates/test-macros/src/spec.rs`,
     `tests/fixtures/spec-crate/**`, `tests/spec_client.rs`, `tests/ui.rs`, `tests/ui/spec/*`,
     `.github/workflows/ci.yaml`, `Cargo.toml`; adds: `TestTransport` implementing `Transport` and
