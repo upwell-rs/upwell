@@ -11,7 +11,7 @@ use crate::paths::Paths;
 use super::descriptor::SpecIdentity;
 use super::operation::ClaimedOp;
 use super::{ParseSpecMethod, SpecArgs, SpecContext, SpecProtocol};
-use super::{bridge, lower, ops, supertraits};
+use super::{bridge, lower, names, ops, supertraits};
 
 #[cfg(test)]
 mod tests;
@@ -28,14 +28,18 @@ mod tests;
 /// `SPEC`, and a hidden constant with the trait's name through which `extends(..)` of another
 /// spec reaches that descriptor.
 ///
+/// The request, response and error types of an operation become the associated types of its
+/// marker's `Operation` impl, so they must be at least as visible as the trait, borrow nothing
+/// and not use `Self`.
+///
 /// # Errors
 ///
 /// When the protocol rejects the trait or a method, when a claimed method is not a valid
 /// operation, when the trait is generic, when `extends(..)` names a path that is not a
-/// supertrait, when the protocol's registration constant would take the descriptor's name, or
-/// when an operation or the trait gives no name for a marker or for the module, or two
-/// operations give the same marker name. Tokens of the protocol that do not parse are an error
-/// as well.
+/// supertrait, when the protocol's registration constant would take the descriptor's name, when
+/// an operation or the trait gives no name for a marker or for the module or a name that is
+/// taken, when two operations give the same marker name, or when a type the protocol hands in
+/// borrows. Tokens of the protocol that do not parse are an error as well.
 pub fn expand<Ext>(
     mut args: SpecArgs<Ext>,
     mut item: ItemTrait,
@@ -45,15 +49,9 @@ where
     Ext: ParseKeyed + ParseSpecMethod,
 {
     let protocol = args.ext.spec_context(&item, paths)?;
-    let identity = SpecIdentity::new(
-        args.id.take(),
-        args.version.take(),
-        args.name.take(),
-        std::mem::take(&mut args.extends),
-        &item,
-    );
+    let identity = SpecIdentity::from_args(&mut args, &item);
     let cx = context(args.default_codec.take(), &item, paths, protocol);
-    let module = ops::module_ident(args.ops.take(), &item.ident)?;
+    let module = names::module_ident(args.ops.take(), &item.ident)?;
     let descriptor = parse_quote!(&#module::SPEC);
 
     bridge::reject_reserved_registration(&cx.protocol)?;

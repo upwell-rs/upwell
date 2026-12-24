@@ -1,0 +1,5 @@
+error: `__` cannot name a module; name it with `ops = ..`
+ --> tests/ui/spec/ops_module_underscores.rs:5:7
+  |
+5 | trait __ {
+  |       ^^

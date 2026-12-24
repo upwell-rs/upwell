@@ -1,0 +1,11 @@
+error: the module of the spec would have the trait's name `greeter`; name it with `ops = ..`
+ --> tests/ui/spec/ops_module_is_trait.rs:5:7
+  |
+5 | trait greeter {
+  |       ^^^^^^^
+
+error: the module of the spec would have the trait's name `Caller`; name it with `ops = ..`
+  --> tests/ui/spec/ops_module_is_trait.rs:10:19
+   |
+10 | #[test_spec(ops = Caller)]
+   |                   ^^^^^^

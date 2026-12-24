@@ -1,0 +1,5 @@
+error: `s_p_e_c` cannot name an operation: `SPEC` is the spec's descriptor
+ --> tests/ui/spec/ops_reserved_marker.rs:6:14
+  |
+6 |     async fn s_p_e_c(&self);
+  |              ^^^^^^^

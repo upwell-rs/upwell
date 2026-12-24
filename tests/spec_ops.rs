@@ -43,6 +43,70 @@ mod types {
     pub struct Balance;
 }
 
+/// Specs whose `upwell` root is written relative to their module.
+mod rooted {
+    use ::upwell as renamed;
+    use upwell_test_macros::test_spec;
+
+    /// The facade, reached through a module.
+    mod reexports {
+        pub use ::upwell;
+    }
+
+    /// A spec whose root is a module beside it.
+    #[allow(dead_code)]
+    #[test_spec(upwell = reexports::upwell)]
+    pub trait BareApi {
+        async fn run(&self);
+    }
+
+    /// A spec whose root is an imported name.
+    #[allow(dead_code)]
+    #[test_spec(upwell = renamed)]
+    pub trait ImportedApi {
+        async fn run(&self);
+    }
+
+    /// A spec whose root starts with `self`.
+    #[allow(dead_code)]
+    #[test_spec(upwell = self::reexports::upwell)]
+    pub trait SelfApi {
+        async fn run(&self);
+    }
+
+    /// A module below the facade's.
+    pub mod below {
+        use upwell_test_macros::test_spec;
+
+        /// A spec whose root starts with `super`.
+        #[allow(dead_code)]
+        #[test_spec(upwell = super::reexports::upwell)]
+        pub trait SuperApi {
+            async fn run(&self);
+        }
+    }
+
+    /// A spec whose root is a crate named without `::`.
+    #[allow(dead_code)]
+    #[test_spec(upwell = upwell)]
+    pub trait CrateApi {
+        async fn run(&self);
+    }
+}
+
+/// A spec whose root has the name of an operation's marker.
+mod shadowed {
+    use ::upwell as Upwell;
+    use upwell_test_macros::test_spec;
+
+    /// A spec with an operation named like its root.
+    #[allow(dead_code)]
+    #[test_spec(upwell = Upwell)]
+    pub trait ShadowApi {
+        async fn upwell(&self);
+    }
+}
+
 use health::HealthApi as Probe;
 use types::{Balance, LedgerError, RecordTx, Recorded};
 
@@ -191,6 +255,28 @@ fn a_spec_is_extended_through_relative_paths() {
     assert!(nested::empty::SPEC.ops.is_empty());
 }
 
+#[test]
+fn a_relative_upwell_root_reaches_the_module() {
+    let ids = [
+        rooted::bare_api::SPEC.id,
+        rooted::imported_api::SPEC.id,
+        rooted::self_api::SPEC.id,
+        rooted::below::super_api::SPEC.id,
+        rooted::crate_api::SPEC.id,
+    ];
+
+    assert_eq!(
+        ids,
+        [
+            "bare_api",
+            "imported_api",
+            "self_api",
+            "super_api",
+            "crate_api"
+        ]
+    );
+}
+
 /// An implementation of the ledger and of the specs it extends.
 struct Ledger;
 
@@ -230,6 +316,26 @@ async fn an_implementation_answers_the_operations() {
     audit::AuditApi::audit(&Ledger).await;
     nested::NestedApi::run(&Ledger).await;
     LedgerApi::local(&Ledger);
+}
+
+#[test]
+fn a_marker_named_like_the_root_leaves_the_descriptor_reachable() {
+    assert_eq!(shadowed::shadow_api::SPEC.id, "shadow_api");
+    assert_eq!(shadowed::shadow_api::Upwell::NAME, "upwell");
+}
+
+#[test]
+fn a_root_imported_in_a_function_reaches_the_module() {
+    use ::upwell as renamed;
+
+    /// A spec whose root is a name of this function.
+    #[allow(dead_code)]
+    #[test_spec(upwell = renamed)]
+    trait LocalBareApi {
+        async fn run(&self);
+    }
+
+    assert_eq!(local_bare_api::SPEC.id, "local_bare_api");
 }
 
 #[test]

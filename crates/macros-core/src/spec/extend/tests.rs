@@ -1,10 +1,12 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
-use syn::{ItemTrait, parse_quote};
+use syn::{ItemTrait, TraitItemFn, parse_quote};
 
 use crate::client::{Capability, ClientMethod};
 use crate::extend::NoExt;
 use crate::paths::Paths;
+use crate::spec::lower;
+use crate::spec::operation::ClaimedOp;
 
 use super::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape};
 
@@ -67,29 +69,34 @@ pub(in crate::spec) fn rpc_protocol() -> SpecProtocol {
     )
 }
 
+/// The context of the spec trait `LedgerApi` of [`rpc_protocol`].
+pub(in crate::spec) fn ledger_context() -> SpecContext {
+    SpecContext::new(parse_quote!(LedgerApi), Paths::upwell(), rpc_protocol())
+}
+
+/// `method`, lowered and claimed as a unary operation described by `describe`.
+pub(in crate::spec) fn claimed(
+    mut method: TraitItemFn,
+    describe: impl FnOnce(SpecOp) -> SpecOp,
+) -> ClaimedOp {
+    let lowered = lower::lower_method(&mut method).expect("the method is an operation");
+    let op = SpecOp::new(record_client(), SpecShape::Unary);
+
+    ClaimedOp::new(&method, lowered, describe(op))
+}
+
 fn text(tokens: &impl ToTokens) -> String {
     tokens.to_token_stream().to_string()
 }
 
 #[test]
-fn a_new_protocol_has_no_operation_trait() {
+fn a_new_protocol_keeps_what_it_was_given() {
     let protocol = rpc_protocol();
 
     assert_eq!(protocol.name.value(), "rpc");
     assert_eq!(text(&protocol.call_context), text(&quote!(Connection)));
     assert_eq!(text(&protocol.registration_ident), "ROUTES");
     assert_eq!(text(&protocol.registration_ty), text(&quote!(&[Route])));
-    assert!(protocol.op_trait.is_none());
-}
-
-#[test]
-fn with_op_trait_sets_the_operation_trait() {
-    let protocol = rpc_protocol().with_op_trait(parse_quote!(rpc::Operation));
-
-    assert_eq!(
-        protocol.op_trait.map(|path| text(&path)),
-        Some(text(&quote!(rpc::Operation)))
-    );
 }
 
 #[test]

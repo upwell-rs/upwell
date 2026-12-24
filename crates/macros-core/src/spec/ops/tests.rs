@@ -1,29 +1,20 @@
+use proc_macro2::TokenStream;
 use quote::ToTokens as _;
-use syn::{Item, ItemMod, TraitItemFn};
+use syn::{Item, ItemMod, Visibility, parse_quote};
 
 use super::*;
-use crate::paths::Paths;
-use crate::spec::extend::tests::{record_client, rpc_protocol};
-use crate::spec::{SpecOp, SpecShape, lower};
-
-fn context() -> SpecContext {
-    SpecContext::new(parse_quote!(LedgerApi), Paths::upwell(), rpc_protocol())
-}
-
-/// `method`, lowered and claimed as an operation described by `describe`.
-fn claimed(mut method: TraitItemFn, describe: impl FnOnce(SpecOp) -> SpecOp) -> ClaimedOp {
-    let params = lower::lower_method(&mut method).expect("the method is an operation");
-    let op = SpecOp::new(record_client(), SpecShape::Unary);
-
-    ClaimedOp::new(&method, params, describe(op))
-}
+use crate::extend::NoExt;
+use crate::spec::SpecArgs;
+use crate::spec::extend::tests::{claimed, ledger_context};
+use crate::spec::names::module_ident;
 
 /// The items emitted beside `item`, whose operations are `ops`, parsed.
 fn emitted(item: ItemTrait, ops: &[ClaimedOp]) -> syn::Result<syn::File> {
     let module = module_ident(None, &item.ident)?;
-    let identity = SpecIdentity::new(None, None, None, Vec::new(), &item);
+    let identity = SpecIdentity::from_args(&mut SpecArgs::<NoExt>::default(), &item);
+    let tokens = items(&item, &module, &identity, ops, &ledger_context())?;
 
-    syn::parse2(items(&item, &module, &identity, ops, &context())?)
+    syn::parse2(tokens)
 }
 
 /// The module among the items of `file`.
@@ -50,19 +41,41 @@ fn structs_of(file: &syn::File) -> Vec<String> {
         .collect()
 }
 
-/// The trait impls among the items of `file`.
-fn trait_impls(file: &syn::File) -> Vec<&ItemImpl> {
-    file.items
+/// The one impl among the items of `file` of a trait whose name is `name`.
+fn impl_of<'a>(file: &'a syn::File, name: &str) -> &'a ItemImpl {
+    let found: Vec<_> = file
+        .items
         .iter()
         .filter_map(|item| match item {
-            Item::Impl(item) if item.trait_.is_some() => Some(item),
+            Item::Impl(item) => Some(item),
             _ => None,
         })
-        .collect()
+        .filter(|item| {
+            item.trait_
+                .as_ref()
+                .and_then(|(_, path, _)| path.segments.last())
+                .is_some_and(|last| last.ident == name)
+        })
+        .collect();
+    let [only] = found[..] else {
+        panic!("there is one impl of `{name}`");
+    };
+
+    only
+}
+
+/// Whether the header and the first items of `item` are those of `expected`.
+fn starts_as(item: &ItemImpl, expected: &TokenStream) -> bool {
+    let expected: ItemImpl = syn::parse2(expected.clone()).expect("an impl is expected");
+    let mut start = item.clone();
+
+    start.items.truncate(expected.items.len());
+
+    start.to_token_stream().to_string() == expected.to_token_stream().to_string()
 }
 
 #[test]
-fn every_operation_has_a_marker_with_its_docs() {
+fn every_operation_has_a_documented_marker() {
     let ops = [
         claimed(
             parse_quote!(
@@ -91,23 +104,73 @@ fn every_operation_has_a_marker_with_its_docs() {
         structs_of(&file),
         [
             quote!(
-                #[doc = " Records."]
+                #[doc = " The `record_tx` operation of `LedgerApi`."]
                 #[allow(dead_code)]
                 pub struct RecordTx;
             )
             .to_string(),
             quote!(
+                #[doc = " The `flush` operation of `LedgerApi`."]
                 #[allow(dead_code)]
                 pub struct Flush;
             )
             .to_string(),
             quote!(
+                #[doc = " Stands for the spec where its descriptor is written, beside the trait."]
                 #[doc(hidden)]
                 pub struct __UpwellSpec;
             )
             .to_string(),
         ]
     );
+}
+
+#[test]
+fn the_module_reads_the_descriptor_through_a_trait_implemented_beside_it() {
+    let file = emitted(
+        parse_quote!(
+            #[cfg(test)]
+            trait LedgerApi {}
+        ),
+        &[],
+    )
+    .expect("the module is emitted");
+    let module = quote! {
+        #[cfg(test)]
+        #[doc = " The operations of the spec `LedgerApi`."]
+        mod ledger_api {
+            #[doc = " Stands for the spec where its descriptor is written, beside the trait."]
+            #[doc(hidden)]
+            pub(super) struct __UpwellSpec;
+
+            #[doc = " Gives the module the descriptor, which is written beside the trait."]
+            #[doc(hidden)]
+            pub(super) trait __UpwellDescribed {
+                type Ty;
+
+                const VALUE: Self::Ty;
+            }
+
+            #[doc = " The descriptor of the spec, a `SpecDescriptor`."]
+            #[allow(dead_code)]
+            pub(super) const SPEC: <__UpwellSpec as __UpwellDescribed>::Ty =
+                <__UpwellSpec as __UpwellDescribed>::VALUE;
+        }
+    };
+    let implementation = quote! {
+        #[cfg(test)]
+        impl ledger_api::__UpwellDescribed for ledger_api::__UpwellSpec {
+            type Ty = ::upwell::spec::SpecDescriptor;
+        }
+    };
+    assert_eq!(
+        module_of(&file).to_token_stream().to_string(),
+        module.to_string()
+    );
+    assert!(starts_as(
+        impl_of(&file, "__UpwellDescribed"),
+        &implementation
+    ));
 }
 
 #[test]
@@ -129,9 +192,7 @@ fn a_marker_implements_operation_with_the_protocols_types() {
         &ops,
     )
     .expect("the module is emitted");
-    let [operation] = trait_impls(&file)[..] else {
-        panic!("there is one trait impl");
-    };
+    let operation = impl_of(&file, "Operation");
 
     assert_eq!(
         operation.to_token_stream().to_string(),
@@ -206,114 +267,20 @@ fn the_hidden_constant_and_the_module_follow_the_traits_visibility() {
 }
 
 #[test]
-fn inner_visibility_reaches_as_far_as_the_traits() {
-    let cases: [(Visibility, Visibility); 6] = [
-        (parse_quote!(pub), parse_quote!(pub)),
-        (parse_quote!(pub(crate)), parse_quote!(pub(crate))),
-        (
-            parse_quote!(pub(in crate::a)),
-            parse_quote!(pub(in crate::a)),
+fn protocol_impls_that_do_not_parse_are_an_error() {
+    let ops = [claimed(
+        parse_quote!(
+            async fn record(&self);
         ),
-        (Visibility::Inherited, parse_quote!(pub(super))),
-        (parse_quote!(pub(self)), parse_quote!(pub(super))),
-        (parse_quote!(pub(super)), parse_quote!(pub(in super::super))),
-    ];
+        |op| op.with_op_impls(quote!(let)),
+    )];
 
-    for (beside, inside) in cases {
-        assert_eq!(
-            inner_visibility(&beside).to_token_stream().to_string(),
-            inside.to_token_stream().to_string()
-        );
-    }
-}
-
-#[test]
-fn a_marker_is_named_in_pascal_case() {
-    let marker = marker_ident(&parse_quote!(r#record_tx)).expect("it names a marker");
-
-    assert_eq!(marker, "RecordTx");
-}
-
-#[test]
-fn a_name_without_a_marker_is_rejected() {
-    for name in [parse_quote!(__), parse_quote!(self_)] {
-        let error = marker_ident(&name).expect_err("it names no marker");
-
-        assert!(error.to_string().contains("is not a marker type name"));
-    }
-}
-
-#[test]
-fn the_module_is_named_by_ops_or_after_the_trait() {
-    let named = |ops, trait_ident| {
-        module_ident(ops, &trait_ident)
-            .expect("it names a module")
-            .to_string()
-    };
-
-    assert_eq!(named(None, parse_quote!(LedgerApi)), "ledger_api");
-    assert_eq!(named(None, parse_quote!(Match)), "r#match");
-    assert_eq!(named(None, parse_quote!(Gen)), "r#gen");
-    assert_eq!(
-        named(Some(parse_quote!(ledger_ops)), parse_quote!(Super)),
-        "ledger_ops"
+    let result = emitted(
+        parse_quote!(
+            trait LedgerApi {}
+        ),
+        &ops,
     );
-}
 
-#[test]
-fn a_trait_named_after_a_path_keyword_needs_ops() {
-    let error = module_ident(None, &parse_quote!(Super)).expect_err("`super` is a path");
-
-    assert_eq!(
-        error.to_string(),
-        "`super` cannot name a module; name it with `ops = ..`"
-    );
-}
-
-#[test]
-fn two_operations_with_one_marker_name_are_rejected() {
-    let ops = [
-        claimed(
-            parse_quote!(
-                async fn record_tx(&self);
-            ),
-            |op| op,
-        ),
-        claimed(
-            parse_quote!(
-                #[cfg(unix)]
-                async fn record__tx(&self);
-            ),
-            |op| op,
-        ),
-    ];
-
-    let error = markers(&ops).expect_err("the names collide");
-
-    assert_eq!(
-        error.to_string(),
-        "the operations `record_tx` and `record__tx` would both have the marker `RecordTx`"
-    );
-}
-
-#[test]
-fn conditional_operations_may_share_a_marker_name() {
-    let ops = [
-        claimed(
-            parse_quote!(
-                #[cfg(unix)]
-                async fn record(&self);
-            ),
-            |op| op,
-        ),
-        claimed(
-            parse_quote!(
-                #[cfg(not(unix))]
-                async fn record(&self);
-            ),
-            |op| op,
-        ),
-    ];
-
-    assert_eq!(markers(&ops).map(|markers| markers.len()).ok(), Some(2));
+    assert!(result.is_err());
 }

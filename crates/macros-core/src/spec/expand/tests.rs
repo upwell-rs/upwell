@@ -205,8 +205,8 @@ fn the_id_is_recorded_in_the_descriptor() {
             .to_string()
     };
 
-    assert!(expansion(quote!()).contains("new (\"ledger_api\")"));
-    assert!(expansion(quote!(id = "ledger")).contains("new (\"ledger\")"));
+    assert!(expansion(quote!()).contains(&quote!(new("ledger_api")).to_string()));
+    assert!(expansion(quote!(id = "ledger")).contains(&quote!(new("ledger")).to_string()));
 }
 
 #[test]

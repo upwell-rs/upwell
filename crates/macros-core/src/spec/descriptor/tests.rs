@@ -1,20 +1,9 @@
 use quote::ToTokens as _;
-use syn::{TraitItemFn, parse_quote};
+use syn::parse_quote;
 
 use super::*;
-use crate::spec::extend::tests::{record_client, rpc_protocol};
-use crate::spec::{SpecOp, lower};
-
-fn context() -> SpecContext {
-    SpecContext::new(parse_quote!(LedgerApi), Paths::upwell(), rpc_protocol())
-}
-
-/// `method`, lowered and claimed as an operation of the shape `shape`.
-fn claimed(mut method: TraitItemFn, shape: SpecShape) -> ClaimedOp {
-    let params = lower::lower_method(&mut method).expect("the method is an operation");
-
-    ClaimedOp::new(&method, params, SpecOp::new(record_client(), shape))
-}
+use crate::extend::NoExt;
+use crate::spec::extend::tests::{claimed, ledger_context};
 
 #[test]
 fn every_shape_maps_to_the_variant_of_its_name() {
@@ -39,7 +28,7 @@ fn the_identity_defaults_to_the_trait_name() {
     let item = parse_quote!(
         trait r#LedgerApi {}
     );
-    let identity = SpecIdentity::new(None, None, None, Vec::new(), &item);
+    let identity = SpecIdentity::from_args(&mut SpecArgs::<NoExt>::default(), &item);
 
     assert_eq!(identity.id.value(), "ledger_api");
     assert_eq!(identity.version.value(), "1");
@@ -52,13 +41,13 @@ fn the_identity_keeps_the_arguments() {
     let item = parse_quote!(
         trait LedgerApi {}
     );
-    let identity = SpecIdentity::new(
-        Some(parse_quote!("ledger")),
-        Some(parse_quote!("2")),
-        Some(parse_quote!("Ledger")),
-        vec![parse_quote!(HealthApi)],
-        &item,
+    let mut args: SpecArgs = parse_quote!(
+        id = "ledger",
+        version = "2",
+        name = "Ledger",
+        extends(HealthApi)
     );
+    let identity = SpecIdentity::from_args(&mut args, &item);
 
     assert_eq!(identity.id.value(), "ledger");
     assert_eq!(identity.version.value(), "2");
@@ -71,31 +60,29 @@ fn the_descriptor_records_the_operations_and_the_extended_specs() {
     let item = parse_quote!(
         trait LedgerApi {}
     );
-    let identity = SpecIdentity::new(
-        None,
-        None,
-        None,
-        vec![parse_quote!(health::HealthApi), parse_quote!(Probe)],
-        &item,
-    );
+    let mut args: SpecArgs = parse_quote!(extends(health::HealthApi, Probe));
+    let identity = SpecIdentity::from_args(&mut args, &item);
     let ops = [
         claimed(
             parse_quote!(
                 async fn r#move(&self);
             ),
-            SpecShape::Unary,
+            |op| op,
         ),
         claimed(
             parse_quote!(
                 #[cfg(unix)]
                 async fn watch(&self);
             ),
-            SpecShape::ServerStreaming,
+            |mut op| {
+                op.shape = SpecShape::ServerStreaming;
+                op
+            },
         ),
     ];
 
     assert_eq!(
-        descriptor(&identity, &ops, &context()).to_string(),
+        descriptor(&identity, &ops, &ledger_context()).to_string(),
         quote! {
             ::upwell::spec::SpecDescriptor::new("ledger_api")
                 .version("1")

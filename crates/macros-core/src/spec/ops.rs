@@ -1,79 +1,42 @@
 //! The module of a spec: one marker type per operation and the spec's descriptor.
 //!
-//! Only the markers and the descriptor constant are inside the module. Everything that is
-//! written with the types and paths of the trait, the `Operation` impls, the protocol's marker
-//! impls and the descriptor's value, is emitted beside the trait, so it resolves as the trait
+//! Only the markers, the descriptor constant and the hidden type and trait it is read through
+//! are inside the module, which names no path of the trait's module. Everything that is written
+//! with the types and paths of the trait, the `Operation` impls, the protocol's marker impls and
+//! the descriptor's type and value, is emitted beside the trait, so it resolves as the trait
 //! writes it and no marker shadows a type.
 
-use std::collections::HashMap;
-
-use heck::{ToSnakeCase as _, ToUpperCamelCase as _};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::ext::IdentExt as _;
-use syn::{Attribute, Ident, ItemConst, ItemImpl, ItemTrait, Visibility, parse_quote};
+use syn::{Attribute, Ident, ItemConst, ItemImpl, ItemTrait, Path};
 
 use crate::attr::attrs_named;
 
 use super::SpecContext;
 use super::descriptor::{SpecIdentity, descriptor, shape_path};
+use super::names::{DESCRIPTOR_CONST, DESCRIPTOR_HOLDER, DESCRIPTOR_TRAIT, markers};
 use super::operation::ClaimedOp;
+use super::scope::inner_visibility;
+use super::types::associated_type;
 
 #[cfg(test)]
 mod tests;
 
-/// The name of the descriptor constant of a spec's module.
-const DESCRIPTOR_CONST: &str = "SPEC";
-
-/// The type in a spec's module through which the descriptor's value is written beside the trait.
-const DESCRIPTOR_HOLDER: &str = "__UpwellSpec";
-
-/// The name of the marker type of the operation `op`: its name in PascalCase, with the span of
-/// `op`. A protocol names the marker so in the tokens it hands to
-/// [`SpecOp::with_op_impls`](super::SpecOp::with_op_impls).
-///
-/// # Errors
-///
-/// When the PascalCase form of the name is no identifier, as for `__` or `self_`.
-pub fn marker_ident(op: &Ident) -> syn::Result<Ident> {
-    let name = op.unraw().to_string().to_upper_camel_case();
-
-    syn::parse_str::<Ident>(&name)
-        .map(|marker| Ident::new(&marker.to_string(), op.span()))
-        .map_err(|_| {
-            syn::Error::new(
-                op.span(),
-                format!("`{op}` cannot name an operation: `{name}` is not a marker type name"),
-            )
-        })
-}
-
-/// The name of the module of the spec trait `trait_ident`: the `ops` argument, or the trait's
-/// name in snake case, raw if that is a keyword.
-///
-/// # Errors
-///
-/// When the trait's name in snake case is a keyword that cannot be a raw identifier.
-pub(super) fn module_ident(ops: Option<Ident>, trait_ident: &Ident) -> syn::Result<Ident> {
-    let name = trait_ident.unraw().to_string().to_snake_case();
-    let span = trait_ident.span();
-
-    if let Some(ops) = ops {
-        return Ok(ops);
-    }
-
-    if matches!(name.as_str(), "crate" | "self" | "super" | "_") {
-        return Err(syn::Error::new(
-            span,
-            format!("`{name}` cannot name a module; name it with `ops = ..`"),
-        ));
-    }
-
-    if name != "gen" && syn::parse_str::<Ident>(&name).is_ok() {
-        return Ok(Ident::new(&name, span));
-    }
-
-    Ok(Ident::new_raw(&name, span))
+/// The names that the module of a spec and the items beside it share.
+struct ModuleNames<'a> {
+    /// The module's name.
+    module: &'a Ident,
+    /// The trait's `#[cfg]` attributes, which every item of the spec repeats.
+    spec_cfgs: Vec<Attribute>,
+    /// The descriptor's type, as the trait's module names it.
+    descriptor_ty: Path,
+    /// The type in the module that stands for the spec.
+    holder: Ident,
+    /// The trait in the module through which it names the descriptor's type and value.
+    describer: Ident,
+    /// The descriptor constant of the module.
+    spec_const: Ident,
 }
 
 /// The items emitted beside the spec trait `item`: the module `module` with its markers and its
@@ -82,8 +45,9 @@ pub(super) fn module_ident(ops: Option<Ident>, trait_ident: &Ident) -> syn::Resu
 ///
 /// # Errors
 ///
-/// When an operation's name gives no marker name, when two operations give the same marker name
-/// or when the protocol's marker impls do not parse.
+/// When an operation's name gives no marker name or a name the module reserves, when two
+/// operations give the same marker name, when an operation's type borrows or when the protocol's
+/// types or marker impls do not parse.
 pub(super) fn items(
     item: &ItemTrait,
     module: &Ident,
@@ -92,27 +56,39 @@ pub(super) fn items(
     cx: &SpecContext,
 ) -> syn::Result<TokenStream> {
     let markers = markers(ops)?;
-    let spec_cfgs = attrs_named(&item.attrs, "cfg");
-    let module_items = module_items(item, module, ops, &markers, cx);
+    let names = ModuleNames {
+        module,
+        spec_cfgs: attrs_named(&item.attrs, "cfg"),
+        descriptor_ty: cx.paths.core("spec::SpecDescriptor"),
+        holder: format_ident!("{DESCRIPTOR_HOLDER}"),
+        describer: format_ident!("{DESCRIPTOR_TRAIT}"),
+        spec_const: format_ident!("{DESCRIPTOR_CONST}"),
+    };
+    let module_items = module_items(item, ops, &markers, &names);
     let descriptor = descriptor(identity, ops, cx);
-    let descriptor_ty = cx.paths.core("spec::SpecDescriptor");
-    let holder = format_ident!("{DESCRIPTOR_HOLDER}");
-    let spec_const = format_ident!("{DESCRIPTOR_CONST}");
     let vis = &item.vis;
     let trait_ident = &item.ident;
     let impls = ops
         .iter()
         .zip(&markers)
-        .map(|(op, marker)| marker_impls(op, marker, module, &spec_cfgs, cx))
+        .map(|(op, marker)| marker_impls(op, marker, &names, cx))
         .collect::<syn::Result<Vec<_>>>()?;
+    let ModuleNames {
+        spec_cfgs,
+        descriptor_ty,
+        holder,
+        describer,
+        spec_const,
+        ..
+    } = &names;
 
     Ok(quote! {
         #module_items
 
         #(#spec_cfgs)*
-        #[allow(dead_code)]
-        impl #module::#holder {
-            const VALUE: #descriptor_ty = #descriptor;
+        impl #module::#describer for #module::#holder {
+            type Ty = #descriptor_ty;
+            const VALUE: Self::Ty = #descriptor;
         }
 
         #(#impls)*
@@ -124,57 +100,36 @@ pub(super) fn items(
     })
 }
 
-/// The marker name of every operation, in order.
+/// The module of the spec: the marker types, `SPEC` and the hidden type and trait `SPEC` is read
+/// through.
 ///
-/// Two operations may share a marker name when both are conditional, since at most one of them
-/// may be compiled; the compiler reports them if both are.
-fn markers(ops: &[ClaimedOp]) -> syn::Result<Vec<Ident>> {
-    let mut seen: HashMap<String, &ClaimedOp> = HashMap::new();
-    let mut markers = Vec::with_capacity(ops.len());
-
-    for op in ops {
-        let marker = marker_ident(&op.sig.ident)?;
-
-        if let Some(first) = seen.insert(marker.to_string(), op)
-            && (first.cfgs.is_empty() || op.cfgs.is_empty())
-        {
-            return Err(syn::Error::new(
-                op.sig.ident.span(),
-                format!(
-                    "the operations `{}` and `{}` would both have the marker `{marker}`",
-                    first.sig.ident, op.sig.ident
-                ),
-            ));
-        }
-
-        markers.push(marker);
-    }
-
-    Ok(markers)
-}
-
-/// The module of the spec: the marker types, the holder of the descriptor's value and `SPEC`.
+/// No path of the trait's module is named inside: the descriptor's type and value are associated
+/// items of the hidden trait, which is implemented beside the spec trait.
 fn module_items(
     item: &ItemTrait,
-    module: &Ident,
     ops: &[ClaimedOp],
     markers: &[Ident],
-    cx: &SpecContext,
+    names: &ModuleNames,
 ) -> TokenStream {
-    let spec_cfgs = attrs_named(&item.attrs, "cfg");
+    let ModuleNames {
+        module,
+        spec_cfgs,
+        holder,
+        describer,
+        spec_const,
+        ..
+    } = names;
     let vis = &item.vis;
     let inner = inner_visibility(vis);
-    let descriptor_ty = cx.paths.core("spec::SpecDescriptor");
-    let holder = format_ident!("{DESCRIPTOR_HOLDER}");
-    let spec_const = format_ident!("{DESCRIPTOR_CONST}");
-    let module_doc = format!(" The operations of the spec `{}`.", item.ident.unraw());
+    let trait_name = item.ident.unraw();
+    let module_doc = format!(" The operations of the spec `{trait_name}`.");
     let markers = ops.iter().zip(markers).map(|(op, marker)| {
         let cfgs = &op.cfgs;
-        let docs: &[Attribute] = &op.docs;
+        let doc = format!(" The `{}` operation of `{trait_name}`.", op.name());
 
         quote! {
             #(#cfgs)*
-            #(#docs)*
+            #[doc = #doc]
             #[allow(dead_code)]
             #inner struct #marker;
         }
@@ -186,12 +141,21 @@ fn module_items(
         #vis mod #module {
             #(#markers)*
 
+            #[doc = " Stands for the spec where its descriptor is written, beside the trait."]
             #[doc(hidden)]
             #inner struct #holder;
 
-            #[doc = " The descriptor of the spec."]
+            #[doc = " Gives the module the descriptor, which is written beside the trait."]
+            #[doc(hidden)]
+            #inner trait #describer {
+                type Ty;
+
+                const VALUE: Self::Ty;
+            }
+
+            #[doc = " The descriptor of the spec, a `SpecDescriptor`."]
             #[allow(dead_code)]
-            #inner const #spec_const: #descriptor_ty = #holder::VALUE;
+            #inner const #spec_const: <#holder as #describer>::Ty = <#holder as #describer>::VALUE;
         }
     }
 }
@@ -201,26 +165,26 @@ fn module_items(
 fn marker_impls(
     op: &ClaimedOp,
     marker: &Ident,
-    module: &Ident,
-    spec_cfgs: &[Attribute],
+    names: &ModuleNames,
     cx: &SpecContext,
 ) -> syn::Result<TokenStream> {
+    let module = names.module;
     let operation = cx.paths.core("spec::Operation");
     let shape_ty = cx.paths.core("spec::Shape");
     let shape = shape_path(op.op.shape, &cx.paths);
     let name = op.name();
-    let cfgs: Vec<&Attribute> = spec_cfgs.iter().chain(&op.cfgs).collect();
-    let input = &op.op.input;
-    let output = &op.op.output;
-    let error = &op.op.error;
+    let cfgs: Vec<&Attribute> = names.spec_cfgs.iter().chain(&op.cfgs).collect();
+    let input = associated_type("Input", &op.op.input)?;
+    let output = associated_type("Output", &op.op.output)?;
+    let error = associated_type("Error", &op.op.error)?;
     let op_impls = &op.op.op_impls;
     let operation_impl: ItemImpl = syn::parse2(quote! {
         impl #operation for #module::#marker {
             const NAME: &'static str = #name;
             const SHAPE: #shape_ty = #shape;
-            type Input = #input;
-            type Output = #output;
-            type Error = #error;
+            #input
+            #output
+            #error
         }
     })?;
 
@@ -239,21 +203,4 @@ fn marker_impls(
         .map(|scope| quote!(#(#cfgs)* #scope));
 
     Ok(quote!(#(#cfgs)* #operation_impl #scope))
-}
-
-/// The visibility inside a module of an item that is to be as visible as one with `vis` beside
-/// that module.
-fn inner_visibility(vis: &Visibility) -> Visibility {
-    let restricted = match vis {
-        Visibility::Public(_) => return vis.clone(),
-        Visibility::Inherited => return parse_quote!(pub(super)),
-        Visibility::Restricted(restricted) => restricted,
-    };
-    let path = &restricted.path;
-
-    match path.segments.first() {
-        Some(first) if first.ident == "self" => parse_quote!(pub(super)),
-        Some(first) if first.ident == "super" => parse_quote!(pub(in super::#path)),
-        _ => vis.clone(),
-    }
 }

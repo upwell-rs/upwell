@@ -9,7 +9,7 @@ use syn::{ItemTrait, LitStr, Path};
 use crate::paths::Paths;
 
 use super::operation::ClaimedOp;
-use super::{SpecContext, SpecShape};
+use super::{SpecArgs, SpecContext, SpecShape};
 
 #[cfg(test)]
 mod tests;
@@ -27,21 +27,25 @@ pub(super) struct SpecIdentity {
 }
 
 impl SpecIdentity {
-    /// The identity of the spec `item`, from its `id`, `version`, `name` and `extends`
-    /// arguments. Without them the id is the trait's name in snake case, the version is `"1"`,
-    /// the name is the trait's name and no spec is extended.
-    pub(super) fn new(
-        id: Option<LitStr>,
-        version: Option<LitStr>,
-        name: Option<LitStr>,
-        extends: Vec<Path>,
-        item: &ItemTrait,
-    ) -> Self {
+    /// The identity of the spec `item`, which takes the `id`, `version`, `name` and `extends`
+    /// arguments out of `args`. Without them the id is the trait's name in snake case, the
+    /// version is `"1"`, the name is the trait's name and no spec is extended.
+    pub(super) fn from_args<Ext>(args: &mut SpecArgs<Ext>, item: &ItemTrait) -> Self {
         let trait_name = item.ident.unraw().to_string();
         let span = item.ident.span();
-        let id = id.unwrap_or_else(|| LitStr::new(&trait_name.to_snake_case(), span));
-        let version = version.unwrap_or_else(|| LitStr::new("1", span));
-        let name = name.unwrap_or_else(|| LitStr::new(&trait_name, span));
+        let id = args
+            .id
+            .take()
+            .unwrap_or_else(|| LitStr::new(&trait_name.to_snake_case(), span));
+        let version = args
+            .version
+            .take()
+            .unwrap_or_else(|| LitStr::new("1", span));
+        let name = args
+            .name
+            .take()
+            .unwrap_or_else(|| LitStr::new(&trait_name, span));
+        let extends = std::mem::take(&mut args.extends);
 
         Self {
             id,
