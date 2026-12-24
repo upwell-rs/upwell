@@ -725,3 +725,13 @@ None.
   `TestTransport`.
 - **T4, the missing-feature check.** The `#[deny(unexpected_cfgs)]` item works; the `Cargo.toml`
   fallback was not needed. All gates carry the span of the trait's name.
+- **T4, changes from the review gate.** The holder parameter of a spec client is named
+  `__UpwellHolder`, not `H`, so a user type named `H` in an operation is not shadowed; protocol
+  impls are written `impl<C, __UpwellHolder: ::core::borrow::Borrow<C>> Client<C, __UpwellHolder>`.
+  Accessors exist in two blocks, `impl<C> Client<C>` (returns `XClient<C, &C>`) and
+  `impl<'t, C> Client<C, &'t C>` (returns `XClient<C, &'t C>`), so the client of a nested accessor
+  can be kept in a variable. A client over any other holder (such as `Arc<C>`, built through
+  `__upwell_over`) has the operations and `transport()` but no accessors; it builds a borrowed
+  client from `transport()` first. `ClientMethod::build` returns `MethodParts`. CI runs
+  `cargo test -p upwell-test-macros --no-default-features --locked`. The branch has 1153 added
+  code lines, about 300 of them the moved body of `client.rs`; it stays one pull request.
