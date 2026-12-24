@@ -60,6 +60,45 @@ pub use upwell_di::{
     from_boxed, hot_update_dependencies, provider_live_cell, replacement_dependencies,
     topological_sort,
 };
+/// The descriptor catalog: every catalogued descriptor of a program, whatever its kind.
+///
+/// [`register!`](catalog::register) adds a descriptor of any kind, including a kind of your own,
+/// and [`of`](catalog::of) and [`lookup`](catalog::lookup) read the descriptors of a type.
+///
+/// ```
+/// use upwell::{UpwellDescriptor, catalog};
+///
+/// /// A descriptor kind of this crate.
+/// #[derive(Clone, Copy)]
+/// struct Owner(&'static str);
+///
+/// impl UpwellDescriptor for Owner {}
+///
+/// /// The type the owners describe.
+/// struct Invoices;
+///
+/// static BILLING: Owner = Owner("billing");
+/// static AUDIT: Owner = Owner("audit");
+///
+/// upwell::catalog::register!(subject = Invoices, kind = "owner", descriptor = &BILLING);
+/// upwell::catalog::register!(subject = Invoices, kind = "owner", descriptor = &AUDIT);
+///
+/// # fn main() {
+/// assert_eq!(catalog::of::<Invoices>().count(), 2);
+/// assert_eq!(catalog::lookup::<Invoices, Owner>().count(), 2);
+/// # }
+/// ```
+#[cfg(not(target_family = "wasm"))]
+pub mod catalog {
+    #[doc(hidden)]
+    pub use upwell_di::catalog::__submit;
+    #[doc(inline)]
+    pub use upwell_di::catalog::register;
+    pub use upwell_di::catalog::{
+        CATALOG, Catalog, CatalogEntry, DescriptorKind, ErasedDescriptor, entries, lookup, of,
+    };
+}
+
 /// The DI layer's own error/result, exposed under distinct names so macro-generated
 /// **factory** code can name them without colliding with another layer's `Error`/`Result`.
 #[cfg(not(target_family = "wasm"))]

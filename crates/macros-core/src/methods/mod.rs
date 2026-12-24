@@ -149,7 +149,7 @@ where
         .unwrap_or_else(|| registrations_slice_ident(&self_ident));
 
     let (marker, component) = match &factories.init {
-        Some(info) => init::generate_init(&self_ty, &registrations_slice, info, paths),
+        Some(info) => init::generate_init(&self_ty, &self_name, &registrations_slice, info, paths),
         None => (quote!(), quote!()),
     };
     let (recipe_wrappers, recipe_registrations): (Vec<_>, Vec<_>) = factories

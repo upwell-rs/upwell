@@ -1,3 +1,6 @@
+//! The descriptor seam: the traits that connect a type to its static descriptors, and the
+//! per-type bucket of the `inventory` registration backend.
+
 use core::marker::PhantomData;
 use core::ops::Deref;
 use inventory::Registry;

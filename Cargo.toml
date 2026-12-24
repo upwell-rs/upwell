@@ -4,6 +4,7 @@ members = [
     "crates/*",
     "examples/conditional",
     "crates/cargo-upwell/tests/fixtures/ledger",
+    "tests/fixtures/descriptor-kind",
 ]
 exclude = ["benchmarks", "tests/fixtures/spec-crate"]
 resolver = "3"
@@ -147,8 +148,9 @@ serde = ["upwell-app/serde"]
 # Force the `inventory` registration backend (Apple/Mach-O targets auto-select it via the macro
 # crate's build script). A marker feature: it flips the `hybrid-registry` feature on the macro
 # crate, which the proc-macros read at expansion (`cfg!(feature = "hybrid-registry")`) to emit
-# inventory instead of linkme.
-hybrid-registry = ["upwell-macros/hybrid-registry"]
+# inventory instead of linkme, and the one on the DI crate, which selects the backend of
+# `upwell::catalog::register!`.
+hybrid-registry = ["upwell-macros/hybrid-registry", "upwell-di/hybrid-registry"]
 
 # Shared across all targets: the client core and the proc-macros (built for the host regardless
 # of target).
@@ -183,6 +185,11 @@ rayon = { workspace = true }
 trybuild = { workspace = true }
 
 [[test]]
+name = "descriptor_catalog"
+path = "tests/descriptor_catalog.rs"
+required-features = ["tooling"]
+
+[[test]]
 name = "tooling_probe_process"
 path = "tests/tooling_probe_process.rs"
 required-features = ["cli", "tooling"]
@@ -203,6 +210,8 @@ required-features = ["cli", "tooling"]
 
 [target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
 allocation-counter = { workspace = true }
+# A crate with its own descriptor kind, for the descriptor catalog tests.
+upwell-fixture-descriptor-kind = { path = "tests/fixtures/descriptor-kind" }
 # The test protocol (`upwell_test_utils::protocol`) the core's integration tests run on.
 upwell-test-utils = { workspace = true, features = ["app"] }
 # The test protocol's own `#[spec]`, for the UI test of a crate without the spec features.

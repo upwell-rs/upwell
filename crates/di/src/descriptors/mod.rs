@@ -1,6 +1,7 @@
 //! Component and provider descriptors, and the link-time slices that collect them.
 
 mod builder;
+pub mod catalog;
 pub mod component;
 
 pub use builder::{erase_provider, provider_live_cell};

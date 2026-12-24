@@ -1,6 +1,7 @@
 use quote::ToTokens;
 use syn::ItemImpl;
 
+use crate::catalog::submissions;
 use crate::extend::NoExt;
 use crate::paths::Paths;
 
@@ -236,4 +237,23 @@ fn an_unknown_init_argument_is_rejected_at_the_argument() {
         expanded.contains("unknown `#[init]` argument"),
         "an unknown argument is a compile error: {expanded}"
     );
+}
+
+#[test]
+fn factories_and_hooks_are_catalogued_only_with_tooling() {
+    let expanded = expansion(syn::parse_quote! {
+        impl Ledger {
+            #[init]
+            fn open() -> Self { Self }
+
+            #[hook(Startup)]
+            async fn load(&self) {}
+
+            #[hook(Shutdown)]
+            async fn flush(&self) {}
+        }
+    });
+    let entries = if cfg!(feature = "tooling") { 3 } else { 0 };
+
+    assert_eq!(submissions(&expanded), entries);
 }

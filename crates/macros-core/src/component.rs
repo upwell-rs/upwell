@@ -15,6 +15,7 @@ use quote::{quote, quote_spanned};
 use syn::{GenericArgument, Ident, ItemStruct, LitStr, PathArguments, Type};
 
 use crate::attr::{ComponentArgs, attrs_named};
+use crate::catalog::catalog_entry;
 use crate::extend::{ComponentContext, ComponentExt};
 use crate::paths::Paths;
 use crate::scopes::ScopeList;
@@ -83,6 +84,13 @@ pub fn expand<Ext: ComponentExt>(
         inject::registrations_infrastructure(&self_ident, &registrations_slice, paths);
 
     let docs = attrs_named(&item.attrs, "doc");
+    let catalog = catalog_entry(
+        &quote!(#self_ident),
+        &self_ident.to_string(),
+        "component",
+        &quote!(&__UPWELL_COMPONENT),
+        paths,
+    );
 
     // Hand the resolved identity to the extension before it emits, so its output (service
     // descriptor, route table, …) names the component consistently.
@@ -166,6 +174,8 @@ pub fn expand<Ext: ComponentExt>(
             #construction_check
 
             #factory
+
+            #catalog
 
             #explicit
 

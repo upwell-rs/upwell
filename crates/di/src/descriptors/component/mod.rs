@@ -3,6 +3,7 @@ use std::{any::Any, fmt, sync::Arc};
 
 use upwell_core::{
     ConditionDescriptor, DependencyDescriptor, Scope, ScopeKey, Singleton, TypeDescriptor,
+    UpwellDescriptor,
 };
 use upwell_hooks::{HookDescriptor, no_hooks};
 
@@ -310,6 +311,8 @@ impl ComponentDescriptor {
         }
     }
 }
+
+impl UpwellDescriptor for ComponentDescriptor {}
 
 impl fmt::Debug for ComponentDescriptor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -28,7 +28,7 @@ use crate::scopes::ScopeList;
 mod accessor;
 mod config;
 mod field;
-mod registrations;
+pub(crate) mod registrations;
 
 use field::{FieldPlan, ReadyField, plan_field};
 pub use registrations::{

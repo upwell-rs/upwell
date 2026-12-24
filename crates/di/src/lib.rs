@@ -42,6 +42,7 @@ pub use container::{
     ComponentContainer, ComponentSource, ScopeContainer, ScopeRegistry, topological_sort,
 };
 pub use context::{Current, Scoped, ScopedError};
+pub use descriptors::catalog;
 pub use descriptors::component::from_boxed;
 pub use descriptors::{
     BoxedComponent, COMPONENTS, Cardinality, Component, ComponentConstructionContext,
@@ -72,6 +73,10 @@ pub use transition::{
     EffectiveNodeRole, EffectiveTarget, FactoryIdentity, GraphDiff, NodeAction, NodeChange,
     NodeChangeKind, PlannedNode, ReasonKind, StaleGraphCandidate, TransitionPlan, TransitionReason,
 };
+
+/// Re-exported so [`catalog::register!`] can record its call site through a stable path.
+#[doc(hidden)]
+pub use upwell_core::item_source;
 
 /// Re-exported so macro-generated code can reach the `#[distributed_slice]` attribute
 /// through a stable path.
