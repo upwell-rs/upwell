@@ -8,6 +8,9 @@ mod tests;
 /// The static description of one operation of a spec.
 ///
 /// Build it with [`OpDescriptor::new`].
+///
+/// Two descriptors are equal when their name and shape are, whatever specs they are from: an
+/// operation is identified by its spec and its name together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct OpDescriptor {
@@ -28,6 +31,9 @@ impl OpDescriptor {
 
 /// The static description of a spec: its identity, the crate and protocol that define it, its
 /// operations and the specs it extends.
+///
+/// A spec is identified by its [`id`](Self::id) and [`version`](Self::version), so two descriptors
+/// are equal when both are, whatever else they hold.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct SpecDescriptor {
@@ -126,3 +132,11 @@ impl SpecDescriptor {
         self
     }
 }
+
+impl PartialEq for SpecDescriptor {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.version == other.version
+    }
+}
+
+impl Eq for SpecDescriptor {}

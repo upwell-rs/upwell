@@ -42,8 +42,7 @@ pub(super) struct ModuleNames<'a> {
 }
 
 impl<'a> ModuleNames<'a> {
-    /// The names for the spec trait `item`, whose module is `module` and whose operations are
-    /// `ops`.
+    /// The names for the spec trait `item` that `cx` describes, whose operations are `ops`.
     ///
     /// # Errors
     ///
@@ -51,12 +50,11 @@ impl<'a> ModuleNames<'a> {
     /// operations give the same marker name.
     pub(super) fn new(
         item: &ItemTrait,
-        module: &'a Ident,
         ops: &[ClaimedOp],
-        cx: &SpecContext,
+        cx: &'a SpecContext,
     ) -> syn::Result<Self> {
         Ok(Self {
-            module,
+            module: &cx.module,
             markers: markers(ops)?,
             spec_cfgs: attrs_named(&item.attrs, "cfg"),
             descriptor_ty: cx.paths.core("spec::SpecDescriptor"),
@@ -73,7 +71,7 @@ impl<'a> ModuleNames<'a> {
 ///
 /// # Errors
 ///
-/// When an operation's type borrows or when the protocol's types or marker impls do not parse.
+/// When an operation's type borrows or when the protocol's marker impls do not parse.
 pub(super) fn items(
     item: &ItemTrait,
     names: &ModuleNames<'_>,
@@ -144,6 +142,11 @@ fn module_items(item: &ItemTrait, ops: &[ClaimedOp], names: &ModuleNames<'_>) ->
         quote! {
             #(#cfgs)*
             #[doc = #doc]
+            #[derive(
+                ::core::clone::Clone,
+                ::core::marker::Copy,
+                ::core::fmt::Debug
+            )]
             #[allow(dead_code)]
             #inner struct #marker;
         }
@@ -174,28 +177,34 @@ fn module_items(item: &ItemTrait, ops: &[ClaimedOp], names: &ModuleNames<'_>) ->
     }
 }
 
-/// The `Operation` impl of the operation's marker, and the protocol's impls in a block where the
-/// marker is in scope. Both repeat the `#[cfg]` attributes of the trait and of the operation.
+/// The `Operation` impl of the operation's marker, and the protocol's impls in a block of their
+/// own. Both repeat the `#[cfg]` attributes of the trait and of the operation.
 fn marker_impls(
     op: &ClaimedOp,
     marker: &Ident,
     names: &ModuleNames<'_>,
     cx: &SpecContext,
 ) -> syn::Result<TokenStream> {
-    let module = names.module;
+    let ModuleNames {
+        module,
+        descriptor_ty,
+        spec_const,
+        ..
+    } = names;
     let operation = cx.paths.core("spec::Operation");
     let shape_ty = cx.paths.core("spec::Shape");
     let shape = shape_path(op.op.shape, &cx.paths);
     let name = op.name();
     let cfgs: Vec<&Attribute> = names.spec_cfgs.iter().chain(&op.cfgs).collect();
-    let input = associated_type("Input", &op.op.input)?;
-    let output = associated_type("Output", &op.op.output)?;
-    let error = associated_type("Error", &op.op.error)?;
+    let input = associated_type("Input", &op.op.types.input)?;
+    let output = associated_type("Output", &op.op.types.output)?;
+    let error = associated_type("Error", &op.op.types.error)?;
     let op_impls = &op.op.op_impls;
     let operation_impl: ItemImpl = syn::parse2(quote! {
         impl #operation for #module::#marker {
             const NAME: &'static str = #name;
             const SHAPE: #shape_ty = #shape;
+            const SPEC: &'static #descriptor_ty = &#module::#spec_const;
             #input
             #output
             #error
@@ -205,9 +214,6 @@ fn marker_impls(
         .then(|| {
             syn::parse2::<ItemConst>(quote! {
                 const _: () = {
-                    #[allow(unused_imports)]
-                    use #module::#marker;
-
                     #op_impls
                 };
             })

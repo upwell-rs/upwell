@@ -13,6 +13,7 @@
 //! `Payload<T>` / `Streaming<T>` / `ResponseError` — so the protocol resolves the types; the
 //! framework owns the (non-trivial, agnostic) assembly of the call signature and body.
 
+mod builder;
 mod form;
 mod generate;
 mod method;

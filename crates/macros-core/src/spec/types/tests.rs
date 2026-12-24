@@ -1,14 +1,17 @@
 use quote::quote;
+use syn::parse_quote;
 
 use super::*;
 
 #[test]
 fn an_owned_type_becomes_an_associated_type() {
-    for ty in [
-        quote!(()),
-        quote!((RecordTx, &'static str)),
-        quote!(Cow<'static, [u8]>),
-    ] {
+    let types: [Type; 3] = [
+        parse_quote!(()),
+        parse_quote!((RecordTx, &'static str)),
+        parse_quote!(Cow<'static, [u8]>),
+    ];
+
+    for ty in types {
         let item = associated_type("Input", &ty).expect("the type is owned");
 
         assert_eq!(item.to_string(), quote!(type Input = #ty;).to_string());
@@ -17,21 +20,18 @@ fn an_owned_type_becomes_an_associated_type() {
 
 #[test]
 fn a_borrowing_type_is_rejected() {
-    for ty in [
-        quote!((&str,)),
-        quote!(&'a str),
-        quote!(&'_ str),
-        quote!(Cow<'a, str>),
-        quote!(Vec<Option<&u8>>),
-        quote!(Box<dyn Display + 'a>),
-    ] {
+    let types: [Type; 6] = [
+        parse_quote!((&str,)),
+        parse_quote!(&'a str),
+        parse_quote!(&'_ str),
+        parse_quote!(Cow<'a, str>),
+        parse_quote!(Vec<Option<&u8>>),
+        parse_quote!(Box<dyn Display + 'a>),
+    ];
+
+    for ty in types {
         let error = associated_type("Input", &ty).expect_err("the type borrows");
 
         assert_eq!(error.to_string(), BORROWED_TYPE);
     }
-}
-
-#[test]
-fn tokens_that_are_no_type_are_rejected() {
-    assert!(associated_type("Input", &quote!(let)).is_err());
 }

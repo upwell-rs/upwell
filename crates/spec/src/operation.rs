@@ -1,6 +1,6 @@
 //! The trait one operation of a spec implements.
 
-use crate::Shape;
+use crate::{Shape, SpecDescriptor};
 
 #[cfg(test)]
 mod tests;
@@ -14,6 +14,8 @@ pub trait Operation: 'static {
     const NAME: &'static str;
     /// The operation's call shape.
     const SHAPE: Shape;
+    /// The spec the operation belongs to.
+    const SPEC: &'static SpecDescriptor;
     /// The request type.
     type Input;
     /// The response type.

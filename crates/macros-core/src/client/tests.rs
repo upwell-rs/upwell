@@ -7,27 +7,12 @@ use crate::paths::Paths;
 
 /// A client method whose fields are all at their simplest.
 pub(crate) fn record_client() -> ClientMethod {
-    ClientMethod {
-        ident: parse_quote!(record),
-        path: "Ledger.record".into(),
-        capability: Capability::Unary,
-        request: None,
-        encode_as: None,
-        req_item: None,
-        resp_item: None,
-        response: parse_quote!(()),
-        error_ty: None,
-        extra_args: Vec::new(),
-        request_envelope: None,
-        request_builder: None,
-        response_envelope: None,
-        response_mapper: None,
-        override_bounds: None,
-        override_ret: None,
-        override_body: None,
-        trailing_args: Vec::new(),
-        attrs: Vec::new(),
-    }
+    ClientMethod::new(
+        parse_quote!(record),
+        "Ledger.record",
+        Capability::Unary,
+        parse_quote!(()),
+    )
 }
 
 /// The block of `methods` for the client type `LedgerClient` of the form `form`, as text.
@@ -185,4 +170,65 @@ fn a_body_the_protocol_overrides_is_kept_in_both_forms() {
 
     assert!(block(&methods, ClientForm::Field).contains(&body));
     assert!(block(&methods, ClientForm::Holder).contains(&body));
+}
+
+#[test]
+fn every_setter_sets_its_field() {
+    let method = record_client()
+        .with_request(parse_quote!(Req))
+        .with_encode_as(quote!(Json<Req>))
+        .with_req_item(parse_quote!(ReqItem))
+        .with_resp_item(parse_quote!(RespItem))
+        .with_error_ty(quote!(Fault))
+        .with_extra_args(vec![(parse_quote!(id), quote!(u32))])
+        .with_request_envelope(quote!(Envelope))
+        .with_request_builder(quote!(build(request)))
+        .with_response_envelope(quote!(Answer))
+        .with_response_mapper(quote!(Answer::from))
+        .with_override_bounds(quote!(C: Special))
+        .with_override_ret(quote!(Special))
+        .with_override_body(quote!(special()))
+        .with_trailing_args(vec![(parse_quote!(headers), quote!(Headers))])
+        .with_attrs(vec![quote!(#[inline])]);
+    let types = [method.request, method.req_item, method.resp_item];
+    let tokens = [
+        method.encode_as,
+        method.error_ty,
+        method.request_envelope,
+        method.request_builder,
+        method.response_envelope,
+        method.response_mapper,
+        method.override_bounds,
+        method.override_ret,
+        method.override_body,
+    ];
+    let args = [method.extra_args, method.trailing_args]
+        .concat()
+        .into_iter()
+        .map(|(name, ty)| quote!(#name: #ty).to_string());
+
+    assert_eq!(
+        types.map(|ty| quote!(#ty).to_string()),
+        ["Req", "ReqItem", "RespItem"]
+    );
+    assert_eq!(
+        tokens.map(|tokens| quote!(#tokens).to_string()),
+        [
+            quote!(Json<Req>),
+            quote!(Fault),
+            quote!(Envelope),
+            quote!(build(request)),
+            quote!(Answer),
+            quote!(Answer::from),
+            quote!(C: Special),
+            quote!(Special),
+            quote!(special()),
+        ]
+        .map(|tokens| tokens.to_string())
+    );
+    assert_eq!(
+        args.collect::<Vec<_>>(),
+        [quote!(id: u32), quote!(headers: Headers)].map(|arg| arg.to_string())
+    );
+    assert_eq!(method.attrs.len(), 1);
 }

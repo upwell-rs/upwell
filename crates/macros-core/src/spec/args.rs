@@ -16,16 +16,7 @@ use crate::paths::Paths;
 mod tests;
 
 /// The common spec-macro keys, for the "unknown argument" diagnostic.
-const SPEC_KEYS: &[&str] = &[
-    "id",
-    "version",
-    "name",
-    "ops",
-    "default_codec",
-    "extends",
-    "upwell",
-    "crate",
-];
+const SPEC_KEYS: &[&str] = &["id", "version", "name", "ops", "extends", "upwell", "crate"];
 
 /// The base arguments of a spec macro: the common keys plus the extension `Ext`, which
 /// contributes its own. All common keys are optional. Any other key is delegated to the
@@ -41,8 +32,6 @@ pub struct SpecArgs<Ext = NoExt> {
     pub name: Option<LitStr>,
     /// The name of the generated operation-marker module (`ops = ident`).
     pub ops: Option<Ident>,
-    /// The codec the spec uses by default (`default_codec = path`).
-    pub default_codec: Option<syn::Path>,
     /// The supertraits that are specs themselves (`extends(A, B)`).
     ///
     /// The client of the spec `path::A` is named as `path::AClient`. A spec that is imported under
@@ -77,7 +66,6 @@ impl<Ext: ParseKeyed> Parse for SpecArgs<Ext> {
                 "version" => set_once(&mut args.version, &key, parse_value(input)?)?,
                 "name" => set_once(&mut args.name, &key, parse_value(input)?)?,
                 "ops" => set_once(&mut args.ops, &key, parse_value(input)?)?,
-                "default_codec" => set_once(&mut args.default_codec, &key, parse_value(input)?)?,
                 "extends" => set_once(&mut extends, &key, parse_extends(input)?)?,
                 "upwell" => set_once(&mut args.upwell, &key, parse_value(input)?)?,
                 "crate" => set_once(&mut args.krate, &key, parse_value(input)?)?,

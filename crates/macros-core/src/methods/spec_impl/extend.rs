@@ -66,7 +66,8 @@ pub trait ParseSpecImpl: Default {
 /// `impl Future<Output = ..> + Send`: with an `async fn` the compiler looks inside the future and
 /// rejects a trait object such as `Arc<dyn Trait>`, because it no longer knows it is `'static`.
 pub struct ContextResolution {
-    /// Resolves the value from the call context, the variable `cx`, a `&mut` to
+    /// Resolves the value from the call context, the variable that
+    /// [`call_context_ident`](crate::spec::call_context_ident) names, a `&mut` to
     /// [`SpecImplProtocol::call_context`]. It reads no ambient state.
     ///
     /// It yields the value and not a `Result`, since the bridge returns what the operation

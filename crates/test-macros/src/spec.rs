@@ -3,19 +3,28 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::ext::IdentExt as _;
+use syn::parse::ParseStream;
 use syn::{
-    Expr, FnArg, Ident, ItemTrait, Meta, PatType, Signature, TraitItemFn, Type, parse_quote,
+    Expr, FnArg, Ident, ItemTrait, LitStr, Meta, PatType, Path, Signature, Token, TraitItemFn,
+    Type, parse_quote,
 };
 use upwell_macros_core::attr::{output_type, result_type_args};
 use upwell_macros_core::client::{Capability, ClientMethod};
 use upwell_macros_core::extend::ParseKeyed;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{
-    ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape, bridge_ident, marker_ident,
+    OpTypes, ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape, bridge_ident,
+    call_context_ident,
 };
 
 /// The attribute that gives an operation a dispatch.
 const AUDITED: &str = "audited";
+
+/// The attribute of an operation that no client calls.
+const SERVER_ONLY: &str = "server_only";
+
+/// The spec argument that names the service in the paths clients call.
+const SERVICE: &str = "service";
 
 /// The test protocol's spec extension: it claims every `async fn` as a unary operation.
 ///
@@ -24,17 +33,39 @@ const AUDITED: &str = "audited";
 ///
 /// `#[shape(..)]` on an operation, with a variant of [`SpecShape`], describes it with another
 /// shape. It is still routed and called as a unary operation.
+///
+/// A `#[server_only]` operation has no client method.
+///
+/// Clients call an operation at `<service>.<operation>`, where the service is the argument
+/// `service = ".."` or the trait's name.
 #[derive(Default)]
-pub struct TestSpec;
+pub struct TestSpec {
+    service: Option<LitStr>,
+}
 
 impl ToTokens for TestSpec {
     fn to_tokens(&self, _tokens: &mut TokenStream) {}
 }
 
-impl ParseKeyed for TestSpec {}
+impl ParseKeyed for TestSpec {
+    fn parse_keyed(&mut self, key: &Ident, input: ParseStream) -> syn::Result<bool> {
+        if key != SERVICE {
+            return Ok(false);
+        }
+
+        input.parse::<Token![=]>()?;
+        self.service = Some(input.parse()?);
+
+        Ok(true)
+    }
+
+    fn expected_keys() -> &'static [&'static str] {
+        &[SERVICE]
+    }
+}
 
 impl ParseSpecMethod for TestSpec {
-    fn spec_context(&self, _item: &ItemTrait, paths: &Paths) -> syn::Result<SpecProtocol> {
+    fn spec_context(&mut self, _item: &ItemTrait, paths: &Paths) -> syn::Result<SpecProtocol> {
         let call = paths.plugin("TestSpecCall");
         let routes = paths.plugin("TestRoutes");
 
@@ -55,34 +86,62 @@ impl ParseSpecMethod for TestSpec {
         }
 
         let shape = take_shape(method)?;
-        let marker = marker_ident(&method.sig.ident)?;
+        let server_only = take_attribute(method, SERVER_ONLY);
         let dispatch = take_dispatch(method, cx)?;
-        let types = OpTypes::of(&method.sig);
-        let OpTypes {
-            params,
-            output,
-            error,
-            ..
-        } = &types;
-        let client = client_method(&method.sig, &types, cx);
-        let path = &client.path;
-        let route = route(&method.sig, &types, path, cx);
-        let op_impls = quote! {
-            #[allow(dead_code)]
-            impl #marker {
-                pub const PATH: &'static str = #path;
-            }
-        };
-        let op = SpecOp::new(client, shape)
-            .with_op_impls(op_impls)
-            .with_input(quote!((#(#params,)*)))
-            .with_output(quote!(#output))
-            .with_error(quote!(#error))
+        let carried = Carried::of(&method.sig);
+        let path = self.path(&method.sig.ident, cx);
+        let op = SpecOp::new(shape, carried.op_types())
+            .with_op_impls(marker_impl(&path, &cx.marker_path(&method.sig.ident)?))
             .with_dispatch(dispatch.unwrap_or_default())
-            .with_route(route);
+            .with_route(route(&method.sig, &carried, &path, cx));
 
-        Ok(Some(op))
+        if server_only {
+            return Ok(Some(op));
+        }
+
+        Ok(Some(op.with_client(client_method(
+            &method.sig,
+            &carried,
+            path,
+        ))))
     }
+}
+
+impl TestSpec {
+    /// The path clients call the operation `op` at.
+    fn path(&self, op: &Ident, cx: &SpecContext) -> String {
+        let service = self
+            .service
+            .as_ref()
+            .map_or_else(|| cx.trait_ident.to_string(), LitStr::value);
+
+        format!("{service}.{}", op.unraw())
+    }
+}
+
+/// The impl on the marker of the operation called at `path`. Its tokens use the prelude by bare
+/// name, as those of a protocol may.
+fn marker_impl(path: &str, marker: &Path) -> TokenStream {
+    quote! {
+        #[allow(dead_code)]
+        impl #marker {
+            pub const PATH: &'static str = #path;
+
+            /// The path, as a lookup of a `T` that can be sent gives it.
+            pub fn path_for<T: Send>(_: &T) -> Option<Result<&'static str, String>> {
+                Some(Ok(#path))
+            }
+        }
+    }
+}
+
+/// Strips the attribute `name` of `method`, and says whether there was one.
+fn take_attribute(method: &mut TraitItemFn, name: &str) -> bool {
+    let before = method.attrs.len();
+
+    method.attrs.retain(|attr| !attr.path().is_ident(name));
+
+    method.attrs.len() < before
 }
 
 /// Strips the `#[audited]` attribute of `method` and returns the dispatch it stands for.
@@ -94,6 +153,7 @@ fn take_dispatch(method: &mut TraitItemFn, cx: &SpecContext) -> syn::Result<Opti
     let Some(attr) = audited.map(|index| method.attrs.remove(index)) else {
         return Ok(None);
     };
+    let call = call_context_ident();
     let trait_ident = &cx.trait_ident;
     let ident = &method.sig.ident;
     let name = ident.unraw().to_string();
@@ -111,14 +171,14 @@ fn take_dispatch(method: &mut TraitItemFn, cx: &SpecContext) -> syn::Result<Opti
 
     let Some(answer) = answer else {
         return Ok(Some(quote! {
-            cx.audit(::std::format!("{}{:?}", #name, (#(&#params,)*))).await;
+            #call.audit(::std::format!("{}{:?}", #name, (#(&#params,)*))).await;
 
             <Self as #trait_ident>::#ident(self #(, #params)*).await
         }));
     };
 
     Ok(Some(quote! {
-        cx.audit(::std::string::String::from(#name)).await;
+        #call.audit(::std::string::String::from(#name)).await;
 
         #answer
     }))
@@ -154,14 +214,14 @@ fn take_shape(method: &mut TraitItemFn) -> syn::Result<SpecShape> {
 }
 
 /// The types an operation carries, read from its signature.
-struct OpTypes<'a> {
+struct Carried<'a> {
     params: Vec<&'a Type>,
     output: Type,
     error: Type,
     fallible: bool,
 }
 
-impl<'a> OpTypes<'a> {
+impl<'a> Carried<'a> {
     /// The parameter types of `sig`, and the two sides of its result. An operation that does not
     /// return a `Result<T, E>` cannot fail.
     fn of(sig: &'a Signature) -> Self {
@@ -188,22 +248,34 @@ impl<'a> OpTypes<'a> {
             fallible: false,
         }
     }
+
+    /// The types as the marker of the operation has them, with the parameters as one tuple.
+    fn op_types(&self) -> OpTypes {
+        OpTypes::new(self.input(), self.output.clone(), self.error.clone())
+    }
+
+    /// The tuple of the parameter types, which a client sends.
+    fn input(&self) -> Type {
+        let params = &self.params;
+
+        parse_quote!((#(#params,)*))
+    }
 }
 
 /// The operation's route: it takes the parameters out of the message, calls the bridge and
 /// answers with a `Result`, also for an operation that cannot fail. Clients call it at `path`.
-fn route(sig: &Signature, types: &OpTypes<'_>, path: &str, cx: &SpecContext) -> TokenStream {
+fn route(sig: &Signature, carried: &Carried<'_>, path: &str, cx: &SpecContext) -> TokenStream {
     let op_route = cx.paths.plugin("TestOpRoute");
     let message = cx.paths.plugin("TestMessage");
     let trait_ident = &cx.trait_ident;
     let name = sig.ident.unraw().to_string();
     let bridge = bridge_ident(&sig.ident);
-    let OpTypes {
+    let Carried {
         params,
         output,
         error,
         fallible,
-    } = types;
+    } = carried;
     let args: Vec<_> = (0..params.len())
         .map(|index| format_ident!("arg{index}"))
         .collect();
@@ -226,34 +298,16 @@ fn route(sig: &Signature, types: &OpTypes<'_>, path: &str, cx: &SpecContext) -> 
     }
 }
 
-/// The client method of the operation: it sends the parameters as one tuple.
-fn client_method(sig: &Signature, types: &OpTypes<'_>, cx: &SpecContext) -> ClientMethod {
-    let OpTypes {
-        params,
-        output,
-        error,
-        ..
-    } = types;
+/// The client method of the operation called at `path`: it sends the parameters as one tuple.
+fn client_method(sig: &Signature, carried: &Carried<'_>, path: String) -> ClientMethod {
+    let error = &carried.error;
 
-    ClientMethod {
-        ident: sig.ident.clone(),
-        path: format!("{}.{}", cx.trait_ident, sig.ident.unraw()),
-        capability: Capability::Unary,
-        request: Some(parse_quote!((#(#params,)*))),
-        encode_as: None,
-        req_item: None,
-        resp_item: None,
-        response: output.clone(),
-        error_ty: Some(quote!(#error)),
-        extra_args: Vec::new(),
-        request_envelope: None,
-        request_builder: None,
-        response_envelope: None,
-        response_mapper: None,
-        override_bounds: None,
-        override_ret: None,
-        override_body: None,
-        trailing_args: Vec::new(),
-        attrs: Vec::new(),
-    }
+    ClientMethod::new(
+        sig.ident.clone(),
+        path,
+        Capability::Unary,
+        carried.output.clone(),
+    )
+    .with_request(carried.input())
+    .with_error_ty(quote!(#error))
 }

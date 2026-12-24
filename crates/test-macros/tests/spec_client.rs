@@ -1,12 +1,13 @@
 //! The client of a spec, through the test protocol's `#[test_spec]`: the calls it makes over a
 //! transport, the clients of the specs it extends and the transports that can carry an operation.
 
+use std::convert::Infallible;
 use std::sync::Arc;
 
 use health::{HealthApi as Probe, HealthApiClient as ProbeClient};
 use upwell::spec::{CallableWith, Operation};
-use upwell_test_macros::test_spec;
-use upwell_test_utils::protocol::spec::TestTransport;
+use upwell_test_macros::{test_handlers, test_spec};
+use upwell_test_utils::protocol::spec::{TestTransport, with_call};
 
 /// The error of a ledger.
 #[derive(Debug)]
@@ -43,6 +44,31 @@ pub trait AdminApi: AuditApi + Probe {
     async fn restart(&self);
 }
 
+/// A spec with its own service name and an operation that no client calls.
+#[test_spec(service = "store")]
+pub trait StoreApi {
+    /// Reads a value.
+    async fn read(&self) -> u32;
+
+    /// Compacts the store.
+    #[server_only]
+    async fn compact(&self) -> u32;
+}
+
+/// A store with a fixed value.
+struct Store;
+
+#[test_handlers]
+impl StoreApi for Store {
+    async fn read(&self) -> u32 {
+        7
+    }
+
+    async fn compact(&self) -> u32 {
+        3
+    }
+}
+
 /// A spec with a type that has the usual name of a holder's type parameter.
 pub mod holder {
     use upwell_test_macros::test_spec;
@@ -72,6 +98,28 @@ impl<T> NotClone<()> for T {}
 
 impl<T: Clone> NotClone<u8> for T {}
 
+/// Is implemented twice for an operation that is callable over the test transport, which leaves `_`
+/// in `NotCallable<_>` open.
+trait NotCallable<Reason> {
+    /// Compiles only for an operation that is not callable.
+    fn assert() {}
+}
+
+impl<T> NotCallable<()> for T {}
+
+impl<T: CallableWith<TestTransport>> NotCallable<u8> for T {}
+
+/// Has the name of a server-only operation, so a call reaches it only when the client has no
+/// method of that name.
+trait NoClientMethod {
+    /// Stands for the absent client method.
+    fn compact(&self) -> &'static str {
+        "absent"
+    }
+}
+
+impl<C> NoClientMethod for StoreApiClient<C> {}
+
 /// The name of the operation, for any transport that can carry it.
 fn carried_name<C>() -> &'static str
 where
@@ -83,6 +131,43 @@ where
 #[test]
 fn an_operation_is_callable_with_a_transport_that_has_its_capability() {
     assert_eq!(carried_name::<TestTransport>(), "record");
+}
+
+#[tokio::test]
+async fn an_operation_without_a_client_has_no_client_method() {
+    let client = StoreApiClient::new(TestTransport::new());
+    let ops = store_api::SPEC.ops.iter().map(|op| op.name);
+    let route = <Store as StoreApi>::__UPWELL_ROUTES
+        .iter()
+        .find(|route| route.name() == store_api::Compact::NAME)
+        .expect("the operation has a route");
+
+    <store_api::Compact as NotCallable<_>>::assert();
+
+    with_call("server-only", async |mut call| {
+        let answer = route
+            .call::<_, u32, Infallible>(&Store, &mut call, ())
+            .await;
+
+        assert_eq!(answer, Ok(Ok(3)));
+    })
+    .await;
+
+    assert_eq!(client.compact(), "absent");
+    assert_eq!(ops.collect::<Vec<_>>(), ["read", "compact"]);
+}
+
+#[tokio::test]
+async fn an_argument_of_the_protocol_reaches_its_operations() {
+    let client = StoreApiClient::new(TestTransport::new());
+
+    client.transport().reply(7_u32);
+
+    let value = client.read(()).await;
+    let (path, _) = client.transport().take_sent().expect("the call was sent");
+
+    assert_eq!(value.expect("a reply is queued"), 7);
+    assert_eq!(path, "store.read");
 }
 
 #[tokio::test]

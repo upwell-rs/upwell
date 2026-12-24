@@ -12,7 +12,8 @@ lives here as an ordinary library. It owns the base expansions for `#[component]
 the named `app!` application macro, plus the building blocks the
 expansions share: attribute parsing (`attr`), the `scope = ..` argument with its scope lists
 (`scopes::ScopeList`, shared by `#[component]` and `#[init]`), the extension seams (`extend` — `ParseKeyed`,
-`ParseItem`, `ParseMethod`, `ComponentExt`), the spec seams (`spec::ParseSpecMethod` for `#[spec]` traits,
+`ParseItem`, `ParseMethod`, `ComponentExt`), the spec seams (`spec::ParseSpecMethod` for `#[spec]` traits, whose operations
+`spec::SpecOp`, `spec::OpTypes` and `client::ClientMethod` describe,
 `methods::ParseSpecImpl` for `impl Spec for T`, with `methods::ContextParam` and
 `methods::ContextResolution` for its context parameters), crate-path resolution (`paths::Paths`), field-injection
 (`inject`), hooks (`hook`), the DI assertions (`di`), provider wiring (`provide`), client generation
