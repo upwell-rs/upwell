@@ -586,7 +586,7 @@ None.
     `lookup::<T, FixtureDescriptor>()` gives exactly the two; a second component's entries do
     not appear; without `tooling` the macro expansion contains no catalog item (expansion test);
     done when: the task's done-when passes
-- [ ] **T6 — `#[handlers] impl Spec for T`: plain impls and registration** (#219; GENERAL-16,
+- [x] **T6 — `#[handlers] impl Spec for T`: plain impls and registration** (#219; GENERAL-16,
   `CLAUDE.md`: code organization) — tier: senior; depends on: T5; files:
   `crates/di/src/descriptors/spec_impl.rs`, `crates/di/src/descriptors/mod.rs`, `crates/di/Cargo.toml`,
   `crates/macros-core/src/methods/{mod.rs,factory.rs}`,
