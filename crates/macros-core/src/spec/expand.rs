@@ -10,8 +10,9 @@ use crate::paths::Paths;
 
 use super::descriptor::SpecIdentity;
 use super::operation::ClaimedOp;
+use super::ops::ModuleNames;
 use super::{ParseSpecMethod, SpecArgs, SpecContext, SpecProtocol};
-use super::{bridge, lower, names, ops, supertraits};
+use super::{bridge, client, features, lower, names, ops, supertraits};
 
 #[cfg(test)]
 mod tests;
@@ -28,6 +29,25 @@ mod tests;
 /// `SPEC`, and a hidden constant with the trait's name through which `extends(..)` of another
 /// spec reaches that descriptor.
 ///
+/// The client `<Trait>Client<C>` comes beside the trait too, with a method per operation and a
+/// `CallableWith` impl per marker. `C` is the transport. A second parameter, which defaults to `C`,
+/// is what the client holds it through.
+///
+/// For every spec `path::HealthApi` of `extends(..)`, the client has a method named by the last
+/// segment of the path in snake case, `health_api()`, that gives `path::HealthApiClient` over the
+/// same transport, borrowed. The client type is found by its name beside the written path, so a
+/// spec that is imported under another name needs its client imported under the matching one:
+/// `use path::{HealthApi as Probe, HealthApiClient as ProbeClient};` for `extends(Probe)`.
+///
+/// A client that an accessor gave hands on its borrow of the transport, so the client its own
+/// accessor returns does not borrow it. Only a client that holds its transport as `C` or as `&C`
+/// has accessors.
+///
+/// The client items are compiled only with the `client` feature of the crate that writes the
+/// spec, and the registration constant and the call bridges only with its `server` feature. The
+/// features of the macro crate have no part in it. A crate that does not declare both features
+/// gets an error that names the missing one.
+///
 /// The request, response and error types of an operation become the associated types of its
 /// marker's `Operation` impl, so they must be at least as visible as the trait, borrow nothing
 /// and not use `Self`.
@@ -38,8 +58,10 @@ mod tests;
 /// operation, when the trait is generic, when `extends(..)` names a path that is not a
 /// supertrait, when the protocol's registration constant would take the descriptor's name, when
 /// an operation or the trait gives no name for a marker or for the module or a name that is
-/// taken, when two operations give the same marker name, or when a type the protocol hands in
-/// borrows. Tokens of the protocol that do not parse are an error as well.
+/// taken, when two operations give the same marker name, when an operation takes the name of a
+/// method every client has or of an extended spec's accessor, when an extended spec gives no name
+/// for its accessor or a name that is taken, or when a type the protocol hands in borrows. Tokens
+/// of the protocol that do not parse are an error as well.
 pub fn expand<Ext>(
     mut args: SpecArgs<Ext>,
     mut item: ItemTrait,
@@ -59,12 +81,15 @@ where
     supertraits::check_extends(&identity.extends, &item)?;
 
     let claimed = claim_methods(&mut args.ext, &mut item, &cx)?;
-    let beside = ops::items(&item, &module, &identity, &claimed, &cx)?;
+    let names = ModuleNames::new(&item, &module, &claimed, &cx)?;
+    let feature_check = features::declaration_check(&item.ident, &names.spec_cfgs);
+    let module_items = ops::items(&item, &names, &identity, &claimed, &cx)?;
+    let client_items = client::items(&item, &names, &identity.extends, &claimed, &args.ext, &cx)?;
 
     supertraits::add_required(&mut item);
     bridge::add_items(&mut item, descriptor, claimed, &cx)?;
 
-    Ok(quote!(#item #beside))
+    Ok(quote!(#item #feature_check #module_items #client_items))
 }
 
 /// What the protocol is told about the trait while it parses the methods.

@@ -21,6 +21,8 @@ pub(super) struct ClaimedOp {
     pub(super) sig: Signature,
     /// What the lowering read from the signature.
     pub(super) lowered: Lowered,
+    /// The method's `#[doc]` attributes, which its client method repeats.
+    pub(super) docs: Vec<Attribute>,
     /// The method's `#[cfg]` attributes, which every item generated for it repeats.
     pub(super) cfgs: Vec<Attribute>,
     /// The protocol's description.
@@ -31,11 +33,13 @@ impl ClaimedOp {
     /// Records the lowered `method`, from which the lowering read `lowered`, as the
     /// operation `op`.
     pub(super) fn new(method: &TraitItemFn, lowered: Lowered, op: SpecOp) -> Self {
+        let docs = attrs_named(&method.attrs, "doc");
         let cfgs = attrs_named(&method.attrs, "cfg");
 
         Self {
             sig: method.sig.clone(),
             lowered,
+            docs,
             cfgs,
             op,
         }

@@ -1,0 +1,19 @@
+# A spec crate outside the workspace, so that each of its features is built alone.
+[package]
+name = "spec-crate"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["server", "client"]
+server = ["dep:upwell-test-utils"]
+client = []
+
+[dependencies]
+upwell = { path = "../../..", default-features = false }
+upwell-test-macros = { path = "../../../crates/test-macros" }
+# The runtime half of the test protocol, which only the server items of a spec name.
+upwell-test-utils = { path = "../../../crates/test-utils", features = ["app"], optional = true }
+
+[workspace]

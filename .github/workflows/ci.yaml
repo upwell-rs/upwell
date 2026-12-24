@@ -504,6 +504,18 @@ jobs:
       - name: Check upwell-spec for wasm32
         if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
         run: cargo check -p upwell-spec --target wasm32-unknown-unknown --locked
+      # A spec crate of its own, outside the workspace: each half of a spec must build alone.
+      - name: Check a spec crate client-only, server-only and client-only for wasm32
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        working-directory: tests/fixtures/spec-crate
+        run: |
+          cargo check --no-default-features --features client
+          cargo check --no-default-features --features server
+          cargo check --no-default-features --features client --target wasm32-unknown-unknown
+      # The spec tests that need neither half must also pass without the features.
+      - name: Test upwell-test-macros without the spec features
+        if: ${{ !startsWith(github.head_ref, 'release-plz-') }}
+        run: cargo test -p upwell-test-macros --no-default-features --locked
 
   # Advisories, licences, banned crates and sources, per `deny.toml`.
   deny:

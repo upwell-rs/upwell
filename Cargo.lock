@@ -3492,7 +3492,11 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+ "tokio",
+ "trybuild",
+ "upwell",
  "upwell-macros-core",
+ "upwell-test-utils",
 ]
 
 [[package]]
@@ -3504,6 +3508,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "upwell-app",
+ "upwell-client",
  "upwell-config",
  "upwell-core",
  "upwell-di",

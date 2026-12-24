@@ -15,6 +15,7 @@ doctest = false
 default = ["app"]
 app = [
     "dep:upwell-app",
+    "dep:upwell-client",
     "dep:upwell-config",
     "dep:upwell-core",
     "dep:upwell-di",
@@ -24,6 +25,7 @@ app = [
 [dependencies]
 command-group = { workspace = true }
 upwell-app = { workspace = true, optional = true }
+upwell-client = { workspace = true, optional = true }
 upwell-config = { workspace = true, optional = true }
 upwell-core = { workspace = true, optional = true }
 upwell-di = { workspace = true, optional = true }

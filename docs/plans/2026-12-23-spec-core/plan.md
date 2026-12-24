@@ -516,13 +516,13 @@ None.
   a provided op, `ops = ledger_ops`; `tests/spec_ops.rs` asserts `NAME`, `SHAPE`, the associated
   types (through a generic fn bounded on them) and every `SPEC` field including `extends`, and
   that a marker's `Input` has no serde impl; trybuild `ops_collision`
-- [ ] **T4 — Clients, `CallableWith` and feature gating** (#230; GENERAL-16, RUST-13) —
+- [x] **T4 — Clients, `CallableWith` and feature gating** (#230; GENERAL-16, RUST-13) —
   done when: `cargo nextest run --workspace --all-features --locked --no-fail-fast` passes apart
   from the known fish test, and in `tests/fixtures/spec-crate`
   `cargo check --no-default-features --features client`,
   `cargo check --no-default-features --features server` and
   `cargo check --no-default-features --features client --target wasm32-unknown-unknown` pass
-  - [ ] **T4.1 — `&C` forwarding impls in `upwell-client`** — tier: standard; depends on: T3;
+  - [x] **T4.1 — `&C` forwarding impls in `upwell-client`** — tier: standard; depends on: T3;
     files: `crates/client/src/forward.rs`, `crates/client/src/forward/tests.rs`,
     `crates/client/src/lib.rs`; adds: `impl<C: Transport + ?Sized> Transport for &C`, and the same
     for `Unary`, `ServerStreaming`, `ClientStreaming`, `BidiStreaming`, `Encodes<T>` and
@@ -530,7 +530,7 @@ None.
     transport called through `&C` sees the same path and request as through `C`, per capability;
     done when: `cargo nextest run -p upwell-client --all-features --locked` and
     `cargo check -p upwell-client --target wasm32-unknown-unknown --locked` pass
-  - [ ] **T4.2 — Client, `CallableWith` and gates in `spec::expand`** — tier: senior; depends on: T3;
+  - [x] **T4.2 — Client, `CallableWith` and gates in `spec::expand`** — tier: senior; depends on: T3;
     files: `crates/macros-core/src/spec/{client.rs,features.rs,expand.rs}` with sibling `tests.rs`,
     `crates/macros-core/src/client.rs`; adds: `pub fn client_method_bounds(m: &ClientMethod, paths: &Paths) -> TokenStream`
     in `client.rs`, the client struct with `new` and `transport`, the methods through
@@ -539,7 +539,7 @@ None.
     gating"; done when: `cargo nextest run -p upwell-macros-core --all-features --locked` passes.
     Senior because the gates interact with the macro crate's own `client` feature
     (`generate_client` returns nothing without it) and the missing-feature mechanism is chosen here.
-  - [ ] **T4.3 — In-memory transport, fixture crate and tests** — tier: standard; depends on: T4.1,
+  - [x] **T4.3 — In-memory transport, fixture crate and tests** — tier: standard; depends on: T4.1,
     T4.2; files: `crates/test-utils/src/protocol/spec/transport.rs`, `crates/test-macros/src/spec.rs`,
     `tests/fixtures/spec-crate/**`, `tests/spec_client.rs`, `tests/ui.rs`, `tests/ui/spec/*`,
     `.github/workflows/ci.yaml`, `Cargo.toml`; adds: `TestTransport` implementing `Transport` and
@@ -671,3 +671,57 @@ None.
   expression in the child's `SPEC`: `.extends(&[path::HealthApi])`. The trait's `__UPWELL_SPEC`
   points at the module's `SPEC`. A spec trait's name is thereby taken in the value namespace of
   its module too.
+- **T3 gate (feat/spec/229/ops), changes to the seam and to what a spec accepts.**
+  - `SpecProtocol::op_trait` and `with_op_trait` are removed (owner's Q48, left to the lead): no
+    code read them. A protocol with a trait for its markers implements it through
+    `SpecOp::with_op_impls`.
+  - The module's `SPEC` names no `upwell` path. The module declares a hidden
+    `trait __UpwellDescribed { type Ty; const VALUE: Self::Ty; }`, implemented for the hidden
+    `__UpwellSpec` beside the spec trait, and `SPEC` is `<__UpwellSpec as __UpwellDescribed>::VALUE`.
+    `SPEC` stays a `SpecDescriptor` value. A relative or block-local `upwell = ..` root thereby works.
+  - An operation's input, output and error types may not use `Self` (also `Self::X`,
+    `<Self as T>::X`) and may not borrow (only `'static`; `fn(&str)` and `Box<dyn Fn(&str)>` are
+    refused too, stricter than rustc). They must be at least as visible as the trait; the E0446 of
+    a less visible one points at the user's type.
+  - New spanned errors: a trait whose snake-case name cannot name a module, a module that would
+    have the trait's name, a marker named `SPEC`, `__UpwellSpec` or `__UpwellDescribed`.
+  - The module and the hidden constant take the trait's visibility. Markers carry a generated
+    plain doc line, not the method's docs; `ClaimedOp::docs` is gone.
+  - Internal: `SpecIdentity::from_args(&mut SpecArgs<Ext>, &ItemTrait)` replaces `new`; new modules
+    `spec/names.rs` (`marker_ident`, `module_ident`, `markers`), `spec/scope.rs`
+    (`inner_visibility`) and `spec/types.rs` (`associated_type`); shared test fixtures
+    `ledger_context()` and `claimed(method, describe)` in `spec/extend/tests.rs`.
+- **Deferred at the T3 gate, for the issue of deferred findings:** F30 (`ops/tests.rs`: `starts_as`
+  clones a token stream it could take by value) and F31 (`ops/tests.rs`: missing blank line before
+  an `assert_eq!`).
+- **T4, the super-client accessor (owner's answer to Q50, 2026-12-24).** The `&C` forwarding impls
+  of "Supertraits" cannot be written: the capability traits bound their methods with
+  `where Self: Encodes<..> + Decodes<..>`, and a blanket `Encodes<T> for &C` overlaps the
+  `FormatTransport` impl. Step T4.1 and `crates/client/src/forward.rs` are dropped; T4.1 is ticked
+  as replaced by the following, and `upwell-client` is unchanged. The RUST-13 line of the rules
+  check now holds through `Borrow`, still without `unsafe`.
+  - A spec client is `<Trait>Client<C, H = C>(H, PhantomData<fn() -> C>)` with its methods under
+    `impl<C, H: Borrow<C>>`. `new(transport: C)` exists for `H = C` only, so `C` is inferred;
+    `transport(&self) -> &C` borrows from the holder; a hidden `__upwell_over(holder: H)` builds
+    the borrowed form.
+  - For `extends(path::HealthApi)` the client gets
+    `pub fn health_api(&self) -> path::HealthApiClient<C, &C>`. The client type is found by name
+    beside the written path, so a spec extended under another name needs its client imported
+    under the matching name (`HealthApi as Probe`, `HealthApiClient as ProbeClient`).
+  - `generate_client` keeps its output for non-spec clients (`self.0`); only the spec path uses
+    the holder (crate-private `ClientForm::{Field, Holder}`). In a spec, a protocol's
+    `override_body` and `extra_client_tokens` write `self.transport()` and
+    `impl<C, H: Borrow<C>> Client<C, H>`.
+  - An operation named `new`, `transport`, `__upwell_over` or like an accessor is a spanned error.
+  - `crates/macros-core/src/client.rs` is split into `client/{mod,method,generate,form}.rs`.
+- **T4, where the spec tests live.** The `server` and `client` gates are evaluated in the crate
+  that writes the spec, and the published `upwell` package declares neither feature. The spec
+  tests (`spec_lowering.rs`, `spec_ops.rs`, `spec_client.rs`, `ui/spec/*`) therefore live in the
+  unpublished `crates/test-macros` package, which has both features by default and
+  `required-features` on the targets that need them. Only `tests/ui/spec_features/missing_features`
+  stays in the root package, because it needs a package without the features. The new
+  `upwell-test-macros::ui` binary is treated like `upwell::ui` in `.config/nextest.toml` and
+  `just test-ui`. `upwell-test-utils` gains an optional `upwell-client` dependency under `app` for
+  `TestTransport`.
+- **T4, the missing-feature check.** The `#[deny(unexpected_cfgs)]` item works; the `Cargo.toml`
+  fallback was not needed. All gates carry the span of the trait's name.
