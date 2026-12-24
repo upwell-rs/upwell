@@ -1,12 +1,14 @@
 error[E0053]: method `record` has an incompatible type for trait
   --> tests/ui/spec_impl/wrong_type.rs:18:36
    |
+17 | impl LedgerApi for Ledger {
 18 |     async fn record(&self, amount: u64) -> u32 {
    |                                    ^^^ expected `u32`, found `u64`
    |
 note: type in trait
   --> tests/ui/spec_impl/wrong_type.rs:6:36
    |
+ 5 | trait LedgerApi {
  6 |     async fn record(&self, amount: u32) -> u32;
    |                                    ^^^
    = note: expected signature `fn(&Ledger, u32) -> impl Future<Output = u32>`
