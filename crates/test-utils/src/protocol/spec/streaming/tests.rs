@@ -1,3 +1,5 @@
+//! Tests of the streaming calls of `TestTransport`.
+
 use std::sync::Arc;
 
 use upwell_client::TransportError;
@@ -25,13 +27,6 @@ async fn responses(transport: &TestTransport) -> Result<Vec<u32>, ClientError<()
         .await
 }
 
-/// The oldest call of `transport`, whose request is an `R`.
-fn sent<R: 'static>(transport: &TestTransport) -> (String, R) {
-    let (path, request) = transport.take_sent().expect("the call was sent");
-
-    (path, request.take().expect("the request has this type"))
-}
-
 #[tokio::test]
 async fn the_replies_queued_so_far_are_the_responses() {
     let transport = answering();
@@ -40,7 +35,10 @@ async fn the_replies_queued_so_far_are_the_responses() {
 
     assert_eq!(answered.expect("the replies fit"), [1, 2]);
     assert!(afterwards.expect("an empty stream fits").is_empty());
-    assert_eq!(sent(&transport), ("Ledger.watch".to_owned(), 3_u32));
+    assert_eq!(
+        transport.take_sent_as(),
+        Some(("Ledger.watch".to_owned(), 3_u32))
+    );
 }
 
 #[tokio::test]
@@ -63,10 +61,10 @@ async fn streamed_requests_are_kept_together_and_take_one_reply() {
 
     assert_eq!(answered.expect("a reply is queued"), 1);
     assert_eq!(
-        sent(&transport),
-        ("Ledger.upload".to_owned(), vec![3_u8, 4])
+        transport.take_sent_as(),
+        Some(("Ledger.upload".to_owned(), vec![3_u8, 4]))
     );
-    assert_eq!(transport.queued_replies().len(), 1);
+    assert_eq!(responses(&transport).await.expect("a reply is left"), [2]);
 }
 
 #[tokio::test]
@@ -77,7 +75,10 @@ async fn streamed_requests_without_a_reply_are_kept() {
         .await;
 
     assert!(matches!(unanswered, Err(ClientError::ConnectionClosed)));
-    assert_eq!(sent(&transport), ("Ledger.upload".to_owned(), vec![3_u8]));
+    assert_eq!(
+        transport.take_sent_as(),
+        Some(("Ledger.upload".to_owned(), vec![3_u8]))
+    );
 }
 
 #[tokio::test]
@@ -90,8 +91,8 @@ async fn both_directions_are_streamed() {
 
     assert_eq!(answered.all().await.expect("the replies fit"), [1, 2]);
     assert_eq!(
-        sent(&transport),
-        ("Ledger.exchange".to_owned(), vec![3_u8, 4])
+        transport.take_sent_as(),
+        Some(("Ledger.exchange".to_owned(), vec![3_u8, 4]))
     );
 }
 

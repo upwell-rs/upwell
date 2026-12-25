@@ -2,7 +2,7 @@
 
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Ident, ItemTrait, TraitItem, TraitItemFn, parse_quote};
+use syn::{ItemTrait, TraitItem, TraitItemFn, parse_quote};
 
 use crate::attr::attrs_named;
 use crate::extend::ParseKeyed;
@@ -11,7 +11,7 @@ use crate::paths::Paths;
 use super::descriptor::SpecIdentity;
 use super::operation::ClaimedOp;
 use super::ops::ModuleNames;
-use super::{ParseSpecMethod, SpecArgs, SpecContext, SpecOp, SpecShape};
+use super::{ParseSpecMethod, SpecArgs, SpecContext};
 use super::{bridge, client, features, lower, names, ops, supertraits};
 
 #[cfg(test)]
@@ -174,31 +174,9 @@ fn claim_method<Ext: ParseSpecMethod>(
     let Some(op) = ext.parse_spec_method(method, cx)? else {
         return Ok(None);
     };
-
-    check_client_shape(&method.sig.ident, &op)?;
-
     let lowered = lower::lower_method(method)?;
 
+    op.check_client_shape(&method.sig.ident)?;
+
     Ok(Some(ClaimedOp::new(method, lowered, op)))
-}
-
-/// Checks that the client method of the operation `ident` calls the shape the operation has. A
-/// [`SpecShape::Message`] is the protocol's own, so any capability may carry it.
-fn check_client_shape(ident: &Ident, op: &SpecOp) -> syn::Result<()> {
-    let called = op.client.as_ref().map(|client| client.capability.into());
-
-    match called {
-        Some(called) if op.shape != SpecShape::Message && op.shape != called => {
-            Err(syn::Error::new(
-                ident.span(),
-                format!(
-                    "the operation `{ident}` has the shape `{:?}`, but its client method calls \
-                     `{called:?}`",
-                    op.shape
-                ),
-            ))
-        }
-
-        _ => Ok(()),
-    }
 }

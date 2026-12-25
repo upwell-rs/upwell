@@ -60,13 +60,6 @@ fn feed(client: &NewsApiClient<TestTransport>) -> FeedApiClient<TestTransport, &
     client.feed_api()
 }
 
-/// The oldest call of `client`, whose request is an `R`.
-fn sent<R: 'static>(client: &impl SpecClient<TestTransport>) -> (String, R) {
-    let (path, request) = client.transport().take_sent().expect("the call was sent");
-
-    (path, request.take().expect("the request has this type"))
-}
-
 /// Compiles for a value that can be sent to another thread.
 fn assert_send(_: &impl Send) {}
 
@@ -102,7 +95,10 @@ async fn an_operation_named_transport_is_a_client_method() {
     assert_eq!(transports.expect("a reply is queued"), 3);
     assert!(over.expect("a reply is queued"));
     assert_eq!(clones.expect("a reply is queued"), 4);
-    assert_eq!(sent(&client), (freight_api::Transport::PATH.to_owned(), ()));
+    assert_eq!(
+        transport.take_sent_as(),
+        Some((freight_api::Transport::PATH.to_owned(), ()))
+    );
 }
 
 #[tokio::test]
@@ -126,7 +122,10 @@ async fn an_extra_method_is_callable_on_an_accessor_client() {
     let latest = feed(&client).latest_with_tag((7,), "urgent").await;
 
     assert_eq!(latest.expect("a reply is queued"), 1);
-    assert_eq!(sent(&client), ("FeedApi.latest#urgent".to_owned(), (7_u8,)));
+    assert_eq!(
+        client.transport().take_sent_as(),
+        Some(("FeedApi.latest#urgent".to_owned(), (7_u8,)))
+    );
 }
 
 #[tokio::test]
@@ -141,13 +140,16 @@ async fn an_extra_method_of_a_streaming_operation_takes_its_trailing_argument() 
     assert!(watched.is_ok());
     assert!(exchanged.is_ok());
     assert_eq!(
-        sent(&client),
-        ("FeedApi.upload#a".to_owned(), vec![(3_u32,)])
+        client.transport().take_sent_as(),
+        Some(("FeedApi.upload#a".to_owned(), vec![(3_u32,)]))
     );
-    assert_eq!(sent(&client), ("FeedApi.watch#b".to_owned(), (7_u8,)));
     assert_eq!(
-        sent(&client),
-        ("FeedApi.exchange#c".to_owned(), vec![(4_u32,)])
+        client.transport().take_sent_as(),
+        Some(("FeedApi.watch#b".to_owned(), (7_u8,)))
+    );
+    assert_eq!(
+        client.transport().take_sent_as(),
+        Some(("FeedApi.exchange#c".to_owned(), vec![(4_u32,)]))
     );
 }
 
@@ -157,7 +159,10 @@ async fn a_server_streaming_operation_gives_a_stream_of_responses() {
     let watched = feed(&client).watch((7,)).await.expect("the call is made");
 
     assert_eq!(watched.all().await.expect("the replies fit"), [1, 2]);
-    assert_eq!(sent(&client), (feed_api::Watch::PATH.to_owned(), (7_u8,)));
+    assert_eq!(
+        client.transport().take_sent_as(),
+        Some((feed_api::Watch::PATH.to_owned(), (7_u8,)))
+    );
 }
 
 #[tokio::test]
@@ -167,8 +172,8 @@ async fn a_client_streaming_operation_takes_a_stream_of_requests() {
 
     assert_eq!(uploaded.expect("a reply is queued"), 1);
     assert_eq!(
-        sent(&client),
-        (feed_api::Upload::PATH.to_owned(), vec![(3_u32,), (4,)])
+        client.transport().take_sent_as(),
+        Some((feed_api::Upload::PATH.to_owned(), vec![(3_u32,), (4,)]))
     );
 }
 
@@ -182,8 +187,8 @@ async fn a_bidirectional_operation_streams_both_ways() {
 
     assert_eq!(exchanged.all().await.expect("the replies fit"), [1, 2]);
     assert_eq!(
-        sent(&client),
-        (feed_api::Exchange::PATH.to_owned(), vec![(3_u32,), (4,)])
+        client.transport().take_sent_as(),
+        Some((feed_api::Exchange::PATH.to_owned(), vec![(3_u32,), (4,)]))
     );
 }
 

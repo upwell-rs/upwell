@@ -18,9 +18,5 @@ pub use descriptor::{OpDescriptor, SpecDescriptor};
 pub use operation::Operation;
 pub use shape::Shape;
 
-/// What generated code names. It is no public API and changes without notice.
 #[doc(hidden)]
-pub mod __private {
-    /// Keeps [`CallableWith`](crate::CallableWith) to the impls `#[spec]` generates.
-    pub trait Sealed<C: ?Sized> {}
-}
+pub mod __private;

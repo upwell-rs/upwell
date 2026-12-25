@@ -73,35 +73,30 @@ impl TestTransport {
         self.wire().sent.pop_front()
     }
 
-    /// Keeps the request behind `ticket` as sent to `path`, and returns the ticket of the next
-    /// reply. Without a queued reply there is none.
-    fn exchange(&self, path: &str, ticket: &[u8]) -> Option<Vec<u8>> {
-        let mut wire = self.wire();
-        let request = wire.release(ticket)?;
-        let reply = wire.replies.pop_front();
-
-        wire.sent.push_back((path.to_owned(), request));
-
-        reply.map(|reply| wire.hold(reply))
+    /// [`take_sent`](Self::take_sent) for a test that knows the request is an `R`.
+    ///
+    /// # Panics
+    ///
+    /// When the request of that call is not an `R`.
+    pub fn take_sent_as<R: 'static>(&self) -> Option<(String, R)> {
+        self.take_sent()
+            .map(|(path, request)| (path, request.take().expect("the request has this type")))
     }
 
-    /// Hands the request behind `ticket` to `server` and returns the ticket of its answer.
+    /// Hands `request` to `server` and returns its answer.
     async fn dispatch<E>(
         &self,
         server: &dyn Dispatch,
         path: &str,
-        ticket: &[u8],
-    ) -> Result<Vec<u8>, ClientError<(), E>> {
-        let request = self
-            .release(ticket)
-            .map_err(|error| ClientError::Encode(error.to_string()))?;
+        request: TestMessage,
+    ) -> Result<TestMessage, ClientError<(), E>> {
         let answer = server
             .dispatch(path, request)
             .await
             .map_err(TransportError::other)?;
 
         match answer {
-            Ok(output) => Ok(self.wire().hold(output)),
+            Ok(output) => Ok(output),
             Err(error) => {
                 let body = self.wire().hold(error);
 
@@ -117,32 +112,22 @@ impl TestTransport {
             .ok_or_else(|| CodecError::bad_input("no value is held under this ticket"))
     }
 
-    /// Keeps `request` as sent to `path` by a streaming call, which only a transport that calls no
-    /// implementation carries.
-    pub(super) fn keep_streamed<E>(
+    /// Keeps `request` as sent to `path` by a streaming call and gives what `take` takes of the
+    /// queued replies, both under one lock. Only a transport that calls no implementation carries
+    /// such a call.
+    pub(super) fn exchange_streamed<T, E>(
         &self,
         path: &str,
         request: TestMessage,
-    ) -> Result<(), ClientError<(), E>> {
+        take: fn(&mut VecDeque<TestMessage>) -> T,
+    ) -> Result<T, ClientError<(), E>> {
         if self.server.is_some() {
             let error = TestDispatchError::Streaming(path.to_owned());
 
             return Err(TransportError::other(error).into());
         }
 
-        self.wire().sent.push_back((path.to_owned(), request));
-
-        Ok(())
-    }
-
-    /// Takes the next queued reply.
-    pub(super) fn next_reply(&self) -> Option<TestMessage> {
-        self.wire().replies.pop_front()
-    }
-
-    /// Takes every reply queued so far.
-    pub(super) fn queued_replies(&self) -> VecDeque<TestMessage> {
-        std::mem::take(&mut self.wire().replies)
+        Ok(self.wire().exchange(path, request, take))
     }
 
     /// The message that carries `value`.
@@ -172,6 +157,18 @@ impl TestTransport {
 }
 
 impl Wire {
+    /// Keeps `request` as sent to `path` and gives what `take` takes of the queued replies.
+    fn exchange<T>(
+        &mut self,
+        path: &str,
+        request: TestMessage,
+        take: fn(&mut VecDeque<TestMessage>) -> T,
+    ) -> T {
+        self.sent.push_back((path.to_owned(), request));
+
+        take(&mut self.replies)
+    }
+
     /// Holds `message` and returns its ticket.
     fn hold(&mut self, message: TestMessage) -> Vec<u8> {
         let ticket = self.held.len().to_le_bytes().to_vec();
@@ -217,17 +214,15 @@ impl Unary for TestTransport {
         B: Send,
         Resp: Send,
     {
-        let body = self
-            .encode(request)
-            .map_err(|error| ClientError::Encode(error.to_string()))?;
+        let request = self.message(request)?;
         let reply = match &self.server {
-            Some(server) => self.dispatch(server.as_ref(), path, &body).await?,
+            Some(server) => self.dispatch(server.as_ref(), path, request).await?,
             None => self
-                .exchange(path, &body)
+                .wire()
+                .exchange(path, request, VecDeque::pop_front)
                 .ok_or(ClientError::ConnectionClosed)?,
         };
 
-        self.decode(reply)
-            .map_err(|error| ClientError::Decode(error.to_string()))
+        self.value(reply)
     }
 }

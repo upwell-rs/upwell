@@ -119,6 +119,34 @@ fn a_new_operation_has_its_types_and_neither_client_nor_bodies() {
 }
 
 #[test]
+fn the_client_method_calls_the_shape_of_the_operation() {
+    let shapes = [
+        (SpecShape::Unary, None),
+        (SpecShape::Message, None),
+        (
+            SpecShape::Bidi,
+            Some(
+                "the operation `record` has the shape `Bidi`, but its client method calls `Unary`",
+            ),
+        ),
+    ];
+
+    for (shape, expected) in shapes {
+        let called = SpecOp::new(shape, unit_types()).with_client(record_client());
+        let uncalled = SpecOp::new(shape, unit_types());
+        let ident = parse_quote!(record);
+        let error = called.check_client_shape(&ident).err();
+
+        assert_eq!(
+            error.map(|error| error.to_string()).as_deref(),
+            expected,
+            "{shape:?}"
+        );
+        assert!(uncalled.check_client_shape(&ident).is_ok());
+    }
+}
+
+#[test]
 fn every_operation_setter_sets_its_field() {
     let op = SpecOp::new(SpecShape::Unary, unit_types())
         .with_client(record_client())

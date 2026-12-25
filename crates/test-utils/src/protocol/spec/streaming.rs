@@ -17,6 +17,7 @@ use super::transport::TestTransport;
 mod tests;
 
 /// The responses of a streaming call: the replies that were queued when it was made.
+#[must_use = "streams do nothing unless polled"]
 pub struct TestResponses<Resp, E> {
     /// Decodes the replies. It is not the transport of the call, which the stream may outlive.
     codec: TestTransport,
@@ -25,6 +26,7 @@ pub struct TestResponses<Resp, E> {
 }
 
 /// A stream of the requests `items`.
+#[must_use]
 pub fn streamed<I>(items: I) -> StreamArg<I::Item>
 where
     I: IntoIterator<IntoIter: Send + 'static>,
@@ -68,18 +70,20 @@ where
 }
 
 impl TestTransport {
-    /// Reads `requests` to their end and keeps them as sent to `path`.
-    async fn send_streamed<Req, E>(
+    /// Reads `requests` to their end, keeps them as sent to `path` and gives what `take` takes of
+    /// the queued replies.
+    async fn send_streamed<Req, T, E>(
         &self,
         path: &str,
         requests: StreamArg<Req>,
-    ) -> Result<(), ClientError<(), E>>
+        take: fn(&mut VecDeque<TestMessage>) -> T,
+    ) -> Result<T, ClientError<(), E>>
     where
         Req: Send + 'static,
     {
         let requests: Vec<Req> = requests.into_inner().collect().await;
 
-        self.keep_streamed(path, TestMessage::new(requests))
+        self.exchange_streamed(path, TestMessage::new(requests), take)
     }
 }
 
@@ -99,9 +103,10 @@ impl ServerStreaming for TestTransport {
         Req: Send,
         Resp: Send,
     {
-        self.keep_streamed(path, self.message(request)?)?;
+        let request = self.message(request)?;
+        let replies = self.exchange_streamed(path, request, std::mem::take)?;
 
-        Ok(TestResponses::new(self.queued_replies()))
+        Ok(TestResponses::new(replies))
     }
 }
 
@@ -117,9 +122,8 @@ impl ClientStreaming for TestTransport {
         Resp: Send,
         I: Into<StreamArg<Req>> + Send,
     {
-        self.send_streamed(path, requests.into()).await?;
-
-        self.next_reply()
+        self.send_streamed(path, requests.into(), VecDeque::pop_front)
+            .await?
             .ok_or(ClientError::ConnectionClosed)
             .and_then(|reply| self.value(reply))
     }
@@ -142,8 +146,10 @@ impl BidiStreaming for TestTransport {
         Resp: Send,
         I: Into<StreamArg<Req>> + Send,
     {
-        self.send_streamed(path, requests.into()).await?;
+        let replies = self
+            .send_streamed(path, requests.into(), std::mem::take)
+            .await?;
 
-        Ok(TestResponses::new(self.queued_replies()))
+        Ok(TestResponses::new(replies))
     }
 }

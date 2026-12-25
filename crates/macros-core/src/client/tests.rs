@@ -190,6 +190,56 @@ fn a_body_the_protocol_overrides_follows_the_transport_in_both_forms() {
 }
 
 #[test]
+fn a_request_builder_follows_the_transport_in_both_forms() {
+    let transport = transport_ident();
+    let methods = [ClientMethod {
+        request_builder: Some(quote!(#transport.envelope())),
+        ..record_client()
+    }];
+    let body = quote!(; #transport.unary("Ledger.record", #transport.envelope()).await).to_string();
+
+    assert!(block(&methods, ClientForm::Field).contains(&body));
+    assert!(block(&methods, ClientForm::Holder).contains(&body));
+}
+
+#[test]
+fn the_default_call_is_made_at_the_given_path_as_the_shape_takes_the_request() {
+    let transport = transport_ident();
+    let calls = [
+        (
+            Capability::Unary,
+            quote!(#transport.unary(&path, build(request)).await.map(Answer::from)),
+        ),
+        (
+            Capability::ServerStreaming,
+            quote!(#transport.server_stream(&path, request).await),
+        ),
+        (
+            Capability::ClientStreaming,
+            quote!(#transport.client_stream(&path, input).await),
+        ),
+        (
+            Capability::BidiStreaming,
+            quote!(#transport.bidi_stream(&path, input).await),
+        ),
+    ];
+
+    for (capability, expected) in calls {
+        let method = ClientMethod {
+            capability,
+            ..record_client()
+        }
+        .with_request(parse_quote!(Req))
+        .with_request_builder(quote!(build(request)))
+        .with_response_mapper(quote!(Answer::from))
+        .with_override_body(quote!(special()));
+        let call = method.default_call(&quote!(&path));
+
+        assert_eq!(call.to_string(), expected.to_string());
+    }
+}
+
+#[test]
 fn every_setter_sets_its_field() {
     let method = record_client()
         .with_request(parse_quote!(Req))

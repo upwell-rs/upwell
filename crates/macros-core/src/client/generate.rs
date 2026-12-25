@@ -36,6 +36,7 @@ pub fn generate_client(
 /// operation, in
 /// [`ParseSpecMethod::extra_client_tokens`](crate::spec::ParseSpecMethod::extra_client_tokens).
 /// They are then also on the client that an extending spec's accessor returns.
+#[must_use]
 pub fn spec_client_impl(
     client_ident: &Ident,
     methods: &[ClientMethod],
@@ -77,6 +78,7 @@ fn client_methods(
 ///
 /// The body starts by binding the transport to [`transport_ident`], so what a protocol writes in
 /// the hint is the same in both forms.
+#[must_use]
 pub fn client_method_tokens(m: &ClientMethod, form: ClientForm, paths: &Paths) -> TokenStream {
     let ident = &m.ident;
     let attrs = &m.attrs;

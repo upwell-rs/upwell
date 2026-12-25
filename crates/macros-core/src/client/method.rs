@@ -1,7 +1,7 @@
 //! The hint a protocol gives for one client method, and the method's assembly from it.
 
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{ToTokens, quote};
 use syn::{Ident, Type};
 
 use crate::paths::Paths;
@@ -77,8 +77,8 @@ pub struct ClientMethod {
     pub override_bounds: Option<TokenStream>,
     /// **Override** — replaces the method's return type. `None` uses the capability default.
     pub override_ret: Option<TokenStream>,
-    /// **Override** — replaces the method body. `None` uses the capability default
-    /// (`__upwell_transport.<call>(..)`). The framework still assembles the signature; only the body
+    /// **Override** — replaces the method body. `None` uses the capability default,
+    /// [`default_call`](Self::default_call) at [`path`](Self::path). The framework still assembles the signature; only the body
     /// is the protocol's, for a call the standard capability cannot express (e.g. byte stream +
     /// decode).
     ///
@@ -124,6 +124,38 @@ struct RequestParts {
 }
 
 impl ClientMethod {
+    /// The default body of this method with the call made at `path`: the call of its capability on
+    /// the variable [`transport_ident`], awaited, with the request as the method takes it.
+    ///
+    /// A protocol writes the [`override_body`](Self::override_body) of a sibling method with it,
+    /// such as one that calls another path and takes [`trailing_args`](Self::trailing_args).
+    #[must_use]
+    pub fn default_call(&self, path: &impl ToTokens) -> TokenStream {
+        let transport = transport_ident();
+
+        match self.capability {
+            Capability::Unary => {
+                let value = self.request_parts().value;
+                let call = self.request_builder.as_ref().unwrap_or(&value);
+                let map = self
+                    .response_mapper
+                    .as_ref()
+                    .map(|mapper| quote!(.map(#mapper)));
+
+                quote!(#transport.unary(#path, #call).await #map)
+            }
+
+            Capability::ServerStreaming => {
+                let value = self.request_parts().value;
+
+                quote!(#transport.server_stream(#path, #value).await)
+            }
+
+            Capability::ClientStreaming => quote!(#transport.client_stream(#path, input).await),
+            Capability::BidiStreaming => quote!(#transport.bidi_stream(#path, input).await),
+        }
+    }
+
     /// Assembles this method's parts from its hint, with a default body that calls the capability
     /// on the variable [`transport_ident`]. The override hints
     /// ([`override_ret`](Self::override_ret) / `override_body` / `override_bounds`) replace the
@@ -135,7 +167,6 @@ impl ClientMethod {
     /// capability requires `C: Transport`. The client so surfaces RPC's packed status or HTTP's
     /// `http::StatusCode` without naming either.
     pub(super) fn build(&self, paths: &Paths) -> MethodParts {
-        let transport_var = transport_ident();
         let client_error = paths.client("ClientError");
         let transport = paths.client("Transport");
         let stream_arg = paths.client("StreamArg");
@@ -146,7 +177,6 @@ impl ClientMethod {
         let encodes = paths.client("Encodes");
         let decodes = paths.client("Decodes");
         let raw = paths.client("Raw");
-        let path = &self.path;
         let response = &self.response;
         let resp_item = self.resp_item.as_ref().unwrap_or(response);
         let req_item = or_unit(self.req_item.as_ref());
@@ -154,79 +184,69 @@ impl ClientMethod {
         let status = quote!(<C as #transport>::Status);
         let extra_params = params(&self.extra_args);
         let trailing_params = params(&self.trailing_args);
-        let RequestParts {
-            param,
-            value,
-            body_ty,
-        } = self.request_parts();
+        let RequestParts { param, body_ty, .. } = self.request_parts();
         let stream_args = quote! {
             &self #extra_params,
             input: impl ::core::convert::Into<#stream_arg<#req_item>> + ::core::marker::Send
             #trailing_params
         };
 
-        let defaults = match self.capability {
+        let (args, ret, bounds) = match self.capability {
             Capability::Unary => {
-                let call = self.request_builder.as_ref().unwrap_or(&value);
                 let req_env = self.request_envelope.as_ref().unwrap_or(&body_ty);
                 let resp_env = self
                     .response_envelope
                     .clone()
                     .unwrap_or_else(|| quote!(#response));
-                let map = self
-                    .response_mapper
-                    .as_ref()
-                    .map(|mapper| quote!(.map(#mapper)));
 
-                MethodParts {
-                    args: quote!(&self #extra_params #param #trailing_params),
-                    ret: quote!(::core::result::Result<#resp_env, #client_error<#status, #err>>),
-                    body: quote!(#transport_var.unary(#path, #call).await #map),
-                    bounds: quote! {
+                (
+                    quote!(&self #extra_params #param #trailing_params),
+                    quote!(::core::result::Result<#resp_env, #client_error<#status, #err>>),
+                    quote! {
                         C: #unary<Request<#body_ty> = #req_env, Response<#response> = #resp_env>
                             + #encodes<#body_ty>
                             + #decodes<#response>
                     },
-                }
+                )
             }
 
-            Capability::ServerStreaming => MethodParts {
-                args: quote!(&self #extra_params #param #trailing_params),
-                ret: quote! {
+            Capability::ServerStreaming => (
+                quote!(&self #extra_params #param #trailing_params),
+                quote! {
                     ::core::result::Result<
                         <C as #server_streaming>::Responses<#resp_item, #err>,
                         #client_error<#status, #err>,
                     >
                 },
-                body: quote!(#transport_var.server_stream(#path, #value).await),
-                bounds: quote!(C: #server_streaming + #encodes<#body_ty> + #decodes<#resp_item>),
-            },
+                quote!(C: #server_streaming + #encodes<#body_ty> + #decodes<#resp_item>),
+            ),
 
-            Capability::ClientStreaming => MethodParts {
-                args: stream_args,
-                ret: quote!(::core::result::Result<#response, #client_error<#status, #err>>),
-                body: quote!(#transport_var.client_stream(#path, input).await),
-                bounds: quote!(C: #client_streaming + #encodes<#req_item> + #decodes<#response>),
-            },
+            Capability::ClientStreaming => (
+                stream_args,
+                quote!(::core::result::Result<#response, #client_error<#status, #err>>),
+                quote!(C: #client_streaming + #encodes<#req_item> + #decodes<#response>),
+            ),
 
-            Capability::BidiStreaming => MethodParts {
-                args: stream_args,
-                ret: quote! {
+            Capability::BidiStreaming => (
+                stream_args,
+                quote! {
                     ::core::result::Result<
                         <C as #bidi_streaming>::Responses<#resp_item, #err>,
                         #client_error<#status, #err>,
                     >
                 },
-                body: quote!(#transport_var.bidi_stream(#path, input).await),
-                bounds: quote!(C: #bidi_streaming + #encodes<#req_item> + #decodes<#resp_item>),
-            },
+                quote!(C: #bidi_streaming + #encodes<#req_item> + #decodes<#resp_item>),
+            ),
         };
 
         MethodParts {
-            args: defaults.args,
-            ret: self.override_ret.clone().unwrap_or(defaults.ret),
-            body: self.override_body.clone().unwrap_or(defaults.body),
-            bounds: self.override_bounds.clone().unwrap_or(defaults.bounds),
+            args,
+            ret: self.override_ret.clone().unwrap_or(ret),
+            body: self
+                .override_body
+                .clone()
+                .unwrap_or_else(|| self.default_call(&self.path)),
+            bounds: self.override_bounds.clone().unwrap_or(bounds),
         }
     }
 

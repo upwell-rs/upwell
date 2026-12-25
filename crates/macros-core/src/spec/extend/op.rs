@@ -1,7 +1,7 @@
 //! A protocol's description of one operation.
 
 use proc_macro2::TokenStream;
-use syn::Type;
+use syn::{Ident, Type};
 
 use crate::client::{Capability, ClientMethod};
 
@@ -132,6 +132,27 @@ impl SpecOp {
     pub fn with_op_impls(mut self, op_impls: TokenStream) -> Self {
         self.op_impls = op_impls;
         self
+    }
+
+    /// Checks that the client method of the operation `ident` calls the shape the operation has. A
+    /// [`SpecShape::Message`] is the protocol's own, so any capability may carry it.
+    pub(in crate::spec) fn check_client_shape(&self, ident: &Ident) -> syn::Result<()> {
+        let called = self.client.as_ref().map(|client| client.capability.into());
+
+        match called {
+            Some(called) if self.shape != SpecShape::Message && self.shape != called => {
+                Err(syn::Error::new(
+                    ident.span(),
+                    format!(
+                        "the operation `{ident}` has the shape `{:?}`, but its client method \
+                         calls `{called:?}`",
+                        self.shape
+                    ),
+                ))
+            }
+
+            _ => Ok(()),
+        }
     }
 }
 

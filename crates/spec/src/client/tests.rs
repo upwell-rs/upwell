@@ -1,3 +1,5 @@
+//! Tests of a `SpecClient` written by hand.
+
 use std::rc::Rc;
 
 use super::*;

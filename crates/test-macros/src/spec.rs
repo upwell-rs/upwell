@@ -107,12 +107,15 @@ impl ParseSpecMethod for TestSpec {
             self.tagged.push(ident.clone());
         }
 
+        let input = carried.input();
+
         Ok(Some(op.with_client(client::method(
             ident,
             path,
             call.capability,
-            carried.input(),
-            (&carried.output, &carried.error),
+            input,
+            carried.output,
+            &carried.error,
         ))))
     }
 

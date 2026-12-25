@@ -261,3 +261,15 @@ files and could run beside T1, but it is stacked after T2 so that the stack stay
 - **T1, additions to the test protocol (implementer).** It gained a `service = ".."` key and a
   `#[server_only]` attribute to prove the protocol-key and no-client paths, and
   `ClientMethod::new` with its setters went into a new `client/builder.rs`.
+- **T2, `CallableWith` is sealed: an accepted exception to RUST-16 (lead).** The plan specifies the
+  seal, so a marker written by hand can no longer implement `CallableWith`; `#[spec]` is the only
+  way to state which transports an operation is callable with. `SpecClient` can still be
+  implemented by hand and `spec_client_impl` renders extra client methods directly.
+- **T2, decisions of the implementer.** `#[allow(deprecated)]` goes on every generated client item,
+  the protocol's extra ones included, so a protocol's own use of deprecated items there is silent
+  too. The test protocol produces the shape mismatch with `#[shape(X, client = Y)]`, rejects
+  `#[tagged]` and `client = ..` on a `#[server_only]` operation, and its macro source was split
+  into `markers.rs` and `client.rs`.
+- **T2, the default client call is public (lead, from the review).** A protocol's extra client
+  method that reuses the default call had to copy the call name per capability and the parameter
+  names. `upwell-macros-core` exposes them once, used by `ClientMethod::build` and by protocols.
