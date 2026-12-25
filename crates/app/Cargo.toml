@@ -23,6 +23,7 @@ cli = ["dep:clap", "upwell-macros/cli"]
 tooling = [
     "dep:upwell-tooling-schema",
     "dep:serde_json",
+    "upwell-di/tooling",
     "upwell-macros/tooling",
 ]
 di-check = [

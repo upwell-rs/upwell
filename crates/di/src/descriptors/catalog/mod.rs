@@ -20,6 +20,10 @@ pub use upwell_core::{CatalogEntry, Contributor, DescriptorKind, ErasedDescripto
 
 /// Whether this build's catalog holds the entries of the framework's macros, which they add only
 /// with the `tooling` feature.
+///
+/// It is `true` when the `tooling` feature of this crate is on, which the `tooling` features of
+/// `upwell` and `upwell-app` turn on. A build that turns on the `tooling` feature of a macro crate
+/// alone, such as `upwell-macros`, has the entries while this is `false`.
 pub const GENERATED: bool = cfg!(feature = "tooling");
 
 #[doc(inline)]
