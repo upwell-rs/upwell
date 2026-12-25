@@ -10,7 +10,8 @@
 //! An entry that [`register!`] adds exists in every build. The entries of the framework's macros,
 //! for components, factories, hooks and spec implementations, exist only with the `tooling`
 //! feature. Without it the catalog does not list them, so a reader that depends on them checks
-//! [`GENERATED`] first.
+//! [`GENERATED`] first. A generated entry cannot exist while [`GENERATED`] is `false`: the macros
+//! assert it beside each entry, so such a build does not compile.
 
 mod register;
 mod registry;
@@ -22,8 +23,9 @@ pub use upwell_core::{CatalogEntry, Contributor, DescriptorKind, ErasedDescripto
 /// with the `tooling` feature.
 ///
 /// It is `true` when the `tooling` feature of this crate is on, which the `tooling` features of
-/// `upwell` and `upwell-app` turn on. A build that turns on the `tooling` feature of a macro crate
-/// alone, such as `upwell-macros`, has the entries while this is `false`.
+/// `upwell` and `upwell-app` turn on. A generated entry cannot exist while this is `false`: turning
+/// on the `tooling` feature of a macro crate alone, such as `upwell-macros`, is a build error in
+/// every crate whose macros add an entry.
 pub const GENERATED: bool = cfg!(feature = "tooling");
 
 #[doc(inline)]

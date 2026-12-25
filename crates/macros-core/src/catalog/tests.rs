@@ -30,6 +30,12 @@ fn an_entry_is_submitted_through_the_core_root() {
                 ::core::module_path!()
             ))
         }
+
+        const _: () = ::core::assert!(
+            ::fork::catalog::GENERATED,
+            "this macro adds descriptor catalog entries: enable the `tooling` feature of `upwell` \
+             or `upwell-app`",
+        );
     };
 
     assert_eq!(component_entry(&paths).to_string(), expected.to_string());

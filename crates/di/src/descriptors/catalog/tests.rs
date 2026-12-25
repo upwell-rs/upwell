@@ -130,3 +130,15 @@ fn register_names_a_subject_as_it_is_written() {
     assert_eq!(names::<Pathed>(), ["self::Pathed"]);
     assert_eq!(names::<Vec<Element>>(), ["Vec<Element>"]);
 }
+
+#[cfg(not(feature = "tooling"))]
+#[test]
+fn a_build_without_tooling_says_that_generated_entries_do_not_exist() {
+    const { assert!(!super::GENERATED) }
+}
+
+#[cfg(feature = "tooling")]
+#[test]
+fn a_build_with_tooling_says_that_generated_entries_exist() {
+    const { assert!(super::GENERATED) }
+}

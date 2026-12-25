@@ -10,7 +10,7 @@ use syn::{Ident, Path};
 use crate::paths::Paths;
 use crate::source::descriptor_source;
 
-/// The item that registers `descriptor` in the descriptor catalog, or no tokens without the
+/// The items that register `descriptor` in the descriptor catalog, or no tokens without the
 /// `tooling` feature.
 ///
 /// `subject` is the described type, `name` its bare type name and `descriptor` an expression for
@@ -18,7 +18,11 @@ use crate::source::descriptor_source;
 /// contributor is the position of `contributor` in the module the macro expands into, so pass the
 /// span of the user's own item that the descriptor comes from: a method, or the type's name.
 ///
-/// The item is server code: a caller whose macro also expands on wasm gates it with
+/// Beside the submission stands a constant assertion, spanned at `contributor`, that
+/// `upwell::catalog::GENERATED` is `true`. A build that turns this crate's `tooling` on without
+/// upwell-di's therefore does not compile.
+///
+/// The items are server code: a caller whose macro also expands on wasm gates it with
 /// [`native_only`](crate::gate::native_only).
 pub fn catalog_entry(
     subject: &TokenStream,
@@ -35,6 +39,7 @@ pub fn catalog_entry(
     let entry = paths.core("catalog::CatalogEntry");
     let type_descriptor = paths.core("TypeDescriptor");
     let contributor_ty = paths.core("catalog::Contributor");
+    let assertion = tooling_assertion(contributor, paths);
     let location = descriptor_source(contributor, paths);
     let contributor = quote_spanned! {contributor=>
         #contributor_ty::new(#location, ::core::module_path!())
@@ -48,6 +53,22 @@ pub fn catalog_entry(
             )
             .contributed_at(#contributor)
         }
+
+        #assertion
+    }
+}
+
+/// The item that fails the build, at `contributor`, when the catalog says it holds no generated
+/// entries.
+fn tooling_assertion(contributor: Span, paths: &Paths) -> TokenStream {
+    let generated = paths.core("catalog::GENERATED");
+
+    quote_spanned! {contributor=>
+        const _: () = ::core::assert!(
+            #generated,
+            "this macro adds descriptor catalog entries: enable the `tooling` feature of `upwell` \
+             or `upwell-app`",
+        );
     }
 }
 

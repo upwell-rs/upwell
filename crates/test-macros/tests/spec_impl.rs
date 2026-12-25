@@ -369,3 +369,30 @@ fn the_catalog_lists_the_specs_of_a_type_beside_its_other_descriptors() {
         ]
     );
 }
+
+#[cfg(feature = "tooling")]
+#[test]
+fn every_spec_entry_has_its_implementation_as_contributor() {
+    use upwell::{SpecImplDescriptor, UpwellDescriptor as _, catalog};
+
+    let mut contributors: Vec<_> = catalog::of::<Ledger>()
+        .filter(|entry| entry.kind.name == SpecImplDescriptor::KIND)
+        .filter_map(|entry| entry.contributor)
+        .map(|contributor| (contributor.location, contributor.module_path))
+        .collect();
+    let mut implementations: Vec<_> = catalog::lookup::<Ledger, SpecImplDescriptor>()
+        .filter_map(|implementation| implementation.source)
+        .map(|source| (source.location, source.module_path))
+        .collect();
+
+    contributors.sort_by_key(|(location, _)| location.line);
+    implementations.sort_by_key(|(location, _)| location.line);
+
+    assert_eq!(contributors.len(), 2);
+    assert_eq!(contributors, implementations);
+
+    for (location, module_path) in contributors {
+        assert_eq!(location.file, file!());
+        assert_eq!(module_path, module_path!());
+    }
+}
