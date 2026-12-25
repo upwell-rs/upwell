@@ -21,6 +21,9 @@ mod tests;
 /// The hidden constant that holds the spec's descriptor.
 pub(crate) const SPEC_CONST: &str = "__UPWELL_SPEC";
 
+/// The hidden constant that says whether the spec crate has its `server` feature on.
+pub(crate) const SERVER_CONST: &str = "__UPWELL_SERVER";
+
 /// The name of a call bridge's context parameter, which no parameter of an operation can have.
 pub(super) const CALL_CONTEXT: &str = "cx";
 
@@ -67,23 +70,28 @@ pub fn registration_const_ident(registration: &Ident) -> Ident {
     format_ident!("__UPWELL_{}", registration)
 }
 
-/// Rejects a protocol whose registration constant would have the name of the descriptor's.
+/// Rejects a protocol whose registration constant would have the name of another hidden constant.
 pub(super) fn reject_reserved_registration(protocol: &SpecProtocol) -> syn::Result<()> {
     let ident = &protocol.registration_ident;
-
-    if registration_const_ident(ident) != SPEC_CONST {
+    let constant = registration_const_ident(ident);
+    let holds = if constant == SPEC_CONST {
+        "the spec's descriptor"
+    } else if constant == SERVER_CONST {
+        "the spec's `server` feature"
+    } else {
         return Ok(());
-    }
+    };
 
     Err(syn::Error::new(
         ident.span(),
-        format!("`{ident}` is reserved for the spec's descriptor"),
+        format!("`{ident}` is reserved for {holds}"),
     ))
 }
 
 /// Adds the hidden items of the spec to its trait: the constants after the trait's own types and
 /// constants, and the call bridges after its methods. The registration constant and the bridges
-/// are compiled only with the `server` feature of the spec crate.
+/// are compiled only with the `server` feature of the spec crate. The descriptor and the constant
+/// that says whether that feature is on are always there, for the checks of an implementation.
 ///
 /// # Errors
 ///
@@ -96,6 +104,7 @@ pub(super) fn add_items(
 ) -> syn::Result<()> {
     let constants = [
         TraitItem::Const(descriptor_const(descriptor, cx)),
+        TraitItem::Const(server_const(cx)),
         TraitItem::Const(registration_const(&ops, cx)?),
     ];
     let bridges = ops
@@ -123,6 +132,17 @@ fn descriptor_const(descriptor: Expr, cx: &SpecContext) -> TraitItemConst {
     parse_quote! {
         #[doc(hidden)]
         const #name: &'static #ty = #descriptor;
+    }
+}
+
+/// `__UPWELL_SERVER`, whether the spec crate has its `server` feature on.
+fn server_const(cx: &SpecContext) -> TraitItemConst {
+    let name = format_ident!("{SERVER_CONST}");
+    let enabled = SpecFeature::Server.enabled(cx.trait_ident.span());
+
+    parse_quote! {
+        #[doc(hidden)]
+        const #name: bool = #enabled;
     }
 }
 

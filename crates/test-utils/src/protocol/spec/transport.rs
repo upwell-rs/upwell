@@ -53,6 +53,11 @@ impl TestTransport {
     ///
     /// A call that gets no answer is a [`ClientError::Transport`] whose source is a
     /// [`TestDispatchError`](super::TestDispatchError).
+    ///
+    /// # Panics
+    ///
+    /// In a build with the `tooling` feature, when `T` is registered for a spec and not for one it
+    /// extends.
     pub fn serving<T>(implementation: Arc<T>, session: TestSession) -> Self
     where
         T: Send + Sync + 'static,

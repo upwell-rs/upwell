@@ -9,6 +9,7 @@
 //! A protocol takes part through [`ParseSpecImpl`], the analogue of
 //! [`ParseMethod`](crate::ParseMethod) for a trait impl.
 
+mod check;
 mod classify;
 mod expand;
 mod extend;

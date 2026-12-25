@@ -1,4 +1,4 @@
-error: unknown argument `default_codec`, expected one of: id, version, name, ops, extends, upwell, crate, service
+error: unknown argument `default_codec`, expected one of: id, version, name, ops, extends, upwell, crate, service, protocol
  --> tests/ui/spec/default_codec.rs:4:13
   |
 4 | #[test_spec(default_codec = codecs::Json)]

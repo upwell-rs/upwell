@@ -38,7 +38,7 @@ where
         Err(_) => Classified::default(),
     };
     let checked = protocol.and_then(|protocol| {
-        let registration = register::items(spec, &item, protocol.register, paths);
+        let registration = register::items(spec, &item, &protocol, paths);
 
         combine_checks(&args, &item, errors, registration)
             .map(|registration| (protocol.call_context, registration))

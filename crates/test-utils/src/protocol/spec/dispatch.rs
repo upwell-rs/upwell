@@ -1,9 +1,12 @@
 //! The server half of a transport: calls that reach a registered implementation.
 
+use std::any::TypeId;
 use std::error::Error;
 use std::fmt;
 use std::pin::Pin;
 use std::sync::Arc;
+
+use upwell_di::catalog;
 
 use super::call::TestSpecCall;
 use super::message::{TestAnswer, TestMessage, UnexpectedMessage};
@@ -52,8 +55,23 @@ pub(super) struct SpecServer<T> {
     session: TestSession,
 }
 
-impl<T> SpecServer<T> {
+impl<T: 'static> SpecServer<T> {
+    /// A server of every spec `T` is registered for.
+    ///
+    /// # Panics
+    ///
+    /// When `T` is registered for a spec and not for one it extends, which the catalog says only in
+    /// a build with the `tooling` feature.
     pub(super) fn new(implementation: Arc<T>, session: TestSession) -> Self {
+        let subject = TypeId::of::<T>();
+        let missing = catalog::missing_extended_impls()
+            .into_iter()
+            .find(|missing| missing.subject.type_id == subject);
+
+        if let Some(missing) = missing {
+            panic!("{missing}");
+        }
+
         Self {
             implementation,
             session,

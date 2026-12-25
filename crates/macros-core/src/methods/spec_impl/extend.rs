@@ -2,7 +2,7 @@
 //! `#[handlers] impl Spec for T`.
 
 use proc_macro2::TokenStream;
-use syn::{ItemImpl, PatType, Type};
+use syn::{ItemImpl, LitStr, PatType, Type};
 
 use crate::extend::NoExt;
 use crate::paths::Paths;
@@ -13,6 +13,21 @@ use crate::paths::Paths;
 /// [`ParseItem`](crate::ParseItem) and [`ParseMethod`](crate::ParseMethod) phases, and it emits
 /// none of the extension's [`ToTokens`](quote::ToTokens) output, since those belong to an inherent
 /// block. The macro's arguments are already parsed into the extension.
+///
+/// Before the protocol's registration the expansion checks the trait. Each of these mistakes is an
+/// error at the trait's name in the `impl` header, whatever features the build has on:
+///
+/// - The trait is no spec, because its `#[spec]` attribute is missing or the path names another
+///   trait. The compiler then finds no associated constant `__UPWELL_SPEC` in the trait.
+/// - The spec is written for another protocol than [`SpecImplProtocol::name`]. The error names both.
+/// - The crate that defines the spec has its `server` feature off. The error says to turn it on.
+///
+/// The compiler may report on top what the protocol's own items do not find in the trait.
+///
+/// An impl of an extending spec does not register the specs it extends: each needs a block with the
+/// macro. One without it compiles, and its operations are missing at run time. A protocol's server
+/// calls `upwell::catalog::missing_extended_impls` when it starts, which lists such blocks in a
+/// build with the `tooling` feature.
 pub trait ParseSpecImpl: Default {
     /// Describes the protocol for the trait impl `item`, whose spec is a trait of that protocol.
     /// Asked before any parameter.
@@ -128,6 +143,9 @@ impl ContextParam {
 /// [`SpecImplProtocol::new`].
 #[non_exhaustive]
 pub struct SpecImplProtocol {
+    /// The protocol's name, as in [`SpecProtocol::name`](crate::spec::SpecProtocol::name). A spec
+    /// with another one cannot be implemented with this protocol's macro.
+    pub name: LitStr,
     /// The type of the context an operation is called with on the server, as in
     /// [`SpecProtocol::call_context`](crate::spec::SpecProtocol::call_context).
     pub call_context: Type,
@@ -136,8 +154,8 @@ pub struct SpecImplProtocol {
 }
 
 impl SpecImplProtocol {
-    /// Describes a protocol whose operations are called on the server with a `call_context`. A
-    /// protocol crate calls this from [`ParseSpecImpl::spec_impl`].
+    /// Describes the protocol `name`, whose operations are called on the server with a
+    /// `call_context`. A protocol crate calls this from [`ParseSpecImpl::spec_impl`].
     ///
     /// `register` is the items that register the implementation, such as a `linkme` element. They
     /// stand in a `const _` block of their own, so their names clash with nothing. They read the
@@ -145,8 +163,9 @@ impl SpecImplProtocol {
     /// [`registration_const_ident`](crate::spec::registration_const_ident) gives. It holds the
     /// spec's provided operations too, whether or not the block overrides them.
     #[must_use]
-    pub fn new(call_context: Type, register: TokenStream) -> Self {
+    pub fn new(name: LitStr, call_context: Type, register: TokenStream) -> Self {
         Self {
+            name,
             call_context,
             register,
         }

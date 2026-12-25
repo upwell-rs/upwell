@@ -36,7 +36,7 @@ trybuild = { workspace = true }
 upwell = { path = "../.." }
 upwell-test-utils = { workspace = true, features = ["app"] }
 
-# The tests of the generated halves need both features; `spec_ops` runs without them too.
+# The tests of the generated halves need both features; the others run without them too.
 [[test]]
 name = "spec_async_fn"
 required-features = ["server", "client"]
@@ -51,6 +51,10 @@ required-features = ["server", "client"]
 
 [[test]]
 name = "spec_context_params"
+required-features = ["server", "client"]
+
+[[test]]
+name = "spec_extended_impls"
 required-features = ["server", "client"]
 
 [[test]]

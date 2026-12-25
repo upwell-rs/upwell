@@ -1,6 +1,6 @@
 //! The test protocol's side of `#[test_spec]`.
 
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote};
 use syn::ext::IdentExt as _;
 use syn::parse::ParseStream;
@@ -19,8 +19,14 @@ use upwell_macros_core::spec::{
 use crate::client;
 use crate::markers::{AUDITED, Markers, take_marker};
 
+/// The name of the test protocol.
+pub const PROTOCOL: &str = "test";
+
 /// The spec argument that names the service in the paths clients call.
 const SERVICE: &str = "service";
+
+/// The spec argument that names another protocol than the test protocol.
+const FOREIGN: &str = "protocol";
 
 /// The test protocol's spec extension: it claims every `async fn` as an operation, a unary
 /// one without a `#[shape(..)]`.
@@ -38,9 +44,13 @@ const SERVICE: &str = "service";
 ///
 /// Clients call an operation at `<service>.<operation>`, where the service is the argument
 /// `service = ".."` or the trait's name.
+///
+/// `protocol = ".."` gives the spec the name of another protocol, whose lowering is otherwise the
+/// same, so that an implementation differs from it in the name alone.
 #[derive(Default)]
 pub struct TestSpec {
     service: Option<LitStr>,
+    protocol: Option<LitStr>,
     /// The operations whose client method has a tagged sibling.
     tagged: Vec<Ident>,
 }
@@ -51,21 +61,28 @@ impl ToTokens for TestSpec {
 
 impl ParseKeyed for TestSpec {
     fn parse_keyed(&mut self, key: &Ident, input: ParseStream) -> syn::Result<bool> {
-        if key != SERVICE {
+        let argument = if key == SERVICE {
+            &mut self.service
+        } else if key == FOREIGN {
+            &mut self.protocol
+        } else {
             return Ok(false);
-        }
+        };
 
         input.parse::<Token![=]>()?;
 
-        if self.service.replace(input.parse()?).is_some() {
-            return Err(syn::Error::new(key.span(), "duplicate `service` argument"));
+        if argument.replace(input.parse()?).is_some() {
+            return Err(syn::Error::new(
+                key.span(),
+                format!("duplicate `{key}` argument"),
+            ));
         }
 
         Ok(true)
     }
 
     fn expected_keys() -> &'static [&'static str] {
-        &[SERVICE]
+        &[SERVICE, FOREIGN]
     }
 }
 
@@ -73,9 +90,13 @@ impl ParseSpecMethod for TestSpec {
     fn spec_context(&mut self, _item: &ItemTrait, paths: &Paths) -> syn::Result<SpecProtocol> {
         let call = paths.plugin("TestSpecCall");
         let routes = paths.plugin("TestRoutes");
+        let name = self
+            .protocol
+            .clone()
+            .unwrap_or_else(|| LitStr::new(PROTOCOL, Span::call_site()));
 
         Ok(SpecProtocol::new(
-            parse_quote!("test"),
+            name,
             parse_quote!(#call),
             (parse_quote!(ROUTES), parse_quote!(#routes<Self>)),
         ))
