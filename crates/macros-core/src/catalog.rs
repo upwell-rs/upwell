@@ -3,29 +3,28 @@
 //! The registration goes through the hidden `upwell::catalog::__submit!`, the macro behind
 //! `upwell::catalog::register!`, so the crate that reads the catalog also selects its backend.
 
-use proc_macro2::TokenStream;
-use quote::quote;
-use syn::spanned::Spanned as _;
+use proc_macro2::{Span, TokenStream};
+use quote::{quote, quote_spanned};
 use syn::{Ident, Path};
 
 use crate::paths::Paths;
-use crate::source::item_source;
+use crate::source::descriptor_source;
 
 /// The item that registers `descriptor` in the descriptor catalog, or no tokens without the
 /// `tooling` feature.
 ///
 /// `subject` is the described type, `name` its bare type name and `descriptor` an expression for
-/// a `&'static` reference to its descriptor. `kind` is the name tooling shows for the kind. The
-/// entry's contributor is the item `name` at the position of `subject`, so pass the user's own
-/// tokens.
+/// a `&'static` reference to its descriptor, whose type names the entry's kind. The entry's
+/// contributor is the position of `contributor` in the module the macro expands into, so pass the
+/// span of the user's own item that the descriptor comes from: a method, or the type's name.
 ///
 /// The item is server code: a caller whose macro also expands on wasm gates it with
 /// [`native_only`](crate::gate::native_only).
 pub fn catalog_entry(
     subject: &TokenStream,
     name: &str,
-    kind: &str,
     descriptor: &TokenStream,
+    contributor: Span,
     paths: &Paths,
 ) -> TokenStream {
     if !cfg!(feature = "tooling") {
@@ -35,13 +34,16 @@ pub fn catalog_entry(
     let submit = paths.core("catalog::__submit");
     let entry = paths.core("catalog::CatalogEntry");
     let type_descriptor = paths.core("TypeDescriptor");
-    let contributor = item_source(subject.span(), name, paths);
+    let contributor_ty = paths.core("catalog::Contributor");
+    let location = descriptor_source(contributor, paths);
+    let contributor = quote_spanned! {contributor=>
+        #contributor_ty::new(#location, ::core::module_path!())
+    };
 
     quote! {
         #submit! {
             #entry::new(
                 #type_descriptor::of::<#subject>(#name),
-                #kind,
                 #descriptor,
             )
             .contributed_at(#contributor)
@@ -67,13 +69,19 @@ impl Catalogued {
     pub fn new(
         subject: &TokenStream,
         subject_name: &str,
-        kind: &str,
+        contributor: Span,
         constant: &Ident,
         descriptor_ty: &Path,
         literal: TokenStream,
         paths: &Paths,
     ) -> Self {
-        let entry = catalog_entry(subject, subject_name, kind, &quote!(&#constant), paths);
+        let entry = catalog_entry(
+            subject,
+            subject_name,
+            &quote!(&#constant),
+            contributor,
+            paths,
+        );
 
         if entry.is_empty() {
             return Self {

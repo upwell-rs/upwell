@@ -5,7 +5,7 @@ use quote::{format_ident, quote, quote_spanned};
 use syn::{LitStr, Type};
 
 use super::parse::HookInfo;
-use crate::inject::registrations::{RegistrationKind, register_catalogued};
+use crate::inject::registrations::{RegisteringMethod, RegistrationKind, register_catalogued};
 use crate::paths::Paths;
 
 /// Emits a hook's deps reporter, erased call, and `HookDescriptor` (appended to the type's
@@ -120,9 +120,13 @@ pub fn generate_hook(
         #routing
         .with_source(#source)
     };
+    let subject_name = name.value();
     let register = register_catalogued(
-        self_ty,
-        &name.value(),
+        RegisteringMethod {
+            self_ty,
+            subject_name: &subject_name,
+            ident: method,
+        },
         registrations_slice,
         &descriptor_static,
         RegistrationKind::Hook,

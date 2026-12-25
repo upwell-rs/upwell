@@ -1,15 +1,26 @@
 //! The descriptor catalog: every catalogued descriptor of a program, whatever its kind.
 //!
-//! An entry names the type it describes, the kind of the descriptor and the descriptor itself.
+//! An entry names the type it describes, the kind of the descriptor, the descriptor itself and the
+//! [`Contributor`] that added it. The kind's name is
+//! [`UpwellDescriptor::KIND`](crate::UpwellDescriptor::KIND).
 //! [`register!`] adds an entry at link time, for the framework's kinds and for the kinds of any
 //! other crate alike. [`entries`], [`of`] and [`lookup`] read the catalog. They scan it on every
 //! call, so they are meant for tooling and not for a dispatch path.
+//!
+//! An entry that [`register!`] adds exists in every build. The entries of the framework's macros,
+//! for components, factories, hooks and spec implementations, exist only with the `tooling`
+//! feature. Without it the catalog does not list them, so a reader that depends on them checks
+//! [`GENERATED`] first.
 
 mod register;
 mod registry;
 
 pub use registry::{CATALOG, Catalog, entries, lookup, of};
-pub use upwell_core::{CatalogEntry, DescriptorKind, ErasedDescriptor};
+pub use upwell_core::{CatalogEntry, Contributor, DescriptorKind, ErasedDescriptor};
+
+/// Whether this build's catalog holds the entries of the framework's macros, which they add only
+/// with the `tooling` feature.
+pub const GENERATED: bool = cfg!(feature = "tooling");
 
 #[doc(inline)]
 pub use crate::__catalog_register as register;

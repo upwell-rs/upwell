@@ -21,36 +21,36 @@ struct Element;
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 struct Label(&'static str);
 
-impl UpwellDescriptor for Label {}
+impl UpwellDescriptor for Label {
+    const KIND: &'static str = "test/label";
+}
 
 /// Another test descriptor kind.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Weight(u32);
 
-impl UpwellDescriptor for Weight {}
+impl UpwellDescriptor for Weight {
+    const KIND: &'static str = "test/weight";
+}
 
 static FIRST: Label = Label("first");
 static SECOND: Label = Label("second");
 static WEIGHT: Weight = Weight(7);
 
-register!(subject = Described, kind = "label", descriptor = &FIRST);
-register!(subject = Described, kind = "label", descriptor = &SECOND,);
-register!(subject = Described, kind = "weight", descriptor = &WEIGHT);
-register!(subject = self::Pathed, kind = "label", descriptor = &FIRST);
-register!(subject = Vec<Element>, kind = "label", descriptor = &FIRST);
+register!(subject = Described, descriptor = &FIRST);
+register!(subject = Described, descriptor = &SECOND,);
+register!(subject = Described, descriptor = &WEIGHT);
+register!(subject = self::Pathed, descriptor = &FIRST);
+register!(subject = Vec<Element>, descriptor = &FIRST);
 
 #[linkme::distributed_slice(CATALOG)]
 #[allow(unsafe_code)]
-static SLICED: CatalogEntry = CatalogEntry::new(
-    TypeDescriptor::of::<ByHand>("ByHand"),
-    "label",
-    &Label("linkme"),
-);
+static SLICED: CatalogEntry =
+    CatalogEntry::new(TypeDescriptor::of::<ByHand>("ByHand"), &Label("linkme"));
 
 inventory::submit! {
     DescriptorFor::<Catalog, CatalogEntry>::new(CatalogEntry::new(
         TypeDescriptor::of::<ByHand>("ByHand"),
-        "label",
         &Label("inventory"),
     ))
 }
@@ -71,16 +71,9 @@ fn listed<T: 'static>() -> usize {
         .count()
 }
 
-/// The subject name and the contributor item of every entry that describes `T`.
-fn names<T: 'static>() -> Vec<(&'static str, Option<&'static str>)> {
-    of::<T>()
-        .map(|entry| {
-            (
-                entry.subject.name,
-                entry.contributor.map(|source| source.item),
-            )
-        })
-        .collect()
+/// The subject name of every entry that describes `T`.
+fn names<T: 'static>() -> Vec<&'static str> {
+    of::<T>().map(|entry| entry.subject.name).collect()
 }
 
 #[test]
@@ -89,7 +82,7 @@ fn of_returns_every_entry_of_the_subject_once() {
 
     kinds.sort();
 
-    assert_eq!(kinds, ["label", "label", "weight"]);
+    assert_eq!(kinds, ["test/label", "test/label", "test/weight"]);
 }
 
 #[test]
@@ -121,23 +114,19 @@ fn a_subject_without_entries_has_none() {
 #[test]
 fn register_records_the_call_as_the_contributor() {
     let entry = of::<Described>()
-        .find(|entry| entry.kind.name == "weight")
+        .find(|entry| entry.kind.name == Weight::KIND)
         .expect("the weight is registered");
     let contributor = entry
         .contributor
         .expect("register! records its contributor");
 
     assert_eq!(entry.subject.name, "Described");
-    assert_eq!(contributor.item, "Described");
     assert_eq!(contributor.module_path, module_path!());
     assert_eq!(contributor.location.file, file!());
 }
 
 #[test]
 fn register_names_a_subject_as_it_is_written() {
-    assert_eq!(names::<Pathed>(), [("self::Pathed", Some("self::Pathed"))]);
-    assert_eq!(
-        names::<Vec<Element>>(),
-        [("Vec<Element>", Some("Vec<Element>"))]
-    );
+    assert_eq!(names::<Pathed>(), ["self::Pathed"]);
+    assert_eq!(names::<Vec<Element>>(), ["Vec<Element>"]);
 }

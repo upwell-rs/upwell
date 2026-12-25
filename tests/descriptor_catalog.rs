@@ -1,8 +1,11 @@
 //! The descriptor catalog over generated entries and the entries of a descriptor kind that
 //! another crate defines.
 
-use upwell::catalog::{self, CatalogEntry};
-use upwell::{ComponentDescriptor, ComponentFactoryDescriptor, HookDescriptor, component, methods};
+use upwell::catalog::{self, CatalogEntry, Contributor};
+use upwell::{
+    ComponentDescriptor, ComponentFactoryDescriptor, HookDescriptor, UpwellDescriptor, component,
+    methods,
+};
 use upwell_fixture_descriptor_kind::{AUDIT, BILLING, Invoices, Owner};
 
 /// A second component, with an `#[init]` factory and two hooks.
@@ -49,7 +52,10 @@ fn kinds<T: 'static>() -> Vec<&'static str> {
 
 #[test]
 fn a_component_lists_itself_its_hook_and_the_descriptors_of_another_crate() {
-    assert_eq!(kinds::<Invoices>(), ["component", "hook", "owner", "owner"]);
+    assert_eq!(
+        kinds::<Invoices>(),
+        ["component", "hook", Owner::KIND, Owner::KIND]
+    );
 }
 
 #[test]
@@ -84,26 +90,54 @@ fn every_factory_and_hook_of_a_component_is_an_entry_of_its_own() {
     assert_eq!(factories, ["init:open"]);
 }
 
-#[test]
-fn a_generated_entry_names_the_subject_as_its_contributor() {
-    let contributors: Vec<_> = catalog::of::<Ledger>()
-        .filter_map(|entry: &CatalogEntry| entry.contributor)
-        .map(|source| (source.item, source.location.file))
+/// The kind name and contributor of every entry that describes `T`, in source order.
+fn contributors<T: 'static>() -> Vec<(&'static str, Contributor)> {
+    let mut contributors: Vec<_> = catalog::of::<T>()
+        .filter_map(|entry: &CatalogEntry| Some((entry.kind.name, entry.contributor?)))
         .collect();
 
-    assert_eq!(contributors, [("Ledger", file!()); 4]);
+    contributors.sort_by_key(|(_, contributor)| contributor.location.line);
+
+    contributors
+}
+
+#[test]
+fn the_entries_of_one_block_have_their_own_contributors() {
+    let contributors = contributors::<Ledger>();
+    let kinds: Vec<_> = contributors.iter().map(|(kind, _)| *kind).collect();
+    let mut lines: Vec<_> = contributors
+        .iter()
+        .map(|(_, contributor)| contributor.location.line)
+        .collect();
+    let mut hooks: Vec<_> = catalog::lookup::<Ledger, HookDescriptor>()
+        .filter_map(|hook| hook.source.map(|source| source.location))
+        .collect();
+
+    lines.dedup();
+    hooks.sort_by_key(|location| location.line);
+
+    assert_eq!(kinds, ["component", "factory", "hook", "hook"]);
+    assert_eq!(lines.len(), 4);
+    assert_eq!(
+        [contributors[2].1.location, contributors[3].1.location],
+        hooks[..]
+    );
+
+    for (_, contributor) in contributors {
+        assert_eq!(contributor.location.file, file!());
+        assert_eq!(contributor.module_path, module_path!());
+    }
+}
+
+#[test]
+fn a_build_with_tooling_says_that_generated_entries_exist() {
+    const { assert!(catalog::GENERATED) }
 }
 
 #[test]
 fn a_path_self_type_is_named_like_its_component() {
     let mut entries: Vec<_> = catalog::of::<Journal>()
-        .map(|entry| {
-            (
-                entry.kind.name,
-                entry.subject.name,
-                entry.contributor.map(|source| source.item),
-            )
-        })
+        .map(|entry| (entry.kind.name, entry.subject.name))
         .collect();
 
     entries.sort_unstable();
@@ -111,9 +145,9 @@ fn a_path_self_type_is_named_like_its_component() {
     assert_eq!(
         entries,
         [
-            ("component", "Journal", Some("Journal")),
-            ("factory", "Journal", Some("Journal")),
-            ("hook", "Journal", Some("Journal")),
+            ("component", "Journal"),
+            ("factory", "Journal"),
+            ("hook", "Journal"),
         ]
     );
 }

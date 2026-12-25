@@ -37,7 +37,7 @@ impl SpecImplDescriptor {
     /// static LEDGER: SpecImplDescriptor =
     ///     SpecImplDescriptor::new(&LEDGER_API, TypeDescriptor::of::<Ledger>("Ledger"));
     ///
-    /// catalog::register!(subject = Ledger, kind = "spec_impl", descriptor = &LEDGER);
+    /// catalog::register!(subject = Ledger, descriptor = &LEDGER);
     ///
     /// # fn main() {
     /// let specs: Vec<_> = catalog::lookup::<Ledger, SpecImplDescriptor>()
@@ -64,4 +64,6 @@ impl SpecImplDescriptor {
     }
 }
 
-impl UpwellDescriptor for SpecImplDescriptor {}
+impl UpwellDescriptor for SpecImplDescriptor {
+    const KIND: &'static str = "spec_impl";
+}

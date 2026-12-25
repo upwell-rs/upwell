@@ -65,6 +65,11 @@ pub use upwell_di::{
 /// [`register!`](catalog::register) adds a descriptor of any kind, including a kind of your own,
 /// and [`of`](catalog::of) and [`lookup`](catalog::lookup) read the descriptors of a type.
 ///
+/// The entries that the framework's macros add, for components, factories, hooks and spec
+/// implementations, exist only with the `tooling` feature;
+/// [`GENERATED`](catalog::GENERATED) says whether this build has them. An entry that
+/// [`register!`](catalog::register) adds exists in every build.
+///
 /// ```
 /// use upwell::{UpwellDescriptor, catalog};
 ///
@@ -72,7 +77,9 @@ pub use upwell_di::{
 /// #[derive(Clone, Copy)]
 /// struct Owner(&'static str);
 ///
-/// impl UpwellDescriptor for Owner {}
+/// impl UpwellDescriptor for Owner {
+///     const KIND: &'static str = "billing/owner";
+/// }
 ///
 /// /// The type the owners describe.
 /// struct Invoices;
@@ -80,8 +87,8 @@ pub use upwell_di::{
 /// static BILLING: Owner = Owner("billing");
 /// static AUDIT: Owner = Owner("audit");
 ///
-/// upwell::catalog::register!(subject = Invoices, kind = "owner", descriptor = &BILLING);
-/// upwell::catalog::register!(subject = Invoices, kind = "owner", descriptor = &AUDIT);
+/// upwell::catalog::register!(subject = Invoices, descriptor = &BILLING);
+/// upwell::catalog::register!(subject = Invoices, descriptor = &AUDIT);
 ///
 /// # fn main() {
 /// assert_eq!(catalog::of::<Invoices>().count(), 2);
@@ -95,7 +102,8 @@ pub mod catalog {
     #[doc(inline)]
     pub use upwell_di::catalog::register;
     pub use upwell_di::catalog::{
-        CATALOG, Catalog, CatalogEntry, DescriptorKind, ErasedDescriptor, entries, lookup, of,
+        CATALOG, Catalog, CatalogEntry, Contributor, DescriptorKind, ErasedDescriptor, GENERATED,
+        entries, lookup, of,
     };
 }
 

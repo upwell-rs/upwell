@@ -31,13 +31,17 @@ impl RegistrationKind {
             Self::Hook => format_ident!("Hook"),
         }
     }
+}
 
-    fn catalog_name(self) -> &'static str {
-        match self {
-            Self::Factory => "factory",
-            Self::Hook => "hook",
-        }
-    }
+/// The method that a catalogued registration comes from.
+#[derive(Clone, Copy)]
+pub(crate) struct RegisteringMethod<'a> {
+    /// The type the method belongs to, which the descriptor describes.
+    pub self_ty: &'a Type,
+    /// The bare name of that type, as the catalog shows it.
+    pub subject_name: &'a str,
+    /// The method's name, whose position is the entry's contributor.
+    pub ident: &'a Ident,
 }
 
 /// The per-type registration slice identifier, `{Type}Registrations` — the merged `linkme` slice
@@ -187,21 +191,21 @@ pub fn register_factory(
     )
 }
 
-/// Appends `literal`, a descriptor of `kind`, to `self_ty`'s registrations as
-/// [`register_factory`] does, and catalogues it under `self_ty` by the name `subject_name`.
+/// Appends `literal`, a descriptor of `kind`, to the registrations of the type of `method` as
+/// [`register_factory`] does, and catalogues it under that type with `method` as its contributor.
 pub(crate) fn register_catalogued(
-    self_ty: &Type,
-    subject_name: &str,
+    method: RegisteringMethod<'_>,
     registrations_slice: &Ident,
     name: &Ident,
     kind: RegistrationKind,
     literal: TokenStream,
     paths: &Paths,
 ) -> TokenStream {
+    let self_ty = method.self_ty;
     let Catalogued { descriptor, items } = Catalogued::new(
         &quote!(#self_ty),
-        subject_name,
-        kind.catalog_name(),
+        method.subject_name,
+        method.ident.span(),
         &format_ident!("{name}_DESCRIPTOR"),
         &kind.descriptor_ty(paths),
         literal,

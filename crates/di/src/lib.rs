@@ -76,7 +76,7 @@ pub use transition::{
 
 /// Re-exported so [`catalog::register!`] can record its call site through a stable path.
 #[doc(hidden)]
-pub use upwell_core::item_source;
+pub use upwell_core::DescriptorSource;
 
 /// Re-exported so macro-generated code can reach the `#[distributed_slice]` attribute
 /// through a stable path.

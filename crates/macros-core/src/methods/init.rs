@@ -7,7 +7,7 @@ use syn::{Attribute, FnArg, ImplItemFn, LitStr, ReturnType, Token, Type};
 
 use super::init_params::InitParam;
 use crate::inject::factory_descriptor;
-use crate::inject::registrations::{RegistrationKind, register_catalogued};
+use crate::inject::registrations::{RegisteringMethod, RegistrationKind, register_catalogued};
 use crate::paths::Paths;
 use crate::scopes::ScopeList;
 
@@ -198,9 +198,13 @@ pub(super) fn generate_init(
         info.scope.as_ref(),
         paths,
     );
+    let subject_name = self_name.value();
     let component = register_catalogued(
-        self_ty,
-        &self_name.value(),
+        RegisteringMethod {
+            self_ty,
+            subject_name: &subject_name,
+            ident: marked,
+        },
         registrations_slice,
         &slot,
         RegistrationKind::Factory,

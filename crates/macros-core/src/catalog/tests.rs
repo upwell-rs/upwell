@@ -1,4 +1,4 @@
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 
 use super::{Catalogued, catalog_entry};
@@ -9,8 +9,8 @@ fn component_entry(paths: &Paths) -> TokenStream {
     catalog_entry(
         &quote!(self::Users),
         "Users",
-        "component",
         &quote!(&HEADER),
+        Span::call_site(),
         paths,
     )
 }
@@ -23,13 +23,11 @@ fn an_entry_is_submitted_through_the_core_root() {
         ::fork::catalog::__submit! {
             ::fork::catalog::CatalogEntry::new(
                 ::fork::TypeDescriptor::of::<self::Users>("Users"),
-                "component",
                 &HEADER,
             )
-            .contributed_at(::fork::ItemSource::new(
+            .contributed_at(::fork::catalog::Contributor::new(
                 ::fork::DescriptorSource::new(::core::file!(), ::core::line!(), ::core::column!()),
-                ::core::module_path!(),
-                "Users"
+                ::core::module_path!()
             ))
         }
     };
@@ -50,7 +48,7 @@ fn catalogued_hook() -> Catalogued {
     Catalogued::new(
         &quote!(Users),
         "Users",
-        "hook",
+        Span::call_site(),
         &format_ident!("HOOK"),
         &descriptor_ty,
         quote!(::upwell::HookDescriptor::new()),
@@ -65,8 +63,8 @@ fn a_literal_is_named_once_for_the_registration_and_the_entry() {
     let entry = catalog_entry(
         &quote!(Users),
         "Users",
-        "hook",
         &quote!(&HOOK),
+        Span::call_site(),
         &Paths::upwell(),
     );
     let expected = quote! {

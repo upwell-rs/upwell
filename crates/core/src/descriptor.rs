@@ -48,7 +48,14 @@ where
 /// the registration backends impose (the shared `inventory` static must be `Sync + 'static`; the
 /// accessors copy the descriptor out of the slice/collection), so a type that cannot meet them
 /// cannot be registered.
-pub trait UpwellDescriptor: Copy + Send + Sync + 'static {}
+pub trait UpwellDescriptor: Copy + Send + Sync + 'static {
+    /// The name tooling shows for descriptors of this kind.
+    ///
+    /// The framework's kinds use bare names, such as `component` and `hook`. A kind of any other
+    /// crate starts with the name of that crate, such as `billing/owner`, so that two crates never
+    /// show one name for different kinds.
+    const KIND: &'static str;
+}
 
 /// A descriptor `D` tagged with the owner type `T` it belongs to.
 ///
