@@ -115,6 +115,7 @@ impl ParseSpecMethod for TestSpec {
         let dispatch = take_dispatch(method, cx)?;
         let ident = &method.sig.ident;
         let carried = Carried::of(&method.sig);
+        let input = carried.input();
         let path = self.path(ident, cx);
         let op = SpecOp::new(markers.shape, carried.op_types())
             .with_op_impls(marker_impl(&path, &cx.marker_path(ident)?))
@@ -127,8 +128,6 @@ impl ParseSpecMethod for TestSpec {
         if call.tagged {
             self.tagged.push(ident.clone());
         }
-
-        let input = carried.input();
 
         Ok(Some(op.with_client(client::method(
             ident,

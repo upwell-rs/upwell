@@ -177,11 +177,14 @@ async fn the_client_calls_the_operation_over_its_transport() {
     client.transport().reply(8_u32);
 
     let balance = client.record((3, "rent".to_owned())).await;
-    let (path, request) = client.transport().take_sent().expect("the call was sent");
+    let (path, request) = client
+        .transport()
+        .take_sent_as::<(u32, String)>()
+        .expect("the call was sent");
 
     assert_eq!(balance.expect("a reply is queued"), 8);
     assert_eq!(path, ledger_api::Record::PATH);
-    assert_eq!(request.take::<(u32, String)>(), Ok((3, "rent".to_owned())));
+    assert_eq!(request, (3, "rent".to_owned()));
 }
 
 #[tokio::test]
@@ -247,11 +250,14 @@ async fn a_type_named_like_a_type_parameter_is_carried() {
 
     let raised = client.raise((holder::H(3),)).await;
     let checked = client.check((holder::H(4),)).await;
-    let (_, request) = client.transport().take_sent().expect("the call was sent");
+    let (_, request) = client
+        .transport()
+        .take_sent_as::<(holder::H,)>()
+        .expect("the call was sent");
 
     assert_eq!(raised.expect("a reply is queued"), holder::H(4));
     assert!(checked.is_ok());
-    assert_eq!(request.take::<(holder::H,)>(), Ok((holder::H(3),)));
+    assert_eq!(request, (holder::H(3),));
 }
 
 #[tokio::test]
