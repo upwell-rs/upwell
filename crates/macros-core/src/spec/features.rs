@@ -9,7 +9,7 @@
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote_spanned;
-use syn::{Attribute, Ident, LitStr, parse_quote_spanned};
+use syn::{Attribute, Expr, Ident, LitStr, parse_quote_spanned};
 
 #[cfg(test)]
 mod tests;
@@ -40,6 +40,14 @@ impl SpecFeature {
         let name = LitStr::new(self.name(), span);
 
         parse_quote_spanned!(span=> #[cfg(feature = #name)])
+    }
+
+    /// The expression that says whether the spec crate has this feature on. `span` is as for
+    /// [`gate`](Self::gate).
+    pub(super) fn enabled(self, span: Span) -> Expr {
+        let name = LitStr::new(self.name(), span);
+
+        parse_quote_spanned!(span=> ::core::cfg!(feature = #name))
     }
 }
 

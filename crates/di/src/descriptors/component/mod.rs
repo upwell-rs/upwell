@@ -1,3 +1,6 @@
+//! Component descriptors: the static description of a component type, its factories, providers
+//! and live handles.
+
 use std::ops::Deref;
 use std::{any::Any, fmt, sync::Arc};
 
@@ -15,6 +18,7 @@ mod placement;
 mod planned;
 mod provider;
 mod resolve;
+mod selection;
 mod snapshot;
 mod store;
 

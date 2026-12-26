@@ -5,6 +5,7 @@ use super::*;
 use crate::catalog::submissions;
 use crate::client::ClientMethod;
 use crate::extend::{NoExt, ParseItem, ParseKeyed, ParseMethod};
+use crate::methods::spec_impl::check::spec_checks;
 use crate::methods::{self, ContextParam, ContextResolution, SpecImplProtocol};
 
 /// A protocol that registers a spec impl with one item and takes a `#[context]` parameter for a
@@ -37,6 +38,7 @@ impl ParseMethod for Rpcs {
 impl ParseSpecImpl for Rpcs {
     fn spec_impl(&mut self, _item: &ItemImpl, _paths: &Paths) -> syn::Result<SpecImplProtocol> {
         Ok(SpecImplProtocol::new(
+            parse_quote!("rpc"),
             parse_quote!(RpcCall),
             quote!(register!(ROUTES);),
         ))
@@ -82,7 +84,11 @@ impl ParseMethod for Malformed {}
 
 impl ParseSpecImpl for Malformed {
     fn spec_impl(&mut self, _item: &ItemImpl, _paths: &Paths) -> syn::Result<SpecImplProtocol> {
-        Ok(SpecImplProtocol::new(parse_quote!(RpcCall), quote!(1 + 1)))
+        Ok(SpecImplProtocol::new(
+            parse_quote!("rpc"),
+            parse_quote!(RpcCall),
+            quote!(1 + 1),
+        ))
     }
 }
 
@@ -95,6 +101,17 @@ fn ledger() -> ItemImpl {
             }
         }
     }
+}
+
+/// The checks of the spec of [`ledger`].
+fn ledger_checks() -> TokenStream {
+    spec_checks(
+        &parse_quote!(specs::LedgerApi),
+        &parse_quote!(self::Ledger),
+        &parse_quote!("rpc"),
+        &Paths::upwell(),
+    )
+    .items
 }
 
 /// The expansion of `item` with the arguments `args`.
@@ -133,12 +150,16 @@ fn assert_rejected(expanded: TokenStream, messages: &[&str], kept: &ItemImpl) {
 #[test]
 fn a_block_is_kept_and_registered_with_the_protocol() {
     let item = ledger();
+    let checks = ledger_checks();
     let expected = quote! {
         #[cfg(not(target_family = "wasm"))]
         #item
 
         #[cfg(not(target_family = "wasm"))]
+        #[allow(deprecated)]
         const _: () = {
+            #checks
+
             register!(ROUTES);
         };
     };
@@ -153,6 +174,7 @@ fn a_block_is_kept_and_registered_with_the_protocol() {
 fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
     let paths = Paths::upwell();
     let item = ledger();
+    let checks = ledger_checks();
     let entry = crate::catalog::catalog_entry(
         &quote!(self::Ledger),
         "Ledger",
@@ -166,12 +188,15 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
         #item
 
         #[cfg(not(target_family = "wasm"))]
+        #[allow(deprecated)]
         const _: () = {
+            #checks
+
             register!(ROUTES);
 
             const __UPWELL_SPEC_IMPL: ::upwell::SpecImplDescriptor =
                 ::upwell::SpecImplDescriptor::new(
-                    <self::Ledger as specs::LedgerApi>::__UPWELL_SPEC,
+                    __UPWELL_SPEC,
                     ::upwell::TypeDescriptor::of::<self::Ledger>("Ledger"),
                 )
                 .with_source(#source);
@@ -186,7 +211,7 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
 }
 
 #[test]
-fn the_registration_repeats_the_conditions_of_the_block() {
+fn the_registration_repeats_the_conditions_of_the_block_and_allows_a_deprecated_spec() {
     let mut item = ledger();
 
     item.attrs.push(parse_quote!(#[cfg(unix)]));
@@ -204,6 +229,7 @@ fn the_registration_repeats_the_conditions_of_the_block() {
     let expected = [
         quote!(#[cfg(not(target_family = "wasm"))]),
         quote!(#[cfg(unix)]),
+        quote!(#[allow(deprecated)]),
     ]
     .map(|it| it.to_string());
 

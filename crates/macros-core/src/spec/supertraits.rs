@@ -49,6 +49,6 @@ pub(super) fn check_extends(extends: &[Path], item: &ItemTrait) -> syn::Result<(
 }
 
 /// `path` as it is written in source, without the spaces of a token stream.
-fn path_text(path: &Path) -> String {
+pub(crate) fn path_text(path: &Path) -> String {
     path.to_token_stream().to_string().replace(' ', "")
 }

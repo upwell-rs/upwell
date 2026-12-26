@@ -13,11 +13,11 @@ async fn a_call_keeps_its_request_and_takes_the_next_reply() {
     transport.reply(7_u32);
 
     let answered = call(&transport).await;
-    let (path, request) = transport.take_sent().expect("the call was sent");
+    let (path, request) = transport.take_sent_as::<u32>().expect("the call was sent");
 
     assert_eq!(answered.expect("a reply is queued"), 7);
     assert_eq!(path, "Ledger.record");
-    assert_eq!(request.take::<u32>(), Ok(3));
+    assert_eq!(request, 3);
     assert!(transport.take_sent().is_none());
 }
 
@@ -38,11 +38,22 @@ async fn a_call_without_a_fitting_reply_fails() {
 async fn a_call_without_a_reply_keeps_its_request() {
     let transport = TestTransport::new();
     let unanswered = call(&transport).await;
-    let (path, request) = transport.take_sent().expect("the call was sent");
+    let (path, request) = transport.take_sent_as::<u32>().expect("the call was sent");
 
     assert!(matches!(unanswered, Err(ClientError::ConnectionClosed)));
     assert_eq!(path, "Ledger.record");
-    assert_eq!(request.take::<u32>(), Ok(3));
+    assert_eq!(request, 3);
+}
+
+#[tokio::test]
+#[should_panic(expected = "the request has this type")]
+async fn a_request_taken_as_another_type_panics() {
+    let transport = TestTransport::new();
+    let unanswered = call(&transport).await;
+
+    assert!(matches!(unanswered, Err(ClientError::ConnectionClosed)));
+
+    transport.take_sent_as::<String>();
 }
 
 #[test]

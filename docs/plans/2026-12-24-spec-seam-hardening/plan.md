@@ -237,7 +237,7 @@ files and could run beside T1, but it is stacked after T2 so that the stack stay
   done when: `the_entries_of_one_block_have_their_own_contributors` and
   `a_kind_is_named_by_its_descriptor_type` pass, no `kind =` remains in the repository, and the
   checks pass on both registry backends
-- [ ] **T4 — Impl-side checks and the remaining compiled cases** (GENERAL-2, GENERAL-18) — tier: senior;
+- [x] **T4 — Impl-side checks and the remaining compiled cases** (GENERAL-2, GENERAL-18) — tier: senior;
   depends on: T3; files: `crates/macros-core/src/methods/spec_impl/`, `crates/macros-core/src/spec/bridge.rs`,
   `crates/di/src/descriptors/catalog/`, `crates/test-macros/`, `crates/test-utils/src/protocol/spec/`, `tests/ui/`;
   done when: the three UI cases (`not_a_spec`, `other_protocol`, `server_feature_off`) pin their
@@ -281,3 +281,17 @@ files and could run beside T1, but it is stacked after T2 so that the stack stay
   facade edge, which left `GENERATED` false for a build that enables `upwell-app/tooling` alone
   while it has generated entries. A macro crate's `tooling` enabled alone remains such a case and
   is stated in the docs of `GENERATED`.
+- **T3, review fix: a generated entry asserts `GENERATED` (lead).** `catalog_entry` emits a constant
+  assertion on `catalog::GENERATED` beside each entry, so a macro crate's `tooling` without the
+  facade's or `upwell-app`'s is a build error and no longer a wrong answer. `upwell-test-macros`
+  forwards its `tooling` to `upwell/tooling` for that reason (approved by the lead, left to it by
+  the owner).
+- **T4, decisions of the implementer.** `server_feature_off` has its own test binary
+  (`tests/ui_server_off.rs`), run by the `--no-default-features` step, with spec and impl in one
+  crate, since a dev-dependency on `spec-crate` would be the owner's decision. The protocol
+  message is built in a const function, `upwell_spec::__private::assert_protocol`. The generated
+  checks sit at the trait name but keep the macro's span, or clippy reports generated code in the
+  user's file. `SERVER` is a reserved registration name. The test protocol gained a
+  `protocol = ".."` key. `SpecImplProtocol::new` takes the protocol name first.
+- **Tidying pass (lead).** Commit `6a291e9b` on the top branch fixes what the gates of T2 and T3
+  deferred. Moving `ComponentDescriptor` out of `component/mod.rs` (RUST-2) is left for #553.

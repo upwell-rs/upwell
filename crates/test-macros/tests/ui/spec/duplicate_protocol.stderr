@@ -1,0 +1,5 @@
+error: duplicate `protocol` argument
+ --> tests/ui/spec/duplicate_protocol.rs:4:31
+  |
+4 | #[test_spec(protocol = "rpc", protocol = "http")]
+  |                               ^^^^^^^^

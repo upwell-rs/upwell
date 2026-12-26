@@ -1,19 +1,22 @@
-//! The registration of an implementation: the protocol's own items and the catalog entry.
+//! The registration of an implementation: the checks of its spec, the protocol's own items and the
+//! catalog entry.
 
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::spanned::Spanned as _;
-use syn::{File, ItemImpl, Path};
+use syn::{File, Ident, ItemImpl, LitStr, Path};
 
 use crate::attr::attrs_named;
 use crate::catalog::Catalogued;
 use crate::methods::self_ty_ident;
 use crate::paths::Paths;
 use crate::source::item_source;
-use crate::spec::SPEC_CONST;
 
-/// The items that register the impl `item` of the trait `spec`: `register`, the protocol's own, and
-/// the catalog entry. They stand in a block that has the `#[cfg]` attributes of `item`.
+use super::check::spec_checks;
+
+/// The items that register the impl `item` of the trait `spec` with the protocol `name`: the checks
+/// of the spec, the protocol's own items `register` and the catalog entry. They stand in a block
+/// that has the `#[cfg]` attributes of `item`, and allows the use of a deprecated spec.
 ///
 /// They reach the spec only as `<T as Spec>::..`, so they follow the path the block was written
 /// with.
@@ -24,16 +27,22 @@ use crate::spec::SPEC_CONST;
 pub(super) fn items(
     spec: &Path,
     item: &ItemImpl,
+    name: &LitStr,
     register: TokenStream,
     paths: &Paths,
 ) -> syn::Result<TokenStream> {
     let cfgs = attrs_named(&item.attrs, "cfg");
-    let entry = catalog_items(spec, item, paths)?;
+    let checks = spec_checks(spec, &item.self_ty, name, paths);
+    let entry = catalog_items(&checks.descriptor, item, paths)?;
     let register: File = syn::parse2(register)?;
+    let checks = checks.items;
 
     Ok(quote! {
         #(#cfgs)*
+        #[allow(deprecated)]
         const _: () = {
+            #checks
+
             #register
 
             #entry
@@ -41,18 +50,17 @@ pub(super) fn items(
     })
 }
 
-/// The `SpecImplDescriptor` of the block and its catalog entry, or no tokens without the
-/// `tooling` feature.
-fn catalog_items(spec: &Path, item: &ItemImpl, paths: &Paths) -> syn::Result<TokenStream> {
+/// The `SpecImplDescriptor` of the block, whose spec has the descriptor in the constant `spec`, and
+/// its catalog entry, or no tokens without the `tooling` feature.
+fn catalog_items(spec: &Ident, item: &ItemImpl, paths: &Paths) -> syn::Result<TokenStream> {
     let subject = item.self_ty.to_token_stream();
     let name = self_ty_ident(&item.self_ty)?.to_string();
     let descriptor_ty = paths.core("SpecImplDescriptor");
     let type_descriptor = paths.core("TypeDescriptor");
     let source = item_source(subject.span(), &name, paths);
-    let spec_const = format_ident!("{SPEC_CONST}", span = spec.span());
     let literal = quote! {
         #descriptor_ty::new(
-            <#subject as #spec>::#spec_const,
+            #spec,
             #type_descriptor::of::<#subject>(#name),
         )
         .with_source(#source)

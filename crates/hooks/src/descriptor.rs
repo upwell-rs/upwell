@@ -1,3 +1,5 @@
+//! The hook descriptor: the static description of one lifecycle hook of a type.
+
 use std::any::{Any, TypeId};
 use std::fmt;
 use std::future::Future;

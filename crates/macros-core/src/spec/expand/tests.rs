@@ -343,6 +343,10 @@ fn both_halves_of_a_spec_are_gated_and_its_features_are_checked() {
         quote!(#[cfg(feature = "client")] #[allow(deprecated)] #[allow(dead_code)] impl<C> LedgerApiClient<C>),
         quote!(#[cfg(feature = "client")] #[allow(deprecated)] impl<C> ::upwell::spec::CallableWith<C>),
         quote!(#[doc(hidden)] const __UPWELL_SPEC),
+        quote! {
+            #[doc(hidden)]
+            const __UPWELL_SERVER: bool = ::core::cfg!(feature = "server");
+        },
     ] {
         assert!(text.contains(&expected.to_string()), "{expected} in {text}");
     }

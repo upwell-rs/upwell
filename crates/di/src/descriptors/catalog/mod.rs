@@ -12,10 +12,15 @@
 //! feature. Without it the catalog does not list them, so a reader that depends on them checks
 //! [`GENERATED`] first. A generated entry cannot exist while [`GENERATED`] is `false`: the macros
 //! assert it beside each entry, so such a build does not compile.
+//!
+//! [`missing_extended_impls`] is such a reader: it lists the spec implementations whose type is not
+//! registered for a spec they extend, which the compiler cannot see.
 
+mod extended;
 mod register;
 mod registry;
 
+pub use extended::{MissingExtendedImpl, missing_extended_impls};
 pub use registry::{CATALOG, Catalog, entries, lookup, of};
 pub use upwell_core::{CatalogEntry, Contributor, DescriptorKind, ErasedDescriptor};
 

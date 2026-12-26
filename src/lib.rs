@@ -69,6 +69,8 @@ pub use upwell_di::{
 /// implementations, exist only with the `tooling` feature;
 /// [`GENERATED`](catalog::GENERATED) says whether this build has them. An entry that
 /// [`register!`](catalog::register) adds exists in every build.
+/// [`missing_extended_impls`](catalog::missing_extended_impls) reads them to list the spec
+/// implementations whose type is not registered for a spec they extend.
 ///
 /// ```
 /// use upwell::{UpwellDescriptor, catalog};
@@ -103,7 +105,7 @@ pub mod catalog {
     pub use upwell_di::catalog::register;
     pub use upwell_di::catalog::{
         CATALOG, Catalog, CatalogEntry, Contributor, DescriptorKind, ErasedDescriptor, GENERATED,
-        entries, lookup, of,
+        MissingExtendedImpl, entries, lookup, missing_extended_impls, of,
     };
 }
 

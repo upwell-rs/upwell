@@ -1,0 +1,57 @@
+error[E0576]: cannot find method or associated constant `__UPWELL_SPEC` in trait `greeting::Greeter`
+  --> tests/ui/spec_impl/not_a_spec.rs:14:16
+   |
+13 | #[test_handlers]
+   | ---------------- in this attribute macro expansion
+14 | impl greeting::Greeter for English {
+   |                ^^^^^^^ not found in `greeting::Greeter`
+   |
+note: associated function `greet` defined here
+  --> tests/ui/spec_impl/not_a_spec.rs:6:9
+   |
+ 6 |         fn greet(&self) -> String;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: maybe you meant this associated function
+   |
+14 - impl greeting::Greeter for English {
+14 + impl greeting::greet for English {
+   |
+
+error[E0576]: cannot find method or associated constant `__UPWELL_SERVER` in trait `greeting::Greeter`
+  --> tests/ui/spec_impl/not_a_spec.rs:14:16
+   |
+13 | #[test_handlers]
+   | ---------------- in this attribute macro expansion
+14 | impl greeting::Greeter for English {
+   |                ^^^^^^^ not found in `greeting::Greeter`
+   |
+note: associated function `greet` defined here
+  --> tests/ui/spec_impl/not_a_spec.rs:6:9
+   |
+ 6 |         fn greet(&self) -> String;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: maybe you meant this associated function
+   |
+14 - impl greeting::Greeter for English {
+14 + impl greeting::greet for English {
+   |
+
+error[E0576]: cannot find method or associated constant `__UPWELL_ROUTES` in trait `greeting::Greeter`
+  --> tests/ui/spec_impl/not_a_spec.rs:13:1
+   |
+13 | #[test_handlers]
+   | ^^^^^^^^^^^^^^^^ not found in `greeting::Greeter`
+   |
+note: associated function `greet` defined here
+  --> tests/ui/spec_impl/not_a_spec.rs:6:9
+   |
+ 6 |         fn greet(&self) -> String;
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: maybe you meant this associated function
+   |
+13 - #[test_handlers]
+13 + greet
+   |

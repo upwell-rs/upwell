@@ -230,6 +230,7 @@ fn hidden_constants_come_before_the_methods_and_bridges_after() {
             "Tx",
             "LIMIT",
             "__UPWELL_SPEC",
+            "__UPWELL_SERVER",
             "__UPWELL_ROUTES",
             "helper",
             "__upwell_call_record"
@@ -254,4 +255,27 @@ fn tokens_of_the_protocol_that_do_not_parse_are_an_error() {
 
     assert!(call_bridge(dispatch, &ledger_context()).is_err());
     assert!(registration_const(&[route], &ledger_context()).is_err());
+}
+
+#[test]
+fn the_names_of_the_other_hidden_constants_are_reserved() {
+    let rejection = |registration: Ident| {
+        let mut protocol = ledger_context().protocol;
+
+        protocol.registration_ident = registration;
+
+        reject_reserved_registration(&protocol)
+            .err()
+            .map(|error| error.to_string())
+    };
+
+    assert_eq!(rejection(parse_quote!(ROUTES)), None);
+    assert_eq!(
+        rejection(parse_quote!(SPEC)).as_deref(),
+        Some("`SPEC` is reserved for the spec's descriptor")
+    );
+    assert_eq!(
+        rejection(parse_quote!(SERVER)).as_deref(),
+        Some("`SERVER` is reserved for the spec's `server` feature")
+    );
 }

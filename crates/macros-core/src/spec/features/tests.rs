@@ -18,6 +18,17 @@ fn a_gate_names_its_feature() {
 }
 
 #[test]
+fn a_feature_is_read_where_the_spec_is_written() {
+    assert_eq!(
+        SpecFeature::Server
+            .enabled(Span::call_site())
+            .to_token_stream()
+            .to_string(),
+        quote!(::core::cfg!(feature = "server")).to_string()
+    );
+}
+
+#[test]
 fn the_check_denies_an_undeclared_feature() {
     let check = declaration_check(&format_ident!("LedgerApi"), &[parse_quote!(#[cfg(unix)])]);
 

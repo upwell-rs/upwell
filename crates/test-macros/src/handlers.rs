@@ -13,6 +13,8 @@ use upwell_macros_core::methods::{
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{call_context_ident, registration_const_ident};
 
+use crate::spec::protocol_name;
+
 /// The test protocol's impl-block extension.
 ///
 /// On `impl Spec for T` it adds the routes of the spec to the protocol's registered
@@ -53,7 +55,11 @@ impl ParseSpecImpl for TestHandlers {
                 #spec_impl::new::<#subject>(&<#subject as #spec>::#routes);
         };
 
-        Ok(SpecImplProtocol::new(parse_quote!(#call), register))
+        Ok(SpecImplProtocol::new(
+            protocol_name(),
+            parse_quote!(#call),
+            register,
+        ))
     }
 
     fn context_param(&mut self, arg: &PatType, paths: &Paths) -> syn::Result<Option<ContextParam>> {

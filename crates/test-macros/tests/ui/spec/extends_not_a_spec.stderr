@@ -1,0 +1,13 @@
+error[E0423]: cannot find value `Greeter` in this scope
+ --> tests/ui/spec/extends_not_a_spec.rs:7:21
+  |
+7 | #[test_spec(extends(Greeter))]
+  |                     ^^^^^^^ not found in this scope
+  |
+  = note: a trait named `Greeter` exists in another namespace
+
+error[E0425]: cannot find type `GreeterClient` in this scope
+ --> tests/ui/spec/extends_not_a_spec.rs:7:21
+  |
+7 | #[test_spec(extends(Greeter))]
+  |                     ^^^^^^^ not found in this scope
