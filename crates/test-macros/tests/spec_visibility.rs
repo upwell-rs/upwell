@@ -13,6 +13,7 @@ mod outer {
         #[test_spec]
         #[allow(dead_code)]
         pub(crate) trait CrateApi {
+            #[op]
             async fn run(&self);
         }
 
@@ -20,6 +21,7 @@ mod outer {
         #[test_spec]
         #[allow(dead_code)]
         pub(super) trait SuperApi {
+            #[op]
             async fn run(&self);
         }
 
@@ -27,6 +29,7 @@ mod outer {
         #[test_spec]
         #[allow(dead_code)]
         pub(in crate::outer) trait InApi {
+            #[op]
             async fn run(&self);
         }
 
@@ -34,6 +37,7 @@ mod outer {
         #[test_spec]
         #[allow(dead_code)]
         pub(in super::super) trait RelativeApi {
+            #[op]
             async fn run(&self);
         }
     }

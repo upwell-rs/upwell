@@ -1,5 +1,5 @@
 error: `HealthApi` is not a supertrait of `AdminApi`; `extends` lists supertraits as the trait writes them
-  --> tests/ui/spec/extends_not_supertrait.rs:10:21
+  --> tests/ui/spec/extends_not_supertrait.rs:11:21
    |
-10 | #[test_spec(extends(HealthApi))]
+11 | #[test_spec(extends(HealthApi))]
    |                     ^^^^^^^^^

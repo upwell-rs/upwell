@@ -6,6 +6,7 @@ trait Greeter {}
 /// A spec that extends a trait that is no spec.
 #[test_spec(extends(Greeter))]
 trait AdminApi: Greeter {
+    #[op]
     async fn reset(&self);
 }
 

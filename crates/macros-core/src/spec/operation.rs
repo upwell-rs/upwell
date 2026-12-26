@@ -1,4 +1,4 @@
-//! A trait method a protocol claimed as an operation.
+//! A trait method that carries a marker of the protocol, and so is an operation.
 
 use syn::ext::IdentExt as _;
 use syn::{Attribute, Ident, Signature, TraitItemFn, Type};
@@ -15,7 +15,7 @@ pub(super) struct Lowered {
     pub(super) output: Type,
 }
 
-/// A claimed method after its lowering, with the protocol's description of it.
+/// A marked method after its lowering, with the protocol's description of it.
 pub(super) struct ClaimedOp {
     /// The method's lowered signature.
     pub(super) sig: Signature,

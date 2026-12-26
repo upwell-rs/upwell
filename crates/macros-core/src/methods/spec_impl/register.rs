@@ -12,11 +12,13 @@ use crate::methods::self_ty_ident;
 use crate::paths::Paths;
 use crate::source::item_source;
 
-use super::check::spec_checks;
+use super::check::{operation_checks, spec_checks};
+use super::classify::ContextMethod;
 
 /// The items that register the impl `item` of the trait `spec` with the protocol `name`: the checks
-/// of the spec, the protocol's own items `register` and the catalog entry. They stand in a block
-/// that has the `#[cfg]` attributes of `item`, and allows the use of a deprecated spec.
+/// of the spec and of the methods with context parameters, which `methods` describes, the
+/// protocol's own items `register` and the catalog entry. They stand in a block that has the
+/// `#[cfg]` attributes of `item`, and allows the use of a deprecated spec.
 ///
 /// They reach the spec only as `<T as Spec>::..`, so they follow the path the block was written
 /// with.
@@ -27,6 +29,7 @@ use super::check::spec_checks;
 pub(super) fn items(
     spec: &Path,
     item: &ItemImpl,
+    methods: &[Option<ContextMethod>],
     name: &LitStr,
     register: TokenStream,
     paths: &Paths,
@@ -35,6 +38,7 @@ pub(super) fn items(
     let checks = spec_checks(spec, &item.self_ty, name, paths);
     let entry = catalog_items(&checks.descriptor, item, paths)?;
     let register: File = syn::parse2(register)?;
+    let operations = operation_checks(spec, &checks.descriptor, item, methods, paths);
     let checks = checks.items;
 
     Ok(quote! {
@@ -42,6 +46,7 @@ pub(super) fn items(
         #[allow(deprecated)]
         const _: () = {
             #checks
+            #operations
 
             #register
 

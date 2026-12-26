@@ -17,6 +17,7 @@ pub struct LedgerFull;
 #[test_spec]
 pub trait LedgerApi {
     /// Records an amount and returns the new balance.
+    #[op]
     async fn record(&self, amount: u32, note: String) -> Result<u32, LedgerFull>;
 }
 
@@ -28,6 +29,7 @@ pub mod health {
     #[test_spec]
     pub trait HealthApi {
         /// Whether the service answers.
+        #[op]
         async fn check(&self) -> bool;
     }
 }
@@ -35,12 +37,14 @@ pub mod health {
 /// A spec that extends another one.
 #[test_spec(extends(health::HealthApi))]
 pub trait AuditApi: health::HealthApi {
+    #[op]
     async fn audit(&self) -> u32;
 }
 
 /// A spec that extends a spec with an extended spec, and one under another name.
 #[test_spec(extends(AuditApi, Probe))]
 pub trait AdminApi: AuditApi + Probe {
+    #[op]
     async fn restart(&self);
 }
 
@@ -48,6 +52,7 @@ pub trait AdminApi: AuditApi + Probe {
 #[test_spec(service = "store")]
 pub trait StoreApi {
     /// Reads a value.
+    #[op]
     async fn read(&self) -> u32;
 
     /// Compacts the store.
@@ -81,9 +86,11 @@ pub mod holder {
     #[test_spec]
     pub trait HeightApi {
         /// Raises a height.
+        #[op]
         async fn raise(&self, height: H) -> H;
 
         /// Checks a height, which is the error if it is too low.
+        #[op]
         async fn check(&self, height: H) -> Result<(), H>;
     }
 }

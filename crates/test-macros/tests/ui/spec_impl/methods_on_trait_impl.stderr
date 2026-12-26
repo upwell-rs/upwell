@@ -1,5 +1,5 @@
 error: `#[methods]` does not accept a trait impl
-  --> tests/ui/spec_impl/methods_on_trait_impl.rs:18:6
+  --> tests/ui/spec_impl/methods_on_trait_impl.rs:20:6
    |
-18 | impl LedgerApi for Ledger {
+20 | impl LedgerApi for Ledger {
    |      ^^^^^^^^^

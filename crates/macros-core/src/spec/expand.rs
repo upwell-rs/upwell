@@ -19,10 +19,13 @@ mod tests;
 
 /// Lowers the spec trait `item` for the protocol `Ext`.
 ///
-/// Every method the protocol claims becomes a method that returns a `Send` future, and the trait
-/// gains the hidden items an implementation is registered through: its descriptor, its
-/// registration constant and one call bridge per operation. Methods the protocol does not claim
-/// are left as they are.
+/// A method that carries one of the protocol's
+/// [marker attributes](super::SpecProtocol::with_markers) is an operation. It becomes a method that
+/// returns a `Send` future, and the trait gains the hidden items an implementation is registered
+/// through: its descriptor, its registration constant and one call bridge per operation. Every
+/// other method is emitted as it was written, whatever its form: it may be sync, an `async fn`, a
+/// generic method or an associated function, and it has no marker type, bridge, route or client
+/// method.
 ///
 /// Beside the trait come the module named by `ops = ..`, or by the trait's name in snake case,
 /// with a marker type per operation that implements `Operation` and the spec's descriptor
@@ -82,7 +85,7 @@ mod tests;
 ///
 /// # Errors
 ///
-/// When the protocol rejects the trait or a method, when a claimed method is not a valid
+/// When the protocol rejects the trait or a method, when a marked method is not a valid
 /// operation, when the trait is generic, when `extends(..)` names a path that is not a
 /// supertrait, when the protocol's registration constant would take the descriptor's name, when
 /// an operation or the trait gives no name for a marker or for the module or a name that is
@@ -136,8 +139,8 @@ fn reject_generics(item: &ItemTrait) -> syn::Result<()> {
     ))
 }
 
-/// Offers every method to the protocol once, and checks and lowers those it claims. The errors of
-/// all methods are reported together.
+/// Offers every marked method to the protocol once, and checks and lowers it. A method without a
+/// marker is not visited. The errors of all operations are reported together.
 fn claim_methods<Ext: ParseSpecMethod>(
     ext: &mut Ext,
     item: &mut ItemTrait,
@@ -151,8 +154,12 @@ fn claim_methods<Ext: ParseSpecMethod>(
             continue;
         };
 
+        if !cx.protocol.marks(method) {
+            continue;
+        }
+
         match claim_method(ext, method, cx) {
-            Ok(op) => ops.extend(op),
+            Ok(op) => ops.push(op),
 
             Err(error) => match &mut errors {
                 Some(errors) => errors.combine(error),
@@ -165,18 +172,16 @@ fn claim_methods<Ext: ParseSpecMethod>(
     errors.map_or(Ok(ops), Err)
 }
 
-/// Offers `method` to the protocol, and checks and lowers it when the protocol claims it.
+/// Asks the protocol for its description of the operation `method`, and checks and lowers it.
 fn claim_method<Ext: ParseSpecMethod>(
     ext: &mut Ext,
     method: &mut TraitItemFn,
     cx: &SpecContext,
-) -> syn::Result<Option<ClaimedOp>> {
-    let Some(op) = ext.parse_spec_method(method, cx)? else {
-        return Ok(None);
-    };
+) -> syn::Result<ClaimedOp> {
+    let op = ext.parse_spec_method(method, cx)?;
     let lowered = lower::lower_method(method)?;
 
     op.check_client_shape(&method.sig.ident)?;
 
-    Ok(Some(ClaimedOp::new(method, lowered, op)))
+    Ok(ClaimedOp::new(method, lowered, op))
 }

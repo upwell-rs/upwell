@@ -1,5 +1,5 @@
 error: a spec impl holds only the methods of the spec; move the `#[init]` method to an inherent impl block
-  --> tests/ui/spec_impl/init_in_spec_impl.rs:18:5
+  --> tests/ui/spec_impl/init_in_spec_impl.rs:20:5
    |
-18 |     #[init]
+20 |     #[init]
    |     ^^^^^^^

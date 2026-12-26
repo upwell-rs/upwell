@@ -1,13 +1,13 @@
 error[E0599]: the method `get` exists for struct `upwell::context::Current<Audit>`, but its trait bounds were not satisfied
-  --> tests/ui/spec_impl/context_not_injectable.rs:17:59
+  --> tests/ui/spec_impl/context_not_injectable.rs:18:59
    |
-10 | struct Audit;
+11 | struct Audit;
    | ------------ doesn't satisfy `Audit: FromContainer` or `Audit: Injectable`
 ...
-15 | #[test_handlers]
+16 | #[test_handlers]
    | ---------------- in this attribute macro expansion
-16 | impl LedgerApi for Ledger {
-17 |     async fn record(&self, amount: u32, #[context] audit: Audit) -> u32 {
+17 | impl LedgerApi for Ledger {
+18 |     async fn record(&self, amount: u32, #[context] audit: Audit) -> u32 {
    |                                                           ^^^^^ method cannot be called on `upwell::context::Current<Audit>` due to unsatisfied trait bounds
    |
    = note: the following trait bounds were not satisfied:
@@ -21,18 +21,18 @@ note: the trait `Injectable` must be implemented
    = note: this error originates in the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: the trait bound `Audit: FromContainer` is not satisfied
-  --> tests/ui/spec_impl/context_not_injectable.rs:17:59
+  --> tests/ui/spec_impl/context_not_injectable.rs:18:59
    |
-17 |     async fn record(&self, amount: u32, #[context] audit: Audit) -> u32 {
+18 |     async fn record(&self, amount: u32, #[context] audit: Audit) -> u32 {
    |                                                           ^^^^^
    |                                                           |
    |                                                           unsatisfied trait bound
    |                                                           required by a bound introduced by this call
    |
 help: the trait `Injectable` is not implemented for `Audit`
-  --> tests/ui/spec_impl/context_not_injectable.rs:10:1
+  --> tests/ui/spec_impl/context_not_injectable.rs:11:1
    |
-10 | struct Audit;
+11 | struct Audit;
    | ^^^^^^^^^^^^
    = help: the following other types implement trait `Injectable`:
              Arc<T>

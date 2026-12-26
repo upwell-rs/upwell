@@ -13,6 +13,7 @@ mod health {
     /// The health of a service.
     #[test_spec]
     pub trait HealthApi {
+        #[op]
         async fn check(&self) -> bool;
     }
 }
@@ -24,6 +25,7 @@ mod audit {
     /// The audit of a service.
     #[test_spec(ops = audit_ops)]
     pub trait AuditApi {
+        #[op]
         async fn audit(&self);
     }
 }
@@ -57,6 +59,7 @@ mod rooted {
     #[allow(dead_code)]
     #[test_spec(upwell = reexports::upwell)]
     pub trait BareApi {
+        #[op]
         async fn run(&self);
     }
 
@@ -64,6 +67,7 @@ mod rooted {
     #[allow(dead_code)]
     #[test_spec(upwell = renamed)]
     pub trait ImportedApi {
+        #[op]
         async fn run(&self);
     }
 
@@ -71,6 +75,7 @@ mod rooted {
     #[allow(dead_code)]
     #[test_spec(upwell = self::reexports::upwell)]
     pub trait SelfApi {
+        #[op]
         async fn run(&self);
     }
 
@@ -82,6 +87,7 @@ mod rooted {
         #[allow(dead_code)]
         #[test_spec(upwell = super::reexports::upwell)]
         pub trait SuperApi {
+            #[op]
             async fn run(&self);
         }
     }
@@ -90,6 +96,7 @@ mod rooted {
     #[allow(dead_code)]
     #[test_spec(upwell = upwell)]
     pub trait CrateApi {
+        #[op]
         async fn run(&self);
     }
 }
@@ -109,8 +116,10 @@ use types::{Balance, LedgerError, RecordTx, Recorded};
 #[allow(dead_code)]
 trait LedgerApi: Probe + audit::AuditApi {
     /// Records a transaction.
+    #[op]
     async fn record_tx(&self, tx: RecordTx) -> Result<Recorded, LedgerError>;
 
+    #[op]
     async fn balance(&self, previous: Balance) -> Balance {
         previous
     }
@@ -128,6 +137,7 @@ trait LedgerApi: Probe + audit::AuditApi {
     async fn notify(&self);
 
     #[cfg(any())]
+    #[op]
     async fn never(&self, missing: Missing);
 
     fn local(&self) {}
@@ -140,6 +150,7 @@ mod nested {
     /// A spec that names the spec it extends relative to its own module.
     #[test_spec(extends(super::health::HealthApi, self::Empty))]
     pub trait NestedApi: super::health::HealthApi + self::Empty {
+        #[op]
         async fn run(&self);
     }
 
@@ -330,6 +341,7 @@ fn a_root_imported_in_a_function_reaches_the_module() {
     #[allow(dead_code)]
     #[test_spec(upwell = renamed)]
     trait LocalBareApi {
+        #[op]
         async fn run(&self);
     }
 
@@ -345,6 +357,7 @@ fn a_spec_declared_in_a_function_has_its_module() {
     #[allow(dead_code)]
     #[test_spec]
     trait LocalApi {
+        #[op]
         async fn record(&self, tx: Local);
     }
 

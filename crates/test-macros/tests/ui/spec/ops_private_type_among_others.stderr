@@ -1,8 +1,8 @@
 error[E0446]: crate-private type `Greeting` in public interface
-  --> tests/ui/spec/ops_private_type_among_others.rs:10:38
+  --> tests/ui/spec/ops_private_type_among_others.rs:11:38
    |
  5 |     pub(crate) struct Greeting;
    |     -------------------------- `Greeting` declared as crate-private
 ...
-10 |         async fn greet(&self, times: u8, name: Greeting, loud: bool) -> u8;
+11 |         async fn greet(&self, times: u8, name: Greeting, loud: bool) -> u8;
    |                                      ^^ can't leak crate-private type

@@ -16,6 +16,7 @@ mod specs {
         #[test_spec]
         pub trait PeerApi {
             /// The peer's id.
+            #[op]
             async fn peer(&self) -> u64;
         }
     }
@@ -28,6 +29,7 @@ mod specs {
         #[test_spec]
         pub trait PeerApi {
             /// The peer's id.
+            #[op]
             async fn peer(&self) -> String;
         }
     }
@@ -43,9 +45,11 @@ mod specs {
             type Entry;
 
             /// The peer's id, by way of an entry.
+            #[op]
             async fn entry(&self) -> u64;
 
             /// The peer's id, by way of the other operation.
+            #[op]
             async fn same(&self) -> u64;
         }
     }

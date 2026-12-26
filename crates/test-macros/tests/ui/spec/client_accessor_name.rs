@@ -3,12 +3,14 @@ use upwell_test_macros::test_spec;
 /// A spec that others extend.
 #[test_spec]
 trait HealthApi {
+    #[op]
     async fn check(&self) -> bool;
 }
 
 /// A spec with an operation named like the accessor of the client it extends.
 #[test_spec(extends(HealthApi))]
 trait AdminApi: HealthApi {
+    #[op]
     async fn health_api(&self);
 }
 

@@ -16,6 +16,7 @@ pub struct LedgerError;
 #[test_spec]
 pub trait HealthApi {
     /// Whether the service answers.
+    #[op]
     async fn check(&self) -> bool;
 }
 
@@ -23,5 +24,6 @@ pub trait HealthApi {
 #[test_spec(extends(HealthApi))]
 pub trait LedgerApi: HealthApi {
     /// Records a transaction.
+    #[op]
     async fn record(&self, tx: RecordTx) -> Result<Recorded, LedgerError>;
 }

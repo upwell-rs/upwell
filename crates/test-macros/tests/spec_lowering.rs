@@ -20,8 +20,10 @@ mod specs {
     #[test_spec(id = "ledger")]
     pub trait LedgerApi {
         /// Records an amount and returns the new balance.
+        #[op]
         async fn record(&self, amount: u32, note: String) -> Result<u32, LedgerFull>;
 
+        #[op]
         async fn describe(&self) -> String {
             format!("{} of {}", self.name(), self.limit())
         }
@@ -35,6 +37,7 @@ mod specs {
         }
 
         #[cfg(any())]
+        #[op]
         async fn never(&self, missing: Missing);
 
         fn limit(&self) -> u32;
@@ -77,12 +80,14 @@ impl Renamed for Ledger {
 /// A spec with an operation that `AdminApi` declares too.
 #[test_spec]
 trait HealthApi {
+    #[op]
     async fn check(&self) -> &'static str;
 }
 
 /// A spec that extends another.
 #[test_spec(extends(HealthApi))]
 trait AdminApi: HealthApi {
+    #[op]
     async fn check(&self) -> &'static str;
 }
 

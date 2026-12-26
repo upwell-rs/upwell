@@ -1,4 +1,5 @@
 use super::*;
+use crate::__private::message::CAPACITY;
 
 /// A spec of the protocol `rpc`.
 const LEDGER: SpecDescriptor = SpecDescriptor::new("ledger").protocol("rpc");

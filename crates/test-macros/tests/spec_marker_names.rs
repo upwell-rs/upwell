@@ -12,9 +12,13 @@ mod prelude {
     #[allow(dead_code)]
     #[test_spec]
     pub trait PostApi {
+        #[op]
         async fn send(&self, letter: String) -> Option<String>;
+        #[op]
         async fn ok(&self) -> Result<(), String>;
+        #[op]
         async fn some(&self);
+        #[op]
         async fn clone(&self);
     }
 }
@@ -28,6 +32,7 @@ mod shadowed {
     #[allow(dead_code)]
     #[test_spec(upwell = Upwell)]
     pub trait ShadowApi {
+        #[op]
         async fn upwell(&self);
     }
 }

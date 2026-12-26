@@ -1,9 +1,9 @@
 error[E0080]: evaluation panicked: `specs::LedgerApi` is a spec of the protocol `other`, not `test`
-  --> tests/ui/spec_impl/other_protocol.rs:17:13
+  --> tests/ui/spec_impl/other_protocol.rs:18:13
    |
-16 | #[test_handlers]
+17 | #[test_handlers]
    | ---------------- in this attribute macro expansion
-17 | impl specs::LedgerApi for Ledger {
+18 | impl specs::LedgerApi for Ledger {
    |             ^^^^^^^^^ evaluation of `_::_` failed here
    |
    = note: this error originates in the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)

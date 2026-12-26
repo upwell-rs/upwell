@@ -13,6 +13,7 @@ use upwell_test_utils::protocol::spec::{TestTransport, with_session};
 #[test_spec]
 trait HealthApi {
     /// Whether the service answers.
+    #[op]
     async fn check(&self) -> bool;
 }
 
@@ -20,6 +21,7 @@ trait HealthApi {
 #[test_spec(extends(HealthApi))]
 trait AdminApi: HealthApi {
     /// Resets the service.
+    #[op]
     async fn reset(&self);
 }
 

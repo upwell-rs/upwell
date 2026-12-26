@@ -5,7 +5,7 @@ error: the module of the spec would have the trait's name `greeter`; name it wit
   |       ^^^^^^^
 
 error: the module of the spec would have the trait's name `Caller`; name it with `ops = ..`
-  --> tests/ui/spec/ops_module_is_trait.rs:10:19
+  --> tests/ui/spec/ops_module_is_trait.rs:11:19
    |
-10 | #[test_spec(ops = Caller)]
+11 | #[test_spec(ops = Caller)]
    |                   ^^^^^^
