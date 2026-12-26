@@ -7,6 +7,7 @@ mod greeting {
     /// A spec that is more visible than the request of its operation.
     #[test_spec]
     pub trait Greeter {
+        #[op]
         async fn greet(&self, name: Greeting) -> u8;
     }
 }

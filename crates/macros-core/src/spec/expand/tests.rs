@@ -8,8 +8,11 @@ use crate::extend::NoExt;
 use crate::spec::extend::tests::{record_client, rpc_protocol, unit_types};
 use crate::spec::{SpecOp, SpecProtocol, SpecShape};
 
-/// A protocol that claims the methods marked `#[op]`, and puts what it was told about the trait
-/// into the route. The codec is an argument of its own.
+mod markers;
+
+/// A protocol whose operations are marked `#[op]` or `#[get(..)]`. It refuses a method without a
+/// marker, and puts what it was told about the trait into the route. The codec is an argument of
+/// its own.
 #[derive(Default)]
 struct Marked {
     asked: usize,
@@ -37,28 +40,35 @@ impl ParseSpecMethod for Marked {
     fn spec_context(&mut self, item: &ItemTrait, _paths: &Paths) -> syn::Result<SpecProtocol> {
         self.spec = Some(item.ident.clone());
 
-        Ok(rpc_protocol())
+        Ok(rpc_protocol().with_markers(&["op", "get"]))
     }
 
     fn parse_spec_method(
         &mut self,
         method: &mut TraitItemFn,
         cx: &SpecContext,
-    ) -> syn::Result<Option<SpecOp>> {
+    ) -> syn::Result<SpecOp> {
         let before = method.attrs.len();
         let asked = self.asked;
         let codec = &self.codec;
         let docs = &cx.docs;
         let spec = &self.spec;
 
-        method.attrs.retain(|attr| !attr.path().is_ident("op"));
+        method
+            .attrs
+            .retain(|attr| !attr.path().is_ident("op") && !attr.path().is_ident("get"));
         self.asked += 1;
 
-        Ok((method.attrs.len() < before).then(|| {
-            SpecOp::new(SpecShape::Unary, unit_types())
-                .with_client(record_client())
-                .with_route(quote!(Route(#asked, stringify!(#spec #codec #(#docs)*))))
-        }))
+        if method.attrs.len() == before {
+            return Err(syn::Error::new_spanned(
+                &method.sig.ident,
+                "the protocol was offered a method without a marker",
+            ));
+        }
+
+        Ok(SpecOp::new(SpecShape::Unary, unit_types())
+            .with_client(record_client())
+            .with_route(quote!(Route(#asked, stringify!(#spec #codec #(#docs)*)))))
     }
 }
 
@@ -83,10 +93,10 @@ impl ParseSpecMethod for Reserved {
 
     fn parse_spec_method(
         &mut self,
-        _method: &mut TraitItemFn,
+        method: &mut TraitItemFn,
         _cx: &SpecContext,
-    ) -> syn::Result<Option<SpecOp>> {
-        Ok(None)
+    ) -> syn::Result<SpecOp> {
+        Err(syn::Error::new_spanned(method, "there are no markers"))
     }
 }
 
@@ -183,27 +193,17 @@ fn the_errors_of_all_operations_are_reported_together() {
 }
 
 #[test]
-fn an_unclaimed_method_is_unchanged() {
-    let local: TraitItemFn = parse_quote! {
-        async fn local(&mut self, (a, b): (u8, u8)) -> u8 { a + b }
-    };
-    let item = expanded(quote!(), parse_quote!(trait LedgerApi { #local })).expect("it expands");
-    let unchanged = item
-        .items
-        .iter()
-        .any(|item| item.to_token_stream().to_string() == local.to_token_stream().to_string());
-
-    assert!(unchanged);
-}
-
-#[test]
-fn the_protocol_sees_the_trait_and_each_method_once() {
+fn the_protocol_sees_the_trait_and_each_operation_once() {
     let item = expanded(
         quote!(default_codec = codecs::Json),
         parse_quote! {
             #[doc = " A ledger."]
             #[allow(unused)]
-            trait LedgerApi { async fn local(&self); #[op] async fn record(&self); }
+            trait LedgerApi {
+                #[op] async fn check(&self);
+                async fn local(&self);
+                #[op] async fn record(&self);
+            }
         },
     )
     .expect("the spec expands");

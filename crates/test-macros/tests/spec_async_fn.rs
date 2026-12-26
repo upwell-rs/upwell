@@ -53,10 +53,12 @@ type Boxed = Box<dyn Debug + Send>;
 /// A spec whose bodies need the return type of the operation.
 #[test_spec]
 trait CoercionApi {
+    #[op]
     async fn tail(&self) -> Box<dyn Debug + Send> {
         Box::new(1u32)
     }
 
+    #[op]
     async fn early(&self, early: bool) -> Boxed {
         if early {
             return Box::new("early");
@@ -65,6 +67,7 @@ trait CoercionApi {
         Box::new(2u32)
     }
 
+    #[op]
     async fn failing(
         &self,
         input: String,
@@ -110,6 +113,7 @@ async fn a_dispatch_is_coerced_to_the_return_type() {
 trait GuardedApi {
     fn events(&self) -> &Events;
 
+    #[op]
     async fn work(&self, _first: Guard, _second: Guard) {
         self.events().push("started");
         tokio::task::yield_now().await;
@@ -173,6 +177,7 @@ mod warning_free {
     #[test_spec]
     pub trait DeprecatedApi {
         #[deprecated(since = "1.0.0")]
+        #[op]
         async fn old(&self) -> u8;
 
         #[deprecated(since = "1.0.0")]
@@ -197,24 +202,32 @@ mod warning_free {
     /// A spec whose operations leave parameters unused, and never return.
     #[test_spec]
     pub trait UnusedApi {
+        #[op]
         async fn underscored(&self, _note: String) {}
 
+        #[op]
         async fn allowed(&self, #[allow(unused_variables)] note: String) {}
 
+        #[op]
         async fn expected(&self, #[expect(unused_variables)] note: String) {}
 
+        #[op]
         async fn required(&self, _note: String);
 
+        #[op]
         async fn many(&self, a: u8, b: u8, c: u8, d: u8, e: u8, f: u8) -> u8;
 
+        #[op]
         async fn named(&self, note: String) -> usize {
             note.len()
         }
 
+        #[op]
         async fn missing(&self) -> u8 {
             todo!()
         }
 
+        #[op]
         async fn endless(&self) {
             loop {
                 tokio::task::yield_now().await;
@@ -228,20 +241,24 @@ mod warning_free {
     /// A spec whose parameters set the levels of lints.
     #[test_spec]
     pub trait LintedApi {
+        #[op]
         async fn renamed(&self, #[expect(non_snake_case)] userId: u32) -> u32 {
             userId
         }
 
+        #[op]
         async fn typed(&self, #[expect(clippy::ptr_arg)] names: &'static Vec<u8>) -> usize {
             names.len()
         }
 
+        #[op]
         async fn both(
             &self,
             #[expect(non_snake_case, unused_variables, reason = "a test")] userId: u32,
         ) {
         }
 
+        #[op]
         async fn grouped(&self, #[expect(unused)] note: String) {}
 
         #[audited(1)]
@@ -276,8 +293,10 @@ macro_rules! api {
 }
 
 api! {
+    #[op]
     async fn check(&self) -> bool;
 
+    #[op]
     async fn provided(&self, expected: bool) -> bool {
         self.check().await == expected
     }

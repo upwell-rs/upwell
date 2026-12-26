@@ -62,6 +62,10 @@ name = "spec_extended_impls"
 required-features = ["server", "client"]
 
 [[test]]
+name = "spec_free_methods"
+required-features = ["server", "client"]
+
+[[test]]
 name = "spec_impl"
 required-features = ["server", "client"]
 

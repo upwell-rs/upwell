@@ -36,6 +36,7 @@ pub trait FeedApi {
 #[test_spec(extends(FeedApi))]
 pub trait NewsApi: FeedApi {
     /// Whether there is news.
+    #[op]
     async fn check(&self) -> bool;
 }
 
@@ -43,12 +44,15 @@ pub trait NewsApi: FeedApi {
 #[test_spec]
 pub trait FreightApi {
     /// The number of transports.
+    #[op]
     async fn transport(&self) -> u32;
 
     /// Whether the freight is over.
+    #[op]
     async fn over(&self) -> bool;
 
     /// The number of clones.
+    #[op]
     async fn clone(&self) -> u32;
 }
 

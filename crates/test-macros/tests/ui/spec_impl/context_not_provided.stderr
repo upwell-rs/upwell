@@ -1,10 +1,10 @@
 error[E0277]: no component provides `Audit`
-  --> tests/ui/spec_impl/context_not_provided.rs:19:59
+  --> tests/ui/spec_impl/context_not_provided.rs:20:59
    |
-17 | #[test_handlers]
+18 | #[test_handlers]
    | ---------------- in this attribute macro expansion
-18 | impl LedgerApi for Ledger {
-19 |     async fn record(&self, amount: u32, #[context] audit: Arc<Audit>) -> u32 {
+19 | impl LedgerApi for Ledger {
+20 |     async fn record(&self, amount: u32, #[context] audit: Arc<Audit>) -> u32 {
    |                                                           ^^^ the trait `Provided<Audit>` is not implemented for `Wiring`
    |
    = note: add a component for `Audit`, or mark the dependency `Dynamic<Audit>` if it is provided at runtime

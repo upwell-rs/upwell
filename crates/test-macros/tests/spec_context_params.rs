@@ -25,15 +25,19 @@ mod specs {
     #[test_spec]
     pub trait LedgerApi {
         /// Records an amount and says who did.
+        #[op]
         async fn record(&self, amount: u32, note: (u32, u32)) -> Result<String, LedgerFull>;
 
         /// Records an amount of one through [`record`](Self::record).
+        #[op]
         async fn record_one(&self) -> Result<String, LedgerFull>;
 
         /// Reads a value that nothing provides.
+        #[op]
         async fn unprovided(&self) -> u32;
 
         /// The number of operations that ran.
+        #[op]
         async fn count(&self) -> u32;
     }
 
@@ -41,6 +45,7 @@ mod specs {
     #[test_spec]
     pub trait AuditApi {
         /// The peer whose calls are audited.
+        #[op]
         async fn record(&self) -> u64;
     }
 }

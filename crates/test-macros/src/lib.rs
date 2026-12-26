@@ -18,7 +18,8 @@ use upwell_macros_core::methods::MethodArgs;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{ParseSpecMethod, SpecArgs};
 
-/// Lowers a service trait for the test protocol. Every `async fn` is an operation.
+/// Lowers a service trait for the test protocol. A method marked `#[op]`, `#[shape(..)]`,
+/// `#[audited]`, `#[tagged]` or `#[server_only]` is an operation.
 #[proc_macro_attribute]
 pub fn test_spec(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand_spec::<spec::TestSpec>(attr, item)

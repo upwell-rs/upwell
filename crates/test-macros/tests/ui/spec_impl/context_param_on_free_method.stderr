@@ -1,0 +1,21 @@
+error[E0407]: method `__upwell_call_total` is not a member of trait `LedgerApi`
+  --> tests/ui/spec_impl/context_param_on_free_method.rs:22:1
+   |
+22 | #[test_handlers]
+   | ^^^^^^^^^^^^^^^^ not a member of trait `LedgerApi`
+...
+28 |     async fn total(&self, #[context] _audit: Arc<Audit>) -> u32 {
+   |              ----- help: there is an associated function with a similar name: `__upwell_call_record`
+   |
+   = note: this error originates in the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0080]: evaluation panicked: `total` is not an operation of the spec `LedgerApi`, so it cannot have context parameters
+  --> tests/ui/spec_impl/context_param_on_free_method.rs:28:14
+   |
+22 | #[test_handlers]
+   | ---------------- in this attribute macro expansion
+...
+28 |     async fn total(&self, #[context] _audit: Arc<Audit>) -> u32 {
+   |              ^^^^^ evaluation of `_::_` failed here
+   |
+   = note: this error originates in the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)

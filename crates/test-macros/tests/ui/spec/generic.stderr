@@ -5,7 +5,7 @@ error: a spec trait cannot be generic
   |                ^^^
 
 error: an operation cannot have type or const parameters
-  --> tests/ui/spec/generic.rs:12:18
+  --> tests/ui/spec/generic.rs:14:18
    |
-12 |     async fn put<T>(&self, value: T) -> u8;
+14 |     async fn put<T>(&self, value: T) -> u8;
    |                  ^

@@ -1,6 +1,6 @@
 error: an operation cannot have a `where` clause
- --> tests/ui/spec/where_clause.rs:7:5
+ --> tests/ui/spec/where_clause.rs:8:5
   |
-7 | /     where
-8 | |         Self: Clone;
+8 | /     where
+9 | |         Self: Clone;
   | |___________________^

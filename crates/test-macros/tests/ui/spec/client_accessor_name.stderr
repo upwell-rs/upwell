@@ -1,17 +1,17 @@
 error: the client of a spec has its own method `health_api` for the extended spec `HealthApi`; rename the operation
-  --> tests/ui/spec/client_accessor_name.rs:12:14
+  --> tests/ui/spec/client_accessor_name.rs:14:14
    |
-12 |     async fn health_api(&self);
+14 |     async fn health_api(&self);
    |              ^^^^^^^^^^
 
 error: the client of a spec already has a method `new`; import `New` and its client under other names
-  --> tests/ui/spec/client_accessor_name.rs:29:28
+  --> tests/ui/spec/client_accessor_name.rs:31:28
    |
-29 | #[test_spec(extends(named::New))]
+31 | #[test_spec(extends(named::New))]
    |                            ^^^
 
 error: the client of a spec already has a method `health_api` for the extended spec `HealthApi`; import `HealthApi` and its client under other names
-  --> tests/ui/spec/client_accessor_name.rs:33:39
+  --> tests/ui/spec/client_accessor_name.rs:35:39
    |
-33 | #[test_spec(extends(HealthApi, named::HealthApi))]
+35 | #[test_spec(extends(HealthApi, named::HealthApi))]
    |                                       ^^^^^^^^^

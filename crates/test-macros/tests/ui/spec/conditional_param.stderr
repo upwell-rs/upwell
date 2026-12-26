@@ -1,5 +1,5 @@
 error: an operation's parameter cannot be conditional
- --> tests/ui/spec/conditional_param.rs:6:25
+ --> tests/ui/spec/conditional_param.rs:7:25
   |
-6 |     async fn add(&self, #[cfg(unix)] extra: u8);
+7 |     async fn add(&self, #[cfg(unix)] extra: u8);
   |                         ^^^^^^^^^^^^

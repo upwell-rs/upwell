@@ -3,6 +3,7 @@ use quote::ToTokens;
 use syn::{ItemImpl, TraitItemFn, parse_quote};
 
 use super::*;
+use crate::extend::NoExt;
 use crate::paths::Paths;
 use crate::spec::extend::tests::{claimed, ledger_context, record_client, rpc_protocol};
 use crate::spec::{SpecOp, SpecProtocol};
@@ -18,10 +19,10 @@ impl ParseSpecMethod for Extra {
 
     fn parse_spec_method(
         &mut self,
-        _method: &mut TraitItemFn,
-        _cx: &SpecContext,
-    ) -> syn::Result<Option<SpecOp>> {
-        Ok(None)
+        method: &mut TraitItemFn,
+        cx: &SpecContext,
+    ) -> syn::Result<SpecOp> {
+        NoExt.parse_spec_method(method, cx)
     }
 
     fn extra_client_tokens(

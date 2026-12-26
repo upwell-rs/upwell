@@ -1,5 +1,5 @@
 error: a parameter of an operation must have the form `name: Type`
- --> tests/ui/spec/param_pattern.rs:6:25
+ --> tests/ui/spec/param_pattern.rs:7:25
   |
-6 |     async fn add(&self, (a, b): (u8, u8)) -> u8;
+7 |     async fn add(&self, (a, b): (u8, u8)) -> u8;
   |                         ^^^^^^

@@ -1,8 +1,8 @@
 error[E0046]: not all trait items implemented, missing: `record`
-  --> tests/ui/spec_impl/missing_op.rs:17:1
+  --> tests/ui/spec_impl/missing_op.rs:19:1
    |
- 6 |     async fn record(&self, amount: u32) -> u32;
+ 7 |     async fn record(&self, amount: u32) -> u32;
    |           ------------------------------------- `record` from trait
 ...
-17 | impl LedgerApi for Ledger {
+19 | impl LedgerApi for Ledger {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^ missing `record` in implementation

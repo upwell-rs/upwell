@@ -1,7 +1,7 @@
 error[E0576]: cannot find method or associated constant `__UPWELL_ROUTES` in trait `specs::LedgerApi`
-  --> tests/ui/server_off/server_feature_off.rs:16:1
+  --> tests/ui/server_off/server_feature_off.rs:17:1
    |
-16 | #[test_handlers]
+17 | #[test_handlers]
    | ^^^^^^^^^^^^^^^^ not found in `specs::LedgerApi`
    |
 note: similarly named associated constant `__UPWELL_SERVER` defined here
@@ -12,16 +12,16 @@ note: similarly named associated constant `__UPWELL_SERVER` defined here
    = note: this error originates in the attribute macro `test_handlers` which comes from the expansion of the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
 help: an associated constant with a similar name exists
    |
-16 - #[test_handlers]
-16 + __UPWELL_SERVER
+17 - #[test_handlers]
+17 + __UPWELL_SERVER
    |
 
 error[E0080]: evaluation panicked: enable the `server` feature of the crate that defines the spec `specs::LedgerApi`
-  --> tests/ui/server_off/server_feature_off.rs:17:13
+  --> tests/ui/server_off/server_feature_off.rs:18:13
    |
-16 | #[test_handlers]
+17 | #[test_handlers]
    | ---------------- in this attribute macro expansion
-17 | impl specs::LedgerApi for Ledger {
+18 | impl specs::LedgerApi for Ledger {
    |             ^^^^^^^^^ evaluation of `_::_` failed here
    |
    = note: this error originates in the macro `$crate::panic::panic_2021` which comes from the expansion of the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)

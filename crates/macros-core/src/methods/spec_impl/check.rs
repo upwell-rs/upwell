@@ -1,12 +1,17 @@
-//! The checks that the trait of a trait impl is a spec its protocol can register.
+//! The checks that the trait of a trait impl is a spec its protocol can register, and that the
+//! methods with context parameters are operations of it.
 
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens as _, format_ident, quote_spanned};
-use syn::{Ident, LitStr, Path, Type};
+use syn::ext::IdentExt as _;
+use syn::{Ident, ImplItem, ItemImpl, LitStr, Path, Type};
 
+use crate::attr::attrs_named;
 use crate::paths::Paths;
 use crate::source::respan;
 use crate::spec::{SERVER_CONST, SPEC_CONST, path_text};
+
+use super::classify::ContextMethod;
 
 #[cfg(test)]
 mod tests;
@@ -50,6 +55,43 @@ pub(super) fn spec_checks(
     };
 
     SpecChecks { descriptor, items }
+}
+
+/// The checks that every method of `item` that `methods` describes, which are those with context
+/// parameters, is an operation of `spec`, whose descriptor is in the constant `descriptor`.
+///
+/// An error is reported at the method's name. The compiler reports on top that the trait has no call
+/// bridge for the method.
+pub(super) fn operation_checks(
+    spec: &Path,
+    descriptor: &Ident,
+    item: &ItemImpl,
+    methods: &[Option<ContextMethod>],
+    paths: &Paths,
+) -> TokenStream {
+    let path = path_text(spec);
+    let assert_operation = paths.core("spec::__private::assert_operation");
+
+    item.items
+        .iter()
+        .zip(methods)
+        .filter_map(|(item, params)| match item {
+            ImplItem::Fn(method) => params.as_ref().map(|_| method),
+            _ => None,
+        })
+        .map(|method| {
+            let cfgs = attrs_named(&method.attrs, "cfg");
+            let ident = &method.sig.ident;
+            let name = ident.unraw().to_string();
+            let span = Span::call_site().located_at(ident.span());
+            let assert_operation = respan(assert_operation.to_token_stream(), span);
+
+            quote_spanned! {span=>
+                #(#cfgs)*
+                const _: () = #assert_operation(#descriptor, #path, #name);
+            }
+        })
+        .collect()
 }
 
 /// The place of the trait's own name in the path `spec`, for tokens of the macro: a lint sees that

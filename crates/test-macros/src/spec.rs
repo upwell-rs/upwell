@@ -17,7 +17,7 @@ use upwell_macros_core::spec::{
 };
 
 use crate::client;
-use crate::markers::{AUDITED, Markers, take_marker};
+use crate::markers::{AUDITED, MARKERS, Markers, take_marker};
 
 /// The name of the test protocol.
 pub const PROTOCOL: &str = "test";
@@ -33,8 +33,8 @@ const SERVICE: &str = "service";
 /// The spec argument that names another protocol than the test protocol.
 const FOREIGN: &str = "protocol";
 
-/// The test protocol's spec extension: it claims every `async fn` as an operation, a unary
-/// one without a `#[shape(..)]`.
+/// The test protocol's spec extension. A method marked `#[op]` is an operation, a unary one without
+/// a `#[shape(..)]`. The attributes below mark one too, with or without `#[op]`.
 ///
 /// The bridge of an `#[audited]` operation records the call in the call context and then calls
 /// the operation; with `#[audited(expr)]` it answers with `expr` instead.
@@ -101,18 +101,15 @@ impl ParseSpecMethod for TestSpec {
             name,
             parse_quote!(#call),
             (parse_quote!(ROUTES), parse_quote!(#routes<Self>)),
-        ))
+        )
+        .with_markers(&MARKERS))
     }
 
     fn parse_spec_method(
         &mut self,
         method: &mut TraitItemFn,
         cx: &SpecContext,
-    ) -> syn::Result<Option<SpecOp>> {
-        if method.sig.asyncness.is_none() {
-            return Ok(None);
-        }
-
+    ) -> syn::Result<SpecOp> {
         let markers = Markers::take(method)?;
         let dispatch = take_dispatch(method, cx)?;
         let ident = &method.sig.ident;
@@ -124,21 +121,21 @@ impl ParseSpecMethod for TestSpec {
             .with_dispatch(dispatch.unwrap_or_default())
             .with_route(route(&method.sig, &carried, &path, cx));
         let Some(call) = markers.client else {
-            return Ok(Some(op));
+            return Ok(op);
         };
 
         if call.tagged {
             self.tagged.push(ident.clone());
         }
 
-        Ok(Some(op.with_client(client::method(
+        Ok(op.with_client(client::method(
             ident,
             path,
             call.capability,
             input,
             carried.output,
             &carried.error,
-        ))))
+        )))
     }
 
     fn extra_client_tokens(

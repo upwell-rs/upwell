@@ -5,6 +5,13 @@ use syn::{Attribute, Ident, Token, TraitItemFn};
 use upwell_macros_core::client::Capability;
 use upwell_macros_core::spec::SpecShape;
 
+/// The attributes that mark a method as an operation. Each of them but [`OP`] says more of it, and
+/// makes sense on an operation alone.
+pub(crate) const MARKERS: [&str; 5] = [OP, AUDITED, SERVER_ONLY, TAGGED, SHAPE];
+
+/// The attribute that marks an operation and says nothing else.
+const OP: &str = "op";
+
 /// The attribute that gives an operation a dispatch.
 pub(crate) const AUDITED: &str = "audited";
 
@@ -46,6 +53,8 @@ pub(crate) struct Markers {
 impl Markers {
     /// Strips the markers of `method`.
     pub(crate) fn take(method: &mut TraitItemFn) -> syn::Result<Self> {
+        take_flag(method, OP)?;
+
         let shape = take_marker(method, SHAPE)?
             .map(|attr| attr.parse_args::<ShapeArgs>())
             .transpose()?;

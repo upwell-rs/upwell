@@ -1,0 +1,11 @@
+error: an operation must be an `async fn`
+ --> tests/ui/spec/marker_on_sync_fn.rs:7:5
+  |
+7 |     fn limit(&self) -> u32;
+  |     ^^
+
+error: an operation must be an `async fn`
+  --> tests/ui/spec/marker_on_sync_fn.rs:10:5
+   |
+10 |     fn close(&self) {}
+   |     ^^

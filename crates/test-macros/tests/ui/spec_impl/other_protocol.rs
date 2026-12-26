@@ -6,6 +6,7 @@ mod specs {
     /// A spec of another protocol, which registers what this one does.
     #[test_spec(protocol = "other")]
     pub trait LedgerApi {
+        #[op]
         async fn record(&self, amount: u32) -> u32;
     }
 }

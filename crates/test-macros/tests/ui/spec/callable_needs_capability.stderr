@@ -1,13 +1,13 @@
 error[E0277]: the trait bound `Silent: upwell::client::Unary` is not satisfied
-  --> tests/ui/spec/callable_needs_capability.rs:38:15
+  --> tests/ui/spec/callable_needs_capability.rs:39:15
    |
-38 |     carried::<Silent>();
+39 |     carried::<Silent>();
    |               ^^^^^^ unsatisfied trait bound
    |
 help: the trait `upwell::client::Unary` is not implemented for `Silent`
-  --> tests/ui/spec/callable_needs_capability.rs:12:1
+  --> tests/ui/spec/callable_needs_capability.rs:13:1
    |
-12 | struct Silent;
+13 | struct Silent;
    | ^^^^^^^^^^^^^
 help: the trait `upwell::client::Unary` is implemented for `TestTransport`
   --> $WORKSPACE/crates/test-utils/src/protocol/spec/transport.rs
@@ -21,13 +21,14 @@ note: required for `ledger_api::Record` to implement `CallableWith<Silent>`
    |   ^^^^^^^^^^^^ unsatisfied trait bound introduced here
  7 |   trait LedgerApi {
    |  _______^
- 8 | |     async fn record(&self, amount: u32) -> u32;
+ 8 | |     #[op]
+ 9 | |     async fn record(&self, amount: u32) -> u32;
    | |___________________^
 note: required by a bound in `carried`
-  --> tests/ui/spec/callable_needs_capability.rs:33:25
+  --> tests/ui/spec/callable_needs_capability.rs:34:25
    |
-31 | fn carried<C>()
-32 | where
-33 |     ledger_api::Record: CallableWith<C>,
+32 | fn carried<C>()
+33 | where
+34 |     ledger_api::Record: CallableWith<C>,
    |                         ^^^^^^^^^^^^^^^ required by this bound in `carried`
    = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)

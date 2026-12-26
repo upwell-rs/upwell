@@ -9,6 +9,7 @@ use upwell_test_macros::{test_handlers, test_spec};
 #[deprecated]
 trait LegacyApi {
     /// Whether the service answers.
+    #[op]
     async fn check(&self) -> bool;
 }
 

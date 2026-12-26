@@ -1,11 +1,11 @@
 error: an operation cannot return `impl Trait`
- --> tests/ui/spec/impl_trait_return.rs:7:29
+ --> tests/ui/spec/impl_trait_return.rs:8:29
   |
-7 |     async fn name(&self) -> impl std::fmt::Display + Send + 'static;
+8 |     async fn name(&self) -> impl std::fmt::Display + Send + 'static;
   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 error: an operation cannot return `impl Trait`
-  --> tests/ui/spec/impl_trait_return.rs:13:36
+  --> tests/ui/spec/impl_trait_return.rs:15:36
    |
-13 |     async fn name(&self) -> Result<impl std::fmt::Display + Send + 'static, ()>;
+15 |     async fn name(&self) -> Result<impl std::fmt::Display + Send + 'static, ()>;
    |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

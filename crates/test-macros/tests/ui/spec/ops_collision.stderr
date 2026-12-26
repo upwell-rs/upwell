@@ -1,5 +1,5 @@
 error: the operations `record_tx` and `record__tx` would both have the marker `RecordTx`
- --> tests/ui/spec/ops_collision.rs:7:14
+ --> tests/ui/spec/ops_collision.rs:9:14
   |
-7 |     async fn record__tx(&self);
+9 |     async fn record__tx(&self);
   |              ^^^^^^^^^^

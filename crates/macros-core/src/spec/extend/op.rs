@@ -35,7 +35,7 @@ impl OpTypes {
     }
 }
 
-/// A protocol's description of one operation it claims. Build it with [`SpecOp::new`].
+/// A protocol's description of one operation. Build it with [`SpecOp::new`].
 #[non_exhaustive]
 pub struct SpecOp {
     /// The client method that calls the operation, or `None` for an operation no client calls.

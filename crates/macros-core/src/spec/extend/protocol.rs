@@ -16,14 +16,17 @@ pub trait ParseSpecMethod: Default {
     /// the extension can keep what it reads from the trait for the methods.
     fn spec_context(&mut self, item: &ItemTrait, paths: &Paths) -> syn::Result<SpecProtocol>;
 
-    /// Inspects one trait method, stripping the protocol's marker attributes.
+    /// Describes the operation `method`, stripping the protocol's marker attributes.
     ///
-    /// `Some(..)` claims the method as an operation; `None` leaves it unchanged.
+    /// Asked once for every trait method that carries one of the
+    /// [`SpecProtocol::markers`], in order. A method without one is no operation: the protocol is
+    /// not asked about it, and the expansion emits it as it was written. The method's form is
+    /// checked after this returns, so `method` may be no valid operation, such as a sync one.
     fn parse_spec_method(
         &mut self,
         method: &mut TraitItemFn,
         cx: &SpecContext,
-    ) -> syn::Result<Option<SpecOp>>;
+    ) -> syn::Result<SpecOp>;
 
     /// Extra items the protocol emits beside the spec trait, alongside the generated client
     /// `client_ident`. Empty by default.
@@ -69,6 +72,9 @@ pub struct SpecProtocol {
     pub registration_ty: syn::Type,
     /// The `<REGISTRATION>` part of the `__UPWELL_<REGISTRATION>` constant, such as `ROUTES`.
     pub registration_ident: Ident,
+    /// The names of the attributes that mark a trait method as an operation. See
+    /// [`with_markers`](Self::with_markers).
+    pub markers: Vec<String>,
 }
 
 impl SpecProtocol {
@@ -78,6 +84,9 @@ impl SpecProtocol {
     /// `registration` is the `<REGISTRATION>` name part of the registration constant and the
     /// constant's type. A protocol that has a trait for its operation markers implements it
     /// through [`SpecOp::with_op_impls`].
+    ///
+    /// There are no markers, so a spec of the protocol has no operations until
+    /// [`with_markers`](Self::with_markers) names them.
     #[must_use]
     pub fn new(name: LitStr, call_context: syn::Type, registration: (Ident, syn::Type)) -> Self {
         let (registration_ident, registration_ty) = registration;
@@ -87,23 +96,47 @@ impl SpecProtocol {
             call_context,
             registration_ty,
             registration_ident,
+            markers: Vec::new(),
         }
+    }
+
+    /// Sets the names of the attributes that mark a trait method as an operation, such as `get`
+    /// and `post` for `#[get("/x")]` and `#[post("/x")]`. One of them is enough.
+    ///
+    /// Name every attribute of the protocol that belongs on an operation: one that is left out
+    /// stays on a method that carries no other, where the compiler does not know it. An attribute
+    /// is matched by its bare name, not by a path such as `#[http::get]` and not inside a
+    /// `cfg_attr`.
+    #[must_use]
+    pub fn with_markers(mut self, markers: &[&str]) -> Self {
+        self.markers = markers.iter().map(ToString::to_string).collect();
+        self
+    }
+
+    /// Whether `method` carries an attribute that marks it as an operation.
+    pub(in crate::spec) fn marks(&self, method: &TraitItemFn) -> bool {
+        method
+            .attrs
+            .iter()
+            .any(|attr| self.markers.iter().any(|name| attr.path().is_ident(name)))
     }
 }
 
 impl ParseSpecMethod for NoExt {
     fn spec_context(&mut self, item: &ItemTrait, _paths: &Paths) -> syn::Result<SpecProtocol> {
-        Err(syn::Error::new(
-            item.ident.span(),
-            "`#[spec]` needs a protocol",
-        ))
+        Err(no_protocol(&item.ident))
     }
 
     fn parse_spec_method(
         &mut self,
-        _method: &mut TraitItemFn,
+        method: &mut TraitItemFn,
         _cx: &SpecContext,
-    ) -> syn::Result<Option<SpecOp>> {
-        Ok(None)
+    ) -> syn::Result<SpecOp> {
+        Err(no_protocol(&method.sig.ident))
     }
+}
+
+/// The error for a spec without a protocol, at `ident`.
+fn no_protocol(ident: &Ident) -> syn::Error {
+    syn::Error::new(ident.span(), "`#[spec]` needs a protocol")
 }

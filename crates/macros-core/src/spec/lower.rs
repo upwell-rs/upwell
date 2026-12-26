@@ -1,4 +1,4 @@
-//! The lowering of a claimed `async fn` to a method that returns a `Send` future.
+//! The lowering of an operation, an `async fn`, to a method that returns a `Send` future.
 
 use quote::ToTokens;
 use syn::ext::IdentExt as _;

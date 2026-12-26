@@ -36,6 +36,21 @@ fn a_spec_without_a_protocol_is_rejected() {
     );
 }
 
+#[test]
+fn an_operation_without_a_protocol_is_rejected() {
+    let mut method = parse_quote!(
+        async fn record(&self);
+    );
+    let error = NoExt
+        .parse_spec_method(&mut method, &ledger_context())
+        .err();
+
+    assert_eq!(
+        error.map(|error| error.to_string()),
+        Some("`#[spec]` needs a protocol".into())
+    );
+}
+
 /// A protocol named `rpc` that registers a slice of `Route`s.
 pub(in crate::spec) fn rpc_protocol() -> SpecProtocol {
     SpecProtocol::new(
@@ -102,6 +117,11 @@ fn a_new_protocol_keeps_what_it_was_given() {
     assert_eq!(text(&protocol.call_context), text(&quote!(Connection)));
     assert_eq!(text(&protocol.registration_ident), "ROUTES");
     assert_eq!(text(&protocol.registration_ty), text(&quote!(&[Route])));
+    assert!(protocol.markers.is_empty());
+    assert_eq!(
+        protocol.with_markers(&["get", "post"]).markers,
+        ["get", "post"]
+    );
 }
 
 #[test]

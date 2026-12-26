@@ -6,6 +6,7 @@ mod specs {
     /// A spec of a crate whose `server` feature is off.
     #[test_spec]
     pub trait LedgerApi {
+        #[op]
         async fn record(&self, amount: u32) -> u32;
     }
 }

@@ -29,9 +29,11 @@ mod specs {
     #[test_spec]
     pub trait LedgerApi {
         /// Records an amount and returns the new balance.
+        #[op]
         async fn record(&self, amount: u32, note: String) -> Result<u32, LedgerFull>;
 
         /// Describes the ledger.
+        #[op]
         async fn describe(&self) -> String {
             "a ledger".to_owned()
         }
@@ -41,6 +43,7 @@ mod specs {
     #[test_spec]
     pub trait HealthApi {
         /// Whether the service answers.
+        #[op]
         async fn check(&self) -> bool;
     }
 
@@ -48,6 +51,7 @@ mod specs {
     #[test_spec(extends(HealthApi))]
     pub trait AdminApi: HealthApi {
         /// Who checks the service.
+        #[op]
         async fn check(&self) -> &'static str;
     }
 }
@@ -164,6 +168,7 @@ mod probes {
     #[test_spec]
     pub trait HealthApi {
         /// Whether the probe answers.
+        #[op]
         async fn check(&self) -> bool;
     }
 }

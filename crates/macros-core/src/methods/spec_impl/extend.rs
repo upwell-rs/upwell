@@ -42,7 +42,10 @@ pub trait ParseSpecImpl: Default {
     /// the spec.
     ///
     /// Asked for every parameter of every method but the receiver, in order. An error is reported,
-    /// and the parameter then counts as a context parameter.
+    /// and the parameter then counts as a context parameter. A block does not show which methods
+    /// are operations, so the protocol is asked about the others too. Only an operation has a call
+    /// to resolve a value from: a context parameter of another method is an error that names the
+    /// method. A method without context parameters is emitted as it was written.
     ///
     /// A method with context parameters must be an `async fn` over `&self` without `cfg_attr`, with
     /// the context parameters after those of the spec. It becomes three:
