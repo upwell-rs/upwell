@@ -174,7 +174,7 @@ None
 
 ## Tasks
 
-- [ ] **T1 — Operations are the marked methods; every other method is left alone** — tier: senior
+- [x] **T1 — Operations are the marked methods; every other method is left alone** — tier: senior
   (changes the seam's contract and every spec in the tests); files:
   `crates/macros-core/src/spec/extend/protocol.rs`, `spec/expand.rs`, `spec/lower.rs`,
   `methods/spec_impl/classify.rs`, `crates/test-macros/src/spec.rs`, `markers.rs`, all specs under
