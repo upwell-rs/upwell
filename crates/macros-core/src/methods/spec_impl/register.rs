@@ -4,7 +4,7 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::spanned::Spanned as _;
-use syn::{File, Ident, ItemImpl, Path};
+use syn::{File, Ident, ItemImpl, LitStr, Path};
 
 use crate::attr::attrs_named;
 use crate::catalog::Catalogued;
@@ -12,12 +12,11 @@ use crate::methods::self_ty_ident;
 use crate::paths::Paths;
 use crate::source::item_source;
 
-use super::SpecImplProtocol;
 use super::check::spec_checks;
 
-/// The items that register the impl `item` of the trait `spec` with `protocol`: the checks of the
-/// spec, the protocol's own items and the catalog entry. They stand in a block that has the `#[cfg]`
-/// attributes of `item`.
+/// The items that register the impl `item` of the trait `spec` with the protocol `name`: the checks
+/// of the spec, the protocol's own items `register` and the catalog entry. They stand in a block
+/// that has the `#[cfg]` attributes of `item`, and allows the use of a deprecated spec.
 ///
 /// They reach the spec only as `<T as Spec>::..`, so they follow the path the block was written
 /// with.
@@ -28,17 +27,19 @@ use super::check::spec_checks;
 pub(super) fn items(
     spec: &Path,
     item: &ItemImpl,
-    protocol: &SpecImplProtocol,
+    name: &LitStr,
+    register: TokenStream,
     paths: &Paths,
 ) -> syn::Result<TokenStream> {
     let cfgs = attrs_named(&item.attrs, "cfg");
-    let checks = spec_checks(spec, &item.self_ty, &protocol.name, paths);
+    let checks = spec_checks(spec, &item.self_ty, name, paths);
     let entry = catalog_items(&checks.descriptor, item, paths)?;
-    let register: File = syn::parse2(protocol.register.clone())?;
+    let register: File = syn::parse2(register)?;
     let checks = checks.items;
 
     Ok(quote! {
         #(#cfgs)*
+        #[allow(deprecated)]
         const _: () = {
             #checks
 

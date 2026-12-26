@@ -156,6 +156,7 @@ fn a_block_is_kept_and_registered_with_the_protocol() {
         #item
 
         #[cfg(not(target_family = "wasm"))]
+        #[allow(deprecated)]
         const _: () = {
             #checks
 
@@ -187,6 +188,7 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
         #item
 
         #[cfg(not(target_family = "wasm"))]
+        #[allow(deprecated)]
         const _: () = {
             #checks
 
@@ -209,7 +211,7 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
 }
 
 #[test]
-fn the_registration_repeats_the_conditions_of_the_block() {
+fn the_registration_repeats_the_conditions_of_the_block_and_allows_a_deprecated_spec() {
     let mut item = ledger();
 
     item.attrs.push(parse_quote!(#[cfg(unix)]));
@@ -227,6 +229,7 @@ fn the_registration_repeats_the_conditions_of_the_block() {
     let expected = [
         quote!(#[cfg(not(target_family = "wasm"))]),
         quote!(#[cfg(unix)]),
+        quote!(#[allow(deprecated)]),
     ]
     .map(|it| it.to_string());
 

@@ -49,8 +49,8 @@ impl fmt::Display for MissingExtendedImpl {
 /// missing too is listed as well, each beside the implementation that is registered.
 ///
 /// It reads the entries the macros generate. When [`GENERATED`](super::GENERATED) is `false` it sees
-/// only entries that were registered by hand, so an empty list then says nothing. Specs are compared
-/// as [`SpecDescriptor`]s are, by id and version: two specs that share both count as one.
+/// only entries that were registered by hand, so an empty list then says nothing. Specs that share
+/// their id, version, protocol, crate name and name count as one.
 #[must_use]
 pub fn missing_extended_impls() -> Vec<MissingExtendedImpl> {
     missing_among(entries().filter_map(CatalogEntry::downcast))
@@ -97,7 +97,12 @@ fn unregistered(
     let mut pending: Vec<_> = spec.extends.iter().rev().copied().collect();
 
     while let Some(extended) = pending.pop() {
-        if registered.contains(&extended) || missing.contains(&extended) {
+        let seen = registered
+            .iter()
+            .chain(&missing)
+            .any(|known| same_spec(known, extended));
+
+        if seen {
             continue;
         }
 
@@ -106,4 +111,13 @@ fn unregistered(
     }
 
     missing
+}
+
+/// Whether two descriptors stand for one spec. It asks more than their equality, which is by id and
+/// version, so that an unrelated spec with both does not hide a missing implementation.
+fn same_spec(left: &SpecDescriptor, right: &SpecDescriptor) -> bool {
+    left == right
+        && left.protocol == right.protocol
+        && left.crate_name == right.crate_name
+        && left.name == right.name
 }

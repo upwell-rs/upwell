@@ -54,6 +54,10 @@ name = "spec_context_params"
 required-features = ["server", "client"]
 
 [[test]]
+name = "spec_deprecated"
+required-features = ["server", "client"]
+
+[[test]]
 name = "spec_extended_impls"
 required-features = ["server", "client"]
 

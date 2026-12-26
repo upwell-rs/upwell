@@ -22,6 +22,11 @@ use crate::markers::{AUDITED, Markers, take_marker};
 /// The name of the test protocol.
 pub const PROTOCOL: &str = "test";
 
+/// [`PROTOCOL`] as the literal a macro hands to the seam.
+pub fn protocol_name() -> LitStr {
+    LitStr::new(PROTOCOL, Span::call_site())
+}
+
 /// The spec argument that names the service in the paths clients call.
 const SERVICE: &str = "service";
 
@@ -90,10 +95,7 @@ impl ParseSpecMethod for TestSpec {
     fn spec_context(&mut self, _item: &ItemTrait, paths: &Paths) -> syn::Result<SpecProtocol> {
         let call = paths.plugin("TestSpecCall");
         let routes = paths.plugin("TestRoutes");
-        let name = self
-            .protocol
-            .clone()
-            .unwrap_or_else(|| LitStr::new(PROTOCOL, Span::call_site()));
+        let name = self.protocol.take().unwrap_or_else(protocol_name);
 
         Ok(SpecProtocol::new(
             name,

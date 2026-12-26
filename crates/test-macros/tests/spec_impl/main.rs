@@ -15,7 +15,6 @@ use upwell_test_utils::protocol::spec::{
 };
 
 #[cfg(feature = "tooling")]
-#[path = "spec_impl/catalog.rs"]
 mod catalog;
 
 /// The specs under test, in a module so that the implementations name them by path.

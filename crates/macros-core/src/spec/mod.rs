@@ -32,3 +32,4 @@ pub use expand::expand;
 pub use extend::{OpTypes, ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape};
 pub(crate) use lower::{reject_cfg_attr, reject_conditional};
 pub use names::marker_ident;
+pub(crate) use supertraits::path_text;

@@ -6,7 +6,7 @@ use syn::{Ident, LitStr, Path, Type};
 
 use crate::paths::Paths;
 use crate::source::respan;
-use crate::spec::{SERVER_CONST, SPEC_CONST};
+use crate::spec::{SERVER_CONST, SPEC_CONST, path_text};
 
 #[cfg(test)]
 mod tests;
@@ -31,7 +31,7 @@ pub(super) fn spec_checks(
     paths: &Paths,
 ) -> SpecChecks {
     let span = trait_span(spec);
-    let path = spec.to_token_stream().to_string().replace(' ', "");
+    let path = path_text(spec);
     let descriptor = format_ident!("{SPEC_CONST}", span = span);
     let server = format_ident!("{SERVER_CONST}", span = span);
     let descriptor_ty = paths.core("spec::SpecDescriptor");

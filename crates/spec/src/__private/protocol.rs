@@ -80,6 +80,7 @@ impl Message {
         }
 
         self.len += part.len();
+
         self
     }
 

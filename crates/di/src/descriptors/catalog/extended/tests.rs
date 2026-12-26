@@ -11,20 +11,21 @@ static BASE: SpecDescriptor = SpecDescriptor::new("base");
 static OTHER: SpecDescriptor = SpecDescriptor::new("other").extends(&[&BASE]);
 static MIDDLE: SpecDescriptor = SpecDescriptor::new("middle").extends(&[&BASE]);
 static TOP: SpecDescriptor = SpecDescriptor::new("top").extends(&[&MIDDLE, &OTHER]);
+static RPC_HEALTH: SpecDescriptor = SpecDescriptor::new("health").protocol("rpc");
+static HTTP_HEALTH: SpecDescriptor = SpecDescriptor::new("health").protocol("http");
+static RPC_ADMIN: SpecDescriptor = SpecDescriptor::new("admin").extends(&[&RPC_HEALTH]);
 
 /// Registers one implementation in the catalog, by hand as a build without `tooling` can.
-static CATALOGUED: SpecImplDescriptor = forgetful(&MIDDLE);
+static CATALOGUED: SpecImplDescriptor = implementation::<Forgetful>(&MIDDLE, "Forgetful");
 
 register!(subject = Forgetful, descriptor = &CATALOGUED);
 
-/// The implementation of `spec` by [`Forgetful`].
-const fn forgetful(spec: &'static SpecDescriptor) -> SpecImplDescriptor {
-    SpecImplDescriptor::new(spec, TypeDescriptor::of::<Forgetful>("Forgetful"))
-}
-
-/// The implementation of `spec` by [`Complete`].
-const fn complete(spec: &'static SpecDescriptor) -> SpecImplDescriptor {
-    SpecImplDescriptor::new(spec, TypeDescriptor::of::<Complete>("Complete"))
+/// The implementation of `spec` by the type `T`, named `name`.
+const fn implementation<T: 'static>(
+    spec: &'static SpecDescriptor,
+    name: &'static str,
+) -> SpecImplDescriptor {
+    SpecImplDescriptor::new(spec, TypeDescriptor::of::<T>(name))
 }
 
 /// The type, spec and extended spec of everything in `missing`, sorted.
@@ -42,10 +43,10 @@ fn listed(missing: &[MissingExtendedImpl]) -> Vec<(&'static str, &'static str, &
 #[test]
 fn a_type_registered_for_every_extended_spec_misses_none() {
     static IMPLS: [SpecImplDescriptor; 4] = [
-        complete(&TOP),
-        complete(&MIDDLE),
-        complete(&OTHER),
-        complete(&BASE),
+        implementation::<Complete>(&TOP, "Complete"),
+        implementation::<Complete>(&MIDDLE, "Complete"),
+        implementation::<Complete>(&OTHER, "Complete"),
+        implementation::<Complete>(&BASE, "Complete"),
     ];
 
     assert!(missing_among(IMPLS.iter()).is_empty());
@@ -53,8 +54,11 @@ fn a_type_registered_for_every_extended_spec_misses_none() {
 
 #[test]
 fn the_registration_of_another_type_does_not_count() {
-    static IMPLS: [SpecImplDescriptor; 3] =
-        [forgetful(&MIDDLE), complete(&MIDDLE), complete(&BASE)];
+    static IMPLS: [SpecImplDescriptor; 3] = [
+        implementation::<Forgetful>(&MIDDLE, "Forgetful"),
+        implementation::<Complete>(&MIDDLE, "Complete"),
+        implementation::<Complete>(&BASE, "Complete"),
+    ];
 
     assert_eq!(
         listed(&missing_among(IMPLS.iter())),
@@ -64,7 +68,7 @@ fn the_registration_of_another_type_does_not_count() {
 
 #[test]
 fn a_spec_extended_through_a_missing_one_is_listed_once() {
-    static IMPLS: [SpecImplDescriptor; 1] = [forgetful(&TOP)];
+    static IMPLS: [SpecImplDescriptor; 1] = [implementation::<Forgetful>(&TOP, "Forgetful")];
 
     assert_eq!(
         listed(&missing_among(IMPLS.iter())),
@@ -78,8 +82,11 @@ fn a_spec_extended_through_a_missing_one_is_listed_once() {
 
 #[test]
 fn a_spec_extended_through_a_registered_one_is_listed_beside_that_one() {
-    static IMPLS: [SpecImplDescriptor; 3] =
-        [forgetful(&TOP), forgetful(&MIDDLE), forgetful(&OTHER)];
+    static IMPLS: [SpecImplDescriptor; 3] = [
+        implementation::<Forgetful>(&TOP, "Forgetful"),
+        implementation::<Forgetful>(&MIDDLE, "Forgetful"),
+        implementation::<Forgetful>(&OTHER, "Forgetful"),
+    ];
 
     assert_eq!(
         listed(&missing_among(IMPLS.iter())),
@@ -87,6 +94,19 @@ fn a_spec_extended_through_a_registered_one_is_listed_beside_that_one() {
             ("Forgetful", "middle", "base"),
             ("Forgetful", "other", "base"),
         ]
+    );
+}
+
+#[test]
+fn a_spec_of_another_protocol_does_not_stand_in_for_the_extended_one() {
+    static IMPLS: [SpecImplDescriptor; 2] = [
+        implementation::<Forgetful>(&RPC_ADMIN, "Forgetful"),
+        implementation::<Forgetful>(&HTTP_HEALTH, "Forgetful"),
+    ];
+
+    assert_eq!(
+        listed(&missing_among(IMPLS.iter())),
+        [("Forgetful", "admin", "health")]
     );
 }
 

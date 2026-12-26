@@ -3,7 +3,7 @@
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote, quote_spanned};
 use syn::spanned::Spanned as _;
-use syn::{Attribute, ItemImpl, LitStr, PatType, Type, parse_quote};
+use syn::{Attribute, ItemImpl, PatType, Type, parse_quote};
 use upwell_macros_core::attr::first_type_arg;
 use upwell_macros_core::di;
 use upwell_macros_core::extend::{ParseItem, ParseKeyed, ParseMethod};
@@ -13,7 +13,7 @@ use upwell_macros_core::methods::{
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{call_context_ident, registration_const_ident};
 
-use crate::spec::PROTOCOL;
+use crate::spec::protocol_name;
 
 /// The test protocol's impl-block extension.
 ///
@@ -56,7 +56,7 @@ impl ParseSpecImpl for TestHandlers {
         };
 
         Ok(SpecImplProtocol::new(
-            LitStr::new(PROTOCOL, Span::call_site()),
+            protocol_name(),
             parse_quote!(#call),
             register,
         ))

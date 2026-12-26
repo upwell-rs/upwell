@@ -37,10 +37,7 @@ fn the_catalog_lists_the_specs_of_a_type_beside_its_other_descriptors() {
 
 #[test]
 fn every_spec_entry_has_its_implementation_as_contributor() {
-    let fixtures_file = Path::new(file!())
-        .parent()
-        .expect("this module has a directory")
-        .with_extension("rs");
+    let fixtures_file = Path::new(file!()).with_file_name("main.rs");
     let fixtures_module = module_path!().strip_suffix("::catalog");
     let mut contributors: Vec<_> = catalog::of::<Ledger>()
         .filter(|entry| entry.kind.name == SpecImplDescriptor::KIND)
