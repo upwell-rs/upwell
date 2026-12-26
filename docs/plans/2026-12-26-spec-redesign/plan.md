@@ -293,3 +293,18 @@ None
   `Operation: 'static` stays; a protocol trait with `Operation` as its supertrait writes the same
   predicate on its marker impls. A `where` predicate that names `Self` in one bound keeps its
   other bounds beside the trait.
+- **T3, split and decided by the implementer.** This branch holds the address half of T3 (1,105
+  code lines); the `client = <vis> Name` argument and its generated alias follow as a fourth
+  stacked pull request, on a branch started from this one, so T3 is ticked there. Each spec
+  generates the struct `<Trait>ClientAt<.., I, C, H = C>` with the instance `I`, and
+  `<Trait>Client<.., C, H = C>` is its alias at the spec's own id: a last defaulted instance
+  parameter did not infer for a bare `Client::new(t)` (E0282). The `SpecInstance` bound sits on
+  `new`. A protocol gives the address with `SpecImplProtocol::with_address(expr)`; client methods
+  read `SpecContext::instance_address()`. `catalog::duplicate_spec_impls()` lists pairs with the
+  same protocol, spec id, version and address; the test server checks the types it serves when
+  it starts. Two different specs at one address are not duplicates. The test protocol's key is
+  `id`, a string literal or the path of a constant, and its paths are `<address>.<operation>`.
+  `missing_extended_impls` still cannot tell `Crud<User>` from `Crud<Order>`: the extending impl
+  knows only the per-trait descriptor. An accessor (`admin.crud()`) calls the extended spec at
+  its own id; an implementation at another address is reached with `over(admin.transport())`.
+  The first commit of the branch fixes row F12 of the gate below it.
