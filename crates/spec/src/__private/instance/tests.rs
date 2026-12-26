@@ -1,19 +1,9 @@
 use super::*;
-
-/// A spec that says everything its identity is made of.
-const LEDGER: SpecDescriptor = SpecDescriptor::new("ledger")
-    .name("LedgerApi")
-    .protocol("rpc")
-    .defined_in("books", "1.0.0");
+use crate::descriptor::tests::{BOOKS, NEWER};
 
 #[test]
 fn a_spec_of_another_version_of_its_crate_is_the_same_one_in_a_constant() {
-    const NEWER: SpecDescriptor = SpecDescriptor::new("ledger")
-        .name("LedgerApi")
-        .protocol("rpc")
-        .defined_in("books", "2.0.0");
-
-    const { assert_instance(&NEWER, &LEDGER) }
+    const { assert_instance(&NEWER, &BOOKS) }
 }
 
 #[test]
@@ -23,5 +13,5 @@ fn a_spec_of_another_version_of_its_crate_is_the_same_one_in_a_constant() {
                 protocol `rpc`, crate `books`)"
 )]
 fn an_instance_of_another_spec_is_named_with_the_clients() {
-    assert_instance(&SpecDescriptor::new("health"), &LEDGER);
+    assert_instance(&SpecDescriptor::new("health"), &BOOKS);
 }

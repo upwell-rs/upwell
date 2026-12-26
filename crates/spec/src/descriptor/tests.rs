@@ -57,18 +57,19 @@ fn a_spec_is_identified_by_its_id_and_version() {
 }
 
 /// A spec that says everything its identity is made of.
-const BOOKS: SpecDescriptor = SpecDescriptor::new("ledger")
+pub(crate) const BOOKS: SpecDescriptor = SpecDescriptor::new("ledger")
     .name("LedgerApi")
     .protocol("rpc")
     .defined_in("books", "1.0.0");
 
+/// [`BOOKS`] as a later version of its crate defines it.
+pub(crate) const NEWER: SpecDescriptor = SpecDescriptor::new("ledger")
+    .name("LedgerApi")
+    .protocol("rpc")
+    .defined_in("books", "2.0.0");
+
 #[test]
 fn a_spec_of_another_version_of_its_crate_is_the_same_one_in_a_constant() {
-    const NEWER: SpecDescriptor = SpecDescriptor::new("ledger")
-        .name("LedgerApi")
-        .protocol("rpc")
-        .defined_in("books", "2.0.0");
-
     const { assert!(NEWER.is_same_spec(&BOOKS)) }
 }
 
