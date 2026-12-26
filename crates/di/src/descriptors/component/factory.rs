@@ -115,7 +115,9 @@ impl fmt::Debug for ComponentFactoryDescriptor {
     }
 }
 
-impl UpwellDescriptor for ComponentFactoryDescriptor {}
+impl UpwellDescriptor for ComponentFactoryDescriptor {
+    const KIND: &'static str = "factory";
+}
 
 /// The merged element type of a component's single `{Type}Registrations` `linkme` slice.
 ///
@@ -159,7 +161,9 @@ impl Registration {
     }
 }
 
-impl UpwellDescriptor for Registration {}
+impl UpwellDescriptor for Registration {
+    const KIND: &'static str = "registration";
+}
 
 /// A component type's own construction factories.
 ///

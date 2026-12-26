@@ -6,7 +6,9 @@ use upwell::{Startup, UpwellDescriptor, catalog, component, methods};
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct Owner(pub &'static str);
 
-impl UpwellDescriptor for Owner {}
+impl UpwellDescriptor for Owner {
+    const KIND: &'static str = "upwell-fixture-descriptor-kind/owner";
+}
 
 /// The component the two owners describe, with one hook.
 #[component]
@@ -24,5 +26,5 @@ pub static BILLING: Owner = Owner("billing");
 /// The team that audits the invoices.
 pub static AUDIT: Owner = Owner("audit");
 
-catalog::register!(subject = Invoices, kind = "owner", descriptor = &BILLING);
-catalog::register!(subject = Invoices, kind = "owner", descriptor = &AUDIT);
+catalog::register!(subject = Invoices, descriptor = &BILLING);
+catalog::register!(subject = Invoices, descriptor = &AUDIT);

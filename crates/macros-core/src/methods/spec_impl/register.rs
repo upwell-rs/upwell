@@ -60,7 +60,7 @@ fn catalog_items(spec: &Path, item: &ItemImpl, paths: &Paths) -> syn::Result<Tok
     let catalogued = Catalogued::new(
         &subject,
         &name,
-        "spec_impl",
+        subject.span(),
         &format_ident!("__UPWELL_SPEC_IMPL"),
         &descriptor_ty,
         literal,

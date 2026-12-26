@@ -230,7 +230,7 @@ files and could run beside T1, but it is stacked after T2 so that the stack stay
   `a_deprecated_operation_warns_at_the_client_call` as a UI case, one called test per streaming
   shape, `a_client_call_is_send_for_both_holders`, a UI case for a shape and capability that
   disagree) and the checks pass
-- [ ] **T3 — The catalog's kind and contributor** (GENERAL-11, RUST-15) — tier: standard; depends on: T2;
+- [x] **T3 — The catalog's kind and contributor** (GENERAL-11, RUST-15) — tier: standard; depends on: T2;
   files: `crates/core/src/{catalog,descriptor}.rs`, `crates/di/src/descriptors/catalog/`,
   `crates/macros-core/src/{catalog.rs,hook/generate.rs,methods/init.rs,component.rs,inject/registrations.rs}`,
   `tests/descriptor_catalog.rs`, `tests/fixtures/`;
@@ -273,3 +273,11 @@ files and could run beside T1, but it is stacked after T2 so that the stack stay
 - **T2, the default client call is public (lead, from the review).** A protocol's extra client
   method that reuses the default call had to copy the call name per capability and the parameter
   names. `upwell-macros-core` exposes them once, used by `ClientMethod::build` and by protocols.
+- **T3, decisions of the implementer.** An entry's contributor carries a `DescriptorSource`, since
+  core has no `SourceLocation`; `CatalogEntry::contributor` is an `Option<Contributor>` because
+  `CatalogEntry::new` takes none. `Registration` and `CatalogEntry` got the kinds `registration`
+  and `catalog_entry`. A third party names a kind as `crate/name`, like namespaced ids.
+- **T3, `upwell-app/tooling` forwards `upwell-di/tooling` (lead).** The plan asked only for the
+  facade edge, which left `GENERATED` false for a build that enables `upwell-app/tooling` alone
+  while it has generated entries. A macro crate's `tooling` enabled alone remains such a case and
+  is stated in the docs of `GENERATED`.

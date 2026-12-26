@@ -156,8 +156,8 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
     let entry = crate::catalog::catalog_entry(
         &quote!(self::Ledger),
         "Ledger",
-        "spec_impl",
         &quote!(&__UPWELL_SPEC_IMPL),
+        proc_macro2::Span::call_site(),
         &paths,
     );
     let source = crate::source::item_source(proc_macro2::Span::call_site(), "Ledger", &paths);

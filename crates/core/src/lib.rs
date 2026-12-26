@@ -21,7 +21,7 @@ pub mod scope;
 pub mod source;
 pub mod types;
 
-pub use catalog::{CatalogEntry, DescriptorKind, ErasedDescriptor};
+pub use catalog::{CatalogEntry, Contributor, DescriptorKind, ErasedDescriptor};
 pub use condition::{
     ConditionCallback, ConditionContext, ConditionDescriptor, ConditionExpression, ConditionInput,
     ConditionInputId, ConditionInputRead, ConditionInputValue, ConditionPredicate,

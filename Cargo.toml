@@ -117,7 +117,12 @@ cli = ["dep:clap", "upwell-app/cli", "upwell-macros/cli"]
 
 # Project prepared application state into the protocol-neutral developer-tooling schema.
 # Independent of `cli`: CLI metadata is included only when both features are enabled.
-tooling = ["dep:upwell-tooling-schema", "upwell-app/tooling", "upwell-macros/tooling"]
+tooling = [
+    "dep:upwell-tooling-schema",
+    "upwell-app/tooling",
+    "upwell-di/tooling",
+    "upwell-macros/tooling",
+]
 
 # Carry the invocation context into rayon pools (`upwell::context::rayon`). Off by default;
 # `upwell::context::CapturedContext::bind` works with any pool without it.

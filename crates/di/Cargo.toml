@@ -20,6 +20,9 @@ di-check = []
 # Serialize the transition-planning vocabulary (actions, reasons, demand identities) for
 # redacted transition reports, tooling, and telemetry.
 serde = ["dep:serde"]
+# The framework's macros add descriptor catalog entries in this build; `catalog::GENERATED` says so.
+# Enabled by the `tooling` feature of the facade and of upwell-app.
+tooling = []
 # Register descriptor catalog entries through `inventory` instead of `linkme`, as the
 # `upwell_hybrid` cfg does. Forwarded from the facade; the catalog reads both backends either way.
 hybrid-registry = []

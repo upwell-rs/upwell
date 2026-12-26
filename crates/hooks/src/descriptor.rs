@@ -131,7 +131,9 @@ impl HookDescriptor {
     }
 }
 
-impl UpwellDescriptor for HookDescriptor {}
+impl UpwellDescriptor for HookDescriptor {
+    const KIND: &'static str = "hook";
+}
 
 impl fmt::Debug for HookDescriptor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

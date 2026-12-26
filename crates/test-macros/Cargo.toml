@@ -18,8 +18,10 @@ doctest = false
 default = ["server", "client"]
 server = []
 client = []
-# Catalogue what the macros register, as the macro crate of a protocol forwards it.
-tooling = ["upwell-macros-core/tooling"]
+# Catalogue what the macros register. It forwards to the facade of the tests alone, which turns on
+# `tooling` of the macros with that of the catalog: a generated entry does not compile without it.
+# trybuild builds this crate without its dev-dependencies, so its cases get neither.
+tooling = ["upwell/tooling"]
 
 [dependencies]
 upwell-macros-core = { workspace = true }

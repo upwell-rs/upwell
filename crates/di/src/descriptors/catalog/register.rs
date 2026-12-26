@@ -2,10 +2,10 @@
 
 /// Registers a descriptor in the catalog, as one entry per call.
 ///
-/// `subject` is the type the descriptor describes, `kind` the name tooling shows for the kind, and
-/// `descriptor` a `&'static` reference to a value of any type that implements
-/// [`UpwellDescriptor`](crate::UpwellDescriptor). The entry records the call as its contributor,
-/// under the name of the subject. The macro stands where an item can, any number of times in one
+/// `subject` is the type the descriptor describes and `descriptor` a `&'static` reference to a
+/// value of any type that implements [`UpwellDescriptor`](crate::UpwellDescriptor), whose
+/// [`KIND`](crate::UpwellDescriptor::KIND) names the entry's kind. The entry records the call as
+/// its contributor. The macro stands where an item can, any number of times in one
 /// module, and registers whatever features are on.
 ///
 /// The subject's name is the type as written, as [`stringify!`] prints it: `self::Invoices` is
@@ -21,14 +21,16 @@
 ///     team: &'static str,
 /// }
 ///
-/// impl UpwellDescriptor for Owner {}
+/// impl UpwellDescriptor for Owner {
+///     const KIND: &'static str = "billing/owner";
+/// }
 ///
 /// /// The type the owner describes.
 /// struct Invoices;
 ///
 /// static INVOICES_OWNER: Owner = Owner { team: "billing" };
 ///
-/// catalog::register!(subject = Invoices, kind = "owner", descriptor = &INVOICES_OWNER);
+/// catalog::register!(subject = Invoices, descriptor = &INVOICES_OWNER);
 ///
 /// # fn main() {
 /// let teams: Vec<_> = catalog::lookup::<Invoices, Owner>()
@@ -41,14 +43,16 @@
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __catalog_register {
-    (subject = $subject:ty, kind = $kind:expr, descriptor = $descriptor:expr $(,)?) => {
+    (subject = $subject:ty, descriptor = $descriptor:expr $(,)?) => {
         $crate::__catalog_submit! {
             $crate::catalog::CatalogEntry::new(
                 $crate::TypeDescriptor::of::<$subject>(::core::stringify!($subject)),
-                $kind,
                 $descriptor,
             )
-            .contributed_at($crate::item_source!(::core::stringify!($subject)))
+            .contributed_at($crate::catalog::Contributor::new(
+                $crate::DescriptorSource::caller(),
+                ::core::module_path!(),
+            ))
         }
     };
 }

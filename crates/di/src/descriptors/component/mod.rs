@@ -312,7 +312,9 @@ impl ComponentDescriptor {
     }
 }
 
-impl UpwellDescriptor for ComponentDescriptor {}
+impl UpwellDescriptor for ComponentDescriptor {
+    const KIND: &'static str = "component";
+}
 
 impl fmt::Debug for ComponentDescriptor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

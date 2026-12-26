@@ -88,8 +88,8 @@ pub fn expand<Ext: ComponentExt>(
     let catalog = catalog_entry(
         &quote!(#self_ident),
         &self_ident.to_string(),
-        "component",
         &quote!(&__UPWELL_COMPONENT),
+        self_ident.span(),
         paths,
     );
 
