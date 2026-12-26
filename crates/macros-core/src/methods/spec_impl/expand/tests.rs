@@ -8,6 +8,10 @@ use crate::extend::{NoExt, ParseItem, ParseKeyed, ParseMethod};
 use crate::methods::spec_impl::check::spec_checks;
 use crate::methods::{self, ContextParam, ContextResolution, SpecImplProtocol};
 
+/// The message about a generic block.
+const GENERIC_IMPL: &str = "a spec impl cannot be generic, since it is registered for one type; \
+                            write one impl for each type";
+
 /// A protocol that registers a spec impl with one item and takes a `#[context]` parameter for a
 /// context parameter, which it asserts with one item. The marker has no arguments.
 ///
@@ -310,7 +314,7 @@ fn a_rejected_block_reports_everything_and_keeps_the_signatures_of_the_spec() {
     assert_rejected(
         expanded,
         &[
-            "a spec impl cannot be generic, since it is registered for one type",
+            GENERIC_IMPL,
             "a context parameter must come after every parameter of the spec",
             "a spec impl holds only the methods of the spec; move the `#[hook]` method to an \
              inherent impl block",
@@ -327,11 +331,7 @@ fn a_generic_block_is_rejected() {
 
     let expanded = expansion(MethodArgs::<Rpcs>::default(), item.clone());
 
-    assert_rejected(
-        expanded,
-        &["a spec impl cannot be generic, since it is registered for one type"],
-        &item,
-    );
+    assert_rejected(expanded, &[GENERIC_IMPL], &item);
 }
 
 #[test]

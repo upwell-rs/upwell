@@ -25,7 +25,8 @@ const GENERIC_OPERATION: &str = "an operation cannot have type or const paramete
 const IMPL_TRAIT_RETURN: &str = "an operation cannot return `impl Trait`";
 
 /// The diagnostic for `Self` in a parameter type or the return type of an operation.
-const SELF_TYPE: &str = "an operation's types are named outside the trait and cannot use `Self`";
+const SELF_TYPE: &str = "an operation's types are named outside the trait and cannot use `Self`; \
+                         use a type parameter of the trait instead";
 
 /// Lowers `method` from `async fn f(..) -> T` to `fn f(..) -> impl Future<Output = T> + Send`,
 /// keeping a default body, and returns the names of its parameters and `T`.
@@ -160,10 +161,7 @@ fn check_return_type(output: &mut ReturnType) -> syn::Result<()> {
 /// Rejects a parameter that may be compiled out: the items generated for the operation name
 /// every parameter.
 pub(crate) fn reject_conditional(attrs: &[Attribute]) -> syn::Result<()> {
-    let conditional = attrs
-        .iter()
-        .find(|attr| attr.path().is_ident("cfg") || attr.path().is_ident("cfg_attr"));
-    let Some(attr) = conditional else {
+    let Some(attr) = conditional_attr(attrs) else {
         return Ok(());
     };
 
@@ -171,6 +169,13 @@ pub(crate) fn reject_conditional(attrs: &[Attribute]) -> syn::Result<()> {
         attr,
         "an operation's parameter cannot be conditional",
     ))
+}
+
+/// The first of `attrs` that may compile out what it is on, `cfg` or `cfg_attr`.
+pub(super) fn conditional_attr(attrs: &[Attribute]) -> Option<&Attribute> {
+    attrs
+        .iter()
+        .find(|attr| attr.path().is_ident("cfg") || attr.path().is_ident("cfg_attr"))
 }
 
 /// Finds what a type of a signature cannot use, an `impl Trait`, reported with `impl_trait`, or

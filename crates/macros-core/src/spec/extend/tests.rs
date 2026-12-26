@@ -206,9 +206,27 @@ fn a_context_keeps_what_it_was_given() {
 fn a_marker_is_named_by_its_path_in_the_module() {
     let context = context_in(parse_quote!(r#match));
     let marker = context
-        .marker_path(&parse_quote!(r#move))
+        .marker_ty(&parse_quote!(r#move))
         .expect("it names a marker");
 
     assert_eq!(text(&marker), text(&quote!(r#match::Move)));
-    assert!(context.marker_path(&parse_quote!(self_)).is_err());
+    assert!(context.marker_ty(&parse_quote!(self_)).is_err());
+}
+
+#[test]
+fn a_generic_trait_and_its_markers_are_named_with_its_parameters() {
+    let item: ItemTrait = parse_quote!(
+        trait LedgerApi<T: Clone, const N: usize> {}
+    );
+    let plain = ledger_context();
+    let generic = ledger_context().with_generics(item.generics.clone());
+    let marker = generic
+        .marker_ty(&parse_quote!(record))
+        .expect("it names a marker");
+
+    assert!(plain.generics().params.is_empty());
+    assert_eq!(text(&plain.trait_path()), "LedgerApi");
+    assert_eq!(text(generic.generics()), text(&item.generics));
+    assert_eq!(text(&generic.trait_path()), text(&quote!(LedgerApi<T, N>)));
+    assert_eq!(text(&marker), text(&quote!(ledger_api::Record<T, N>)));
 }

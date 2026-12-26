@@ -246,7 +246,8 @@ fn self_in_a_parameter_or_return_type_is_rejected() {
     ] {
         assert_eq!(
             rejection(method),
-            "an operation's types are named outside the trait and cannot use `Self`"
+            "an operation's types are named outside the trait and cannot use `Self`; use \
+             a type parameter of the trait instead"
         );
     }
 }

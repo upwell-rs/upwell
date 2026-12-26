@@ -113,8 +113,8 @@ impl SpecOp {
     /// trait, where `Self` is the implementation. An operation without one is not registered.
     ///
     /// Call the bridge through the trait from
-    /// [`SpecContext::trait_ident`](super::SpecContext::trait_ident), as `<Self as Spec>::..`,
-    /// since an extended spec may have an operation of the same name.
+    /// [`SpecContext::trait_path`](super::SpecContext::trait_path), as `<Self as Spec>::..`, since
+    /// an extended spec may have an operation of the same name.
     /// [`bridge_ident`](crate::spec::bridge_ident) gives the bridge's name.
     #[must_use]
     pub fn with_route(mut self, route: TokenStream) -> Self {
@@ -126,8 +126,10 @@ impl SpecOp {
     ///
     /// They are items of a `const _` block beside the trait, where paths and types resolve as the
     /// trait writes them. Name the marker with
-    /// [`SpecContext::marker_path`](super::SpecContext::marker_path): it is not in scope under its
-    /// bare name.
+    /// [`SpecContext::marker_ty`](super::SpecContext::marker_ty): it is not in scope under its bare
+    /// name. An impl for the marker of a generic trait has the parameters of
+    /// [`SpecContext::generics`](super::SpecContext::generics), and a function in it gives its own
+    /// parameters names that a trait is unlikely to use.
     #[must_use]
     pub fn with_op_impls(mut self, op_impls: TokenStream) -> Self {
         self.op_impls = op_impls;

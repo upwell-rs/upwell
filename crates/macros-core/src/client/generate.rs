@@ -2,11 +2,11 @@
 
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::Ident;
+use syn::{Generics, Ident};
 
 use crate::paths::Paths;
 
-use super::form::{ClientForm, transport_ident};
+use super::form::{ClientForm, transport_ident, transport_param};
 use super::method::{ClientMethod, MethodParts};
 
 /// Emits a service's client *methods* into a single `impl<C> {Service}Client<C>` block, each
@@ -25,12 +25,20 @@ pub fn generate_client(
         return quote!();
     }
 
-    client_methods(client_ident, methods, ClientForm::Field, paths).unwrap_or_default()
+    client_methods(
+        client_ident,
+        methods,
+        ClientForm::Field,
+        &Generics::default(),
+        paths,
+    )
+    .unwrap_or_default()
 }
 
 /// The `impl` block with `methods` for the client `client_ident` of a spec, over every holder of
-/// the transport, or `None` without methods. Whatever the features of this crate are, there is a
-/// block.
+/// the transport, or `None` without methods. `generics` are the parameters of the spec trait, from
+/// [`SpecContext::generics`](crate::spec::SpecContext::generics). Whatever the features of this crate
+/// are, there is a block.
 ///
 /// A protocol renders its extra client methods with it, such as a `_with_headers` sibling of every
 /// operation, in
@@ -40,9 +48,10 @@ pub fn generate_client(
 pub fn spec_client_impl(
     client_ident: &Ident,
     methods: &[ClientMethod],
+    generics: &Generics,
     paths: &Paths,
 ) -> Option<TokenStream> {
-    client_methods(client_ident, methods, ClientForm::Holder, paths).map(|block| {
+    client_methods(client_ident, methods, ClientForm::Holder, generics, paths).map(|block| {
         quote! {
             #[allow(dead_code)]
             #block
@@ -50,15 +59,16 @@ pub fn spec_client_impl(
     })
 }
 
-/// The `impl` block with `methods` for the client `client_ident` of the form `form`, or `None`
-/// without methods.
+/// The `impl` block with `methods` for the client `client_ident` of the form `form`, whose trait has
+/// the parameters `generics`, or `None` without methods.
 fn client_methods(
     client_ident: &Ident,
     methods: &[ClientMethod],
     form: ClientForm,
+    generics: &Generics,
     paths: &Paths,
 ) -> Option<TokenStream> {
-    let header = form.impl_header(client_ident);
+    let header = form.impl_header(client_ident, generics);
     let fns = methods
         .iter()
         .map(|method| client_method_tokens(method, form, paths));
@@ -83,6 +93,7 @@ pub fn client_method_tokens(m: &ClientMethod, form: ClientForm, paths: &Paths) -
     let ident = &m.ident;
     let attrs = &m.attrs;
     let transport = transport_ident();
+    let transport_ty = transport_param();
     let held = form.transport();
     let MethodParts {
         args,
@@ -98,16 +109,16 @@ pub fn client_method_tokens(m: &ClientMethod, form: ClientForm, paths: &Paths) -
         where
             #bounds,
         {
-            let #transport: &C = #held;
+            let #transport: &#transport_ty = #held;
 
             #body
         }
     }
 }
 
-/// The where-predicates a transport `C` must meet to call `m`, as [`client_method_tokens`] writes
-/// them on the generated method. Emit them where `C` names the transport and the types of `m`
-/// resolve.
+/// The where-predicates a transport must meet to call `m`, as [`client_method_tokens`] writes them on
+/// the generated method. Emit them where [`transport_param`] names the transport and the types of
+/// `m` resolve.
 pub fn client_method_bounds(m: &ClientMethod, paths: &Paths) -> TokenStream {
     m.build(paths).bounds
 }

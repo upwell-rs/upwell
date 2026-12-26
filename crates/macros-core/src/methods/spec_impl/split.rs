@@ -9,13 +9,13 @@ use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::ext::IdentExt as _;
 use syn::{
-    Attribute, Block, FnArg, Ident, ImplItem, ImplItemFn, ItemImpl, Path, PathArguments, Signature,
-    TraitItemFn, Type, parse_quote,
+    Attribute, Block, FnArg, Ident, ImplItem, ImplItemFn, ItemImpl, Path, Signature, TraitItemFn,
+    Type, parse_quote,
 };
 
 use crate::attr::attrs_named;
 use crate::paths::Paths;
-use crate::spec::bridge_signature;
+use crate::spec::{bridge_signature, without_arguments};
 
 use super::classify::{ContextMethod, ResolvedParam, context_methods};
 
@@ -307,17 +307,6 @@ fn numbered(prefix: &str, count: usize) -> Vec<Ident> {
     (0..count)
         .map(|index| format_ident!("{prefix}{index}"))
         .collect()
-}
-
-/// `path` as a `use` declaration can name it, without the generic arguments of its last segment.
-fn without_arguments(path: &Path) -> Path {
-    let mut path = path.clone();
-
-    if let Some(last) = path.segments.last_mut() {
-        last.arguments = PathArguments::None;
-    }
-
-    path
 }
 
 /// `Spec::op`, for the message of a failed direct call.

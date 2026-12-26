@@ -10,6 +10,7 @@ use crate::spec::{SpecOp, SpecProtocol, SpecShape};
 
 mod descriptor;
 mod extends;
+mod generics;
 mod lowering;
 mod markers;
 mod protocol;

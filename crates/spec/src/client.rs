@@ -13,6 +13,9 @@ mod tests;
 /// here, so an operation may be named `transport` or `over`. It then hides the method of this
 /// trait, which is called as `SpecClient::transport(&client)`.
 ///
+/// The client of a generic spec has the parameters of its trait first: `Crud<T>` generates
+/// `CrudClient<T, C, H = C>`.
+///
 /// `LedgerApiClient::new(transport)` gives a client that owns its transport.
 /// [`over`](Self::over) gives one that shares or borrows it:
 ///

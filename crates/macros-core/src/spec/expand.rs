@@ -12,7 +12,7 @@ use super::descriptor::SpecIdentity;
 use super::operation::ClaimedOp;
 use super::ops::ModuleNames;
 use super::{ParseSpecMethod, SpecArgs, SpecContext};
-use super::{bridge, client, features, lower, names, ops, supertraits};
+use super::{bridge, carried, client, features, generics, lower, names, ops, supertraits};
 
 #[cfg(test)]
 mod tests;
@@ -34,10 +34,11 @@ mod tests;
 ///
 /// The client `<Trait>Client<C>` comes beside the trait too, with a method per operation that
 /// the protocol gave a client method and a `CallableWith` impl for its marker. `C` is the
-/// transport. A second parameter, which defaults to `C`, is what the client holds it through. The
-/// client implements `SpecClient`, whose `over` builds one over a shared or borrowed transport,
-/// and is `Clone` when what it holds is. A `#[deprecated]` attribute of an operation is repeated on
-/// its client method, and one of the trait on the client type.
+/// transport. A second parameter, which defaults to `C`, is what the client holds it through. Both
+/// have generated names, so a type of the user may be named `C`. The client implements
+/// `SpecClient`, whose `over` builds one over a shared or borrowed transport, and is `Clone` when
+/// what it holds is. A `#[deprecated]` attribute of an operation is repeated on its client method,
+/// and one of the trait on the client type.
 ///
 /// For every spec `path::HealthApi` of `extends(..)`, the client has a method named by the last
 /// segment of the path in snake case, `health_api()`, that gives `path::HealthApiClient` over the
@@ -56,6 +57,22 @@ mod tests;
 /// A client that an accessor gave hands on its borrow of the transport, so the client its own
 /// accessor returns does not borrow it. Only a client that holds its transport as `C` or as `&C`
 /// has accessors.
+///
+/// The trait may have type and const parameters, with bounds and a `where` clause, which the types
+/// of its operations may name. Everything beside the trait `Crud<T>` repeats them: the marker
+/// `crud::Create<T>`, its impls and the client `CrudClient<T, C>`. The descriptor `crud::SPEC` is
+/// one for all, since it describes the shape of the API. `extends(Crud<User>)` names the extended
+/// spec with its arguments, and the accessor `crud()` gives `CrudClient<User, C, &C>`.
+///
+/// The macro adds no bound to a parameter. What an operation carries must be `Send + 'static` to
+/// travel, so the trait says so where a type of an operation depends on it: `Crud<T: Send +
+/// 'static>`, or a bound that implies it, such as `T: Message` where `trait Message: Send + 'static`.
+/// A forgotten bound is an error at the parameter that names the operation and what to write. A
+/// parameter that no operation uses needs none.
+///
+/// A bound that names `Self` holds for the trait alone. The type of a const parameter is written by
+/// its primitive name, such as `usize`, since the module of the markers names it too and an alias
+/// is not in scope there.
 ///
 /// The client items are compiled only with the `client` feature of the crate that writes the
 /// spec, and the registration constant and the call bridges only with its `server` feature. The
@@ -86,14 +103,14 @@ mod tests;
 /// # Errors
 ///
 /// When the protocol rejects the trait or a method, when a marked method is not a valid
-/// operation, when the trait is generic, when `extends(..)` names a path that is not a
-/// supertrait, when the protocol's registration constant would take the descriptor's name, when
-/// an operation or the trait gives no name for a marker or for the module or a name that is
-/// taken, when two operations give the same marker name, when an operation takes the name of the
-/// client's constructor or of an extended spec's accessor, when an operation's client method calls
-/// another shape than the operation has, when an extended spec gives no name
-/// for its accessor or a name that is taken, or when a type the protocol hands in borrows. Tokens
-/// of the protocol that do not parse are an error as well.
+/// operation, when the trait has a lifetime parameter or a parameter with a default or a condition,
+/// when `extends(..)` names a path that is not a supertrait, when the protocol's registration
+/// constant would take the descriptor's name, when an operation or the trait gives no name for a
+/// marker or for the module or a name that is taken, when two operations give the same marker
+/// name, when an operation takes the name of the client's constructor or of an extended spec's
+/// accessor, when an operation's client method calls another shape than the operation has, when an
+/// extended spec gives no name for its accessor or a name that is taken, or when a type the
+/// protocol hands in borrows. Tokens of the protocol that do not parse are an error as well.
 pub fn expand<Ext>(
     mut args: SpecArgs<Ext>,
     mut item: ItemTrait,
@@ -105,38 +122,27 @@ where
     let protocol = args.ext.spec_context(&item, paths)?;
     let identity = SpecIdentity::from_args(&mut args, &item);
     let module = names::module_ident(args.ops.take(), &item.ident)?;
+    let generics = generics::declare(&item.generics)?;
     let cx = SpecContext::new(item.ident.clone(), paths.clone(), protocol, module)
-        .with_docs(attrs_named(&item.attrs, "doc"));
+        .with_docs(attrs_named(&item.attrs, "doc"))
+        .with_generics(generics);
     let module = &cx.module;
     let descriptor = parse_quote!(&#module::SPEC);
 
     bridge::reject_reserved_registration(&cx.protocol)?;
-    reject_generics(&item)?;
     supertraits::check_extends(&identity.extends, &item)?;
 
     let claimed = claim_methods(&mut args.ext, &mut item, &cx)?;
     let names = ModuleNames::new(&item, &claimed, &cx)?;
     let feature_check = features::declaration_check(&item.ident, &names.spec_cfgs);
+    let checks = carried::checks(&claimed, &names.spec_cfgs, &cx);
     let module_items = ops::items(&item, &names, &identity, &claimed, &cx)?;
     let client_items = client::items(&item, &names, &identity.extends, &claimed, &args.ext, &cx)?;
 
     supertraits::add_required(&mut item);
     bridge::add_items(&mut item, descriptor, claimed, &cx)?;
 
-    Ok(quote!(#item #feature_check #module_items #client_items))
-}
-
-/// Rejects a generic spec trait: its operations are described by types outside the trait, which
-/// cannot name the trait's parameters.
-fn reject_generics(item: &ItemTrait) -> syn::Result<()> {
-    if item.generics.params.is_empty() {
-        return Ok(());
-    }
-
-    Err(syn::Error::new_spanned(
-        &item.generics,
-        "a spec trait cannot be generic",
-    ))
+    Ok(quote!(#checks #item #feature_check #module_items #client_items))
 }
 
 /// Offers every marked method to the protocol once, and checks and lowers it. A method without a

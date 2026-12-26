@@ -75,3 +75,16 @@ fn extends_rejects_a_path_that_is_no_supertrait() {
          trait writes them"
     );
 }
+
+#[test]
+fn a_path_is_written_with_a_space_only_between_words() {
+    for (path, text) in [
+        (parse_quote!(health::HealthApi), "health::HealthApi"),
+        (parse_quote!(Crud<Box<dyn Ev>>), "Crud<Box<dyn Ev>>"),
+        (parse_quote!(Crud<&'static str>), "Crud<&'static str>"),
+        (parse_quote!(Crud<&'a mut dyn Ev>), "Crud<&'a mut dyn Ev>"),
+        (parse_quote!(Crud<[u8; N], { 2 + 2 }>), "Crud<[u8;N],{2+2}>"),
+    ] {
+        assert_eq!(path_text(&path), text);
+    }
+}

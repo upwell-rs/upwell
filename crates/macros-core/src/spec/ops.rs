@@ -9,12 +9,14 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::ext::IdentExt as _;
-use syn::{Attribute, Ident, ItemConst, ItemImpl, ItemTrait, Path};
+use syn::{Attribute, Generics, Ident, ItemConst, ItemImpl, ItemTrait, Path};
 
 use crate::attr::attrs_named;
 
 use super::SpecContext;
 use super::descriptor::{SpecIdentity, descriptor, shape_path};
+use super::generics::with_static;
+use super::marker::definition;
 use super::names::{DESCRIPTOR_CONST, DESCRIPTOR_HOLDER, DESCRIPTOR_TRAIT, markers};
 use super::operation::ClaimedOp;
 use super::scope::inner_visibility;
@@ -79,7 +81,7 @@ pub(super) fn items(
     ops: &[ClaimedOp],
     cx: &SpecContext,
 ) -> syn::Result<TokenStream> {
-    let module_items = module_items(item, ops, names);
+    let module_items = module_items(item, ops, names, cx.generics());
     let descriptor = descriptor(identity, ops, cx);
     let vis = &item.vis;
     let trait_ident = &item.ident;
@@ -121,7 +123,14 @@ pub(super) fn items(
 ///
 /// No path of the trait's module is named inside: the descriptor's type and value are associated
 /// items of the hidden trait, which is implemented beside the spec trait.
-fn module_items(item: &ItemTrait, ops: &[ClaimedOp], names: &ModuleNames<'_>) -> TokenStream {
+///
+/// The markers have the parameters of the trait, `generics`, without their bounds.
+fn module_items(
+    item: &ItemTrait,
+    ops: &[ClaimedOp],
+    names: &ModuleNames<'_>,
+    generics: &Generics,
+) -> TokenStream {
     let ModuleNames {
         module,
         markers,
@@ -135,22 +144,10 @@ fn module_items(item: &ItemTrait, ops: &[ClaimedOp], names: &ModuleNames<'_>) ->
     let inner = inner_visibility(vis);
     let trait_name = item.ident.unraw();
     let module_doc = format!(" The operations of the spec `{trait_name}`.");
-    let markers = ops.iter().zip(markers).map(|(op, marker)| {
-        let cfgs = &op.cfgs;
-        let doc = format!(" The `{}` operation of `{trait_name}`.", op.name());
-
-        quote! {
-            #(#cfgs)*
-            #[doc = #doc]
-            #[derive(
-                ::core::clone::Clone,
-                ::core::marker::Copy,
-                ::core::fmt::Debug
-            )]
-            #[allow(dead_code)]
-            #inner struct #marker;
-        }
-    });
+    let markers = ops
+        .iter()
+        .zip(markers)
+        .map(|(op, marker)| definition(op, marker, &trait_name, generics, &inner));
 
     quote! {
         #(#spec_cfgs)*
@@ -178,7 +175,8 @@ fn module_items(item: &ItemTrait, ops: &[ClaimedOp], names: &ModuleNames<'_>) ->
 }
 
 /// The `Operation` impl of the operation's marker, and the protocol's impls in a block of their
-/// own. Both repeat the `#[cfg]` attributes of the trait and of the operation.
+/// own. Both repeat the `#[cfg]` attributes of the trait and of the operation, and the first the
+/// parameters of the trait.
 fn marker_impls(
     op: &ClaimedOp,
     marker: &Ident,
@@ -200,8 +198,11 @@ fn marker_impls(
     let output = associated_type("Output", &op.op.types.output)?;
     let error = associated_type("Error", &op.op.types.error)?;
     let op_impls = &op.op.op_impls;
+    let marker = cx.marker_named(marker);
+    let generics = with_static(cx.generics(), &marker);
+    let (impl_generics, _, where_clause) = generics.split_for_impl();
     let operation_impl: ItemImpl = syn::parse2(quote! {
-        impl #operation for #module::#marker {
+        impl #impl_generics #operation for #marker #where_clause {
             const NAME: &'static str = #name;
             const SHAPE: #shape_ty = #shape;
             const SPEC: &'static #descriptor_ty = &#module::#spec_const;

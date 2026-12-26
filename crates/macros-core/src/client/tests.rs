@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::parse_quote;
+use syn::{Generics, ItemTrait, parse_quote};
 
 use super::*;
 use crate::paths::Paths;
@@ -22,7 +22,7 @@ fn block(methods: &[ClientMethod], form: ClientForm) -> String {
     let fns = methods
         .iter()
         .map(|method| client_method_tokens(method, form, &paths));
-    let header = form.impl_header(&ident);
+    let header = form.impl_header(&ident, &Generics::default());
 
     quote!(#header { #(#fns)* }).to_string()
 }
@@ -40,7 +40,7 @@ fn the_bounds_name_the_capability_and_the_codecs_of_every_shape() {
         (
             Capability::Unary,
             quote! {
-                C: ::upwell::client::Unary<Request<Req> = Req, Response<Resp> = Resp>
+                __UpwellTransport: ::upwell::client::Unary<Request<Req> = Req, Response<Resp> = Resp>
                     + ::upwell::client::Encodes<Req>
                     + ::upwell::client::Decodes<Resp>
             },
@@ -48,7 +48,7 @@ fn the_bounds_name_the_capability_and_the_codecs_of_every_shape() {
         (
             Capability::ServerStreaming,
             quote! {
-                C: ::upwell::client::ServerStreaming
+                __UpwellTransport: ::upwell::client::ServerStreaming
                     + ::upwell::client::Encodes<Req>
                     + ::upwell::client::Decodes<RespItem>
             },
@@ -56,7 +56,7 @@ fn the_bounds_name_the_capability_and_the_codecs_of_every_shape() {
         (
             Capability::ClientStreaming,
             quote! {
-                C: ::upwell::client::ClientStreaming
+                __UpwellTransport: ::upwell::client::ClientStreaming
                     + ::upwell::client::Encodes<ReqItem>
                     + ::upwell::client::Decodes<Resp>
             },
@@ -64,7 +64,7 @@ fn the_bounds_name_the_capability_and_the_codecs_of_every_shape() {
         (
             Capability::BidiStreaming,
             quote! {
-                C: ::upwell::client::BidiStreaming
+                __UpwellTransport: ::upwell::client::BidiStreaming
                     + ::upwell::client::Encodes<ReqItem>
                     + ::upwell::client::Decodes<RespItem>
             },
@@ -90,12 +90,15 @@ fn the_bounds_name_the_capability_and_the_codecs_of_every_shape() {
 #[test]
 fn the_bounds_are_those_a_protocol_overrides() {
     let method = ClientMethod {
-        override_bounds: Some(quote!(C: HttpStreaming)),
+        override_bounds: Some(quote!(__UpwellTransport: HttpStreaming)),
         ..record_client()
     };
     let bounds = client_method_bounds(&method, &Paths::upwell());
 
-    assert_eq!(bounds.to_string(), quote!(C: HttpStreaming).to_string());
+    assert_eq!(
+        bounds.to_string(),
+        quote!(__UpwellTransport: HttpStreaming).to_string()
+    );
     assert!(is_bounded_by(&method, &bounds));
 }
 
@@ -146,13 +149,13 @@ fn every_shape_reaches_the_transport_as_the_client_form_holds_it() {
             (field, quote!(&self.0)),
             (
                 holder,
-                quote!(<__UpwellHolder as ::core::borrow::Borrow<C>>::borrow(
-                    &self.0
-                )),
+                quote! {
+                    <__UpwellHolder as ::core::borrow::Borrow<__UpwellTransport>>::borrow(&self.0)
+                },
             ),
         ] {
             let body = quote!({
-                let __upwell_transport: &C = #held;
+                let __upwell_transport: &__UpwellTransport = #held;
 
                 __upwell_transport.#call.await
             })
@@ -166,9 +169,10 @@ fn every_shape_reaches_the_transport_as_the_client_form_holds_it() {
 #[test]
 fn the_block_is_written_for_every_holder_of_the_form() {
     let methods = [record_client()];
-    let field = quote!(impl<C> LedgerClient<C>).to_string();
+    let field = quote!(impl<__UpwellTransport> LedgerClient<__UpwellTransport>).to_string();
     let holder = quote! {
-        impl<C, __UpwellHolder: ::core::borrow::Borrow<C>> LedgerClient<C, __UpwellHolder>
+        impl<__UpwellTransport, __UpwellHolder: ::core::borrow::Borrow<__UpwellTransport> >
+            LedgerClient<__UpwellTransport, __UpwellHolder>
     }
     .to_string();
 
@@ -252,7 +256,7 @@ fn every_setter_sets_its_field() {
         .with_request_builder(quote!(build(request)))
         .with_response_envelope(quote!(Answer))
         .with_response_mapper(quote!(Answer::from))
-        .with_override_bounds(quote!(C: Special))
+        .with_override_bounds(quote!(__UpwellTransport: Special))
         .with_override_ret(quote!(Special))
         .with_override_body(quote!(special()))
         .with_trailing_args(vec![(parse_quote!(headers), quote!(Headers))])
@@ -287,7 +291,7 @@ fn every_setter_sets_its_field() {
             quote!(build(request)),
             quote!(Answer),
             quote!(Answer::from),
-            quote!(C: Special),
+            quote!(__UpwellTransport: Special),
             quote!(Special),
             quote!(special()),
         ]
@@ -305,14 +309,15 @@ fn the_extra_block_of_a_spec_client_is_for_every_holder() {
     let ident = parse_quote!(LedgerClient);
     let paths = Paths::upwell();
     let methods = [record_client()];
-    let extra = spec_client_impl(&ident, &methods, &paths).expect("there is a method");
+    let extra = spec_client_impl(&ident, &methods, &Generics::default(), &paths)
+        .expect("there is a method");
     let expected = format!(
         "{} {}",
         quote!(#[allow(dead_code)]),
         block(&methods, ClientForm::Holder)
     );
 
-    assert!(spec_client_impl(&ident, &[], &paths).is_none());
+    assert!(spec_client_impl(&ident, &[], &Generics::default(), &paths).is_none());
     assert_eq!(extra.to_string(), expected);
 }
 
@@ -335,4 +340,36 @@ fn every_shape_takes_the_trailing_arguments_after_the_request() {
 
         assert!(method.to_string().contains(&expected), "{method}");
     }
+}
+
+#[test]
+fn the_block_of_a_generic_spec_has_its_parameters_first_and_its_where_clause() {
+    let item: ItemTrait = parse_quote!(
+        trait Crud<T: Clone, const N: usize>
+        where
+            T: Send,
+        {
+        }
+    );
+    let block = spec_client_impl(
+        &parse_quote!(CrudClient),
+        &[record_client()],
+        &item.generics,
+        &Paths::upwell(),
+    )
+    .expect("there is a method")
+    .to_string();
+    let expected = quote! {
+        #[allow(dead_code)]
+        impl<
+            T: Clone,
+            const N: usize,
+            __UpwellTransport,
+            __UpwellHolder: ::core::borrow::Borrow<__UpwellTransport>
+        > CrudClient<T, N, __UpwellTransport, __UpwellHolder>
+        where
+            T: Send,
+    };
+
+    assert!(block.starts_with(&expected.to_string()), "{block}");
 }

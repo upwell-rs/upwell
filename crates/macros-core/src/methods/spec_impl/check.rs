@@ -46,8 +46,10 @@ pub(super) fn spec_checks(
             .into_token_stream(),
         span,
     );
-    let disabled =
-        format!("enable the `server` feature of the crate that defines the spec `{path}`");
+    let disabled = format!(
+        "enable the `server` feature of the crate that defines the spec `{}`",
+        path.replace('{', "{{").replace('}', "}}")
+    );
     let items = quote_spanned! {span=>
         const #descriptor: &#descriptor_ty = <#subject as #spec>::#descriptor;
         const _: () = #assert_protocol(#descriptor, #path, #protocol);

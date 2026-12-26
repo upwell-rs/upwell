@@ -1,0 +1,5 @@
+error: a spec impl cannot be generic, since it is registered for one type; write one impl for each type
+  --> tests/ui/spec_impl/generic_block.rs:16:5
+   |
+16 | impl<T: Send + 'static> Crud<T> for Store<T> {
+   |     ^^^^^^^^^^^^^^^^^^^

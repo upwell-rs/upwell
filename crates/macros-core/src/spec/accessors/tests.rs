@@ -9,8 +9,14 @@ fn surface(extended: Path) -> ClientSurface {
 
 /// The accessor of the client of `extended` on `AdminApiClient`, as text.
 fn accessor_impls(extended: Path) -> String {
+    generic_accessor_impls(extended, &Generics::default())
+}
+
+/// The accessor of the client of `extended` on `AdminApiClient`, whose trait has the parameters
+/// `generics`, as text.
+fn generic_accessor_impls(extended: Path, generics: &Generics) -> String {
     surface(extended)
-        .accessor_impls(&parse_quote!(AdminApiClient), &Paths::upwell())
+        .accessor_impls(&parse_quote!(AdminApiClient), generics, &Paths::upwell())
         .expect("there is an accessor")
         .to_string()
 }
@@ -27,18 +33,18 @@ fn rejection(extends: &[Path]) -> String {
 fn an_accessor_borrows_the_transport_for_the_client_beside_the_written_path() {
     let expected = quote! {
         #[allow(dead_code)]
-        impl<C> AdminApiClient<C> {
+        impl<__UpwellTransport> AdminApiClient<__UpwellTransport> {
             #[doc = " The client of the extended spec `HealthApi`, over the same transport."]
-            pub fn health_api(&self) -> super::health::HealthApiClient<C, &C> {
-                <super::health::HealthApiClient<C, &C> as ::upwell::spec::SpecClient<C>>::over(&self.0)
+            pub fn health_api(&self) -> super::health::HealthApiClient<__UpwellTransport, &__UpwellTransport> {
+                <super::health::HealthApiClient<__UpwellTransport, &__UpwellTransport> as ::upwell::spec::SpecClient<__UpwellTransport>>::over(&self.0)
             }
         }
 
         #[allow(dead_code)]
-        impl<'t, C> AdminApiClient<C, &'t C> {
+        impl<'__upwell_transport, __UpwellTransport> AdminApiClient<__UpwellTransport, &'__upwell_transport __UpwellTransport> {
             #[doc = " The client of the extended spec `HealthApi`, over the same transport."]
-            pub fn health_api(&self) -> super::health::HealthApiClient<C, &'t C> {
-                <super::health::HealthApiClient<C, &'t C> as ::upwell::spec::SpecClient<C>>::over(self.0)
+            pub fn health_api(&self) -> super::health::HealthApiClient<__UpwellTransport, &'__upwell_transport __UpwellTransport> {
+                <super::health::HealthApiClient<__UpwellTransport, &'__upwell_transport __UpwellTransport> as ::upwell::spec::SpecClient<__UpwellTransport>>::over(self.0)
             }
         }
     };
@@ -50,21 +56,86 @@ fn an_accessor_borrows_the_transport_for_the_client_beside_the_written_path() {
 }
 
 #[test]
+fn the_accessor_of_a_generic_spec_keeps_the_arguments_but_not_the_constraints() {
+    let expected = quote! {
+        #[doc = " The client of the extended spec `Crud`, over the same transport."]
+        pub fn crud(&self) -> CrudClient<User, 4, __UpwellTransport, &__UpwellTransport>
+    };
+
+    assert!(accessor_impls(parse_quote!(Crud<User, 4, Item = u8>)).contains(&expected.to_string()));
+}
+
+#[test]
+fn the_accessors_of_a_generic_client_are_for_every_parameter() {
+    let item: syn::ItemTrait = parse_quote!(
+        trait AdminApi<T: Clone, const N: usize>
+        where
+            T: Send,
+        {
+        }
+    );
+    let impls = generic_accessor_impls(parse_quote!(Crud<T>), &item.generics);
+
+    for expected in [
+        quote! {
+            impl<T: Clone, const N: usize, __UpwellTransport>
+                AdminApiClient<T, N, __UpwellTransport>
+            where
+                T: Send,
+        },
+        quote! {
+            impl<'__upwell_transport, T: Clone, const N: usize, __UpwellTransport>
+                AdminApiClient<T, N, __UpwellTransport, &'__upwell_transport __UpwellTransport>
+            where
+                T: Send,
+        },
+    ] {
+        assert!(
+            impls.contains(&expected.to_string()),
+            "{expected} in {impls}"
+        );
+    }
+}
+
+#[test]
 fn a_client_without_extended_specs_has_no_accessors() {
     let surface = ClientSurface::new(&[]).expect("there is no name to take");
 
     assert!(
         surface
-            .accessor_impls(&parse_quote!(AdminApiClient), &Paths::upwell())
+            .accessor_impls(
+                &parse_quote!(AdminApiClient),
+                &Generics::default(),
+                &Paths::upwell()
+            )
             .is_none()
     );
 }
 
 #[test]
 fn an_accessor_named_like_a_keyword_is_raw() {
-    let expected = quote!(pub fn r#match(&self) -> MatchClient<C, &C>).to_string();
+    let expected =
+        quote!(pub fn r#match(&self) -> MatchClient<__UpwellTransport, &__UpwellTransport>)
+            .to_string();
 
     assert!(accessor_impls(parse_quote!(Match)).contains(&expected));
+}
+
+#[test]
+fn an_argument_of_an_extended_spec_cannot_name_self() {
+    for extended in [
+        parse_quote!(Crud<Self>),
+        parse_quote!(Crud<Vec<Self::Item>>),
+        parse_quote!(Crud<{ Self::SIZE }>),
+    ] {
+        assert_eq!(
+            rejection(&[extended]),
+            "the client of an extended spec is named outside the trait and cannot use `Self`; \
+             use a type parameter of the trait instead"
+        );
+    }
+
+    assert!(ClientSurface::new(&[parse_quote!(Crud<u8, Item = Self>)]).is_ok());
 }
 
 #[test]

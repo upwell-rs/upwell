@@ -27,3 +27,19 @@ pub trait LedgerApi: HealthApi {
     #[op]
     async fn record(&self, tx: RecordTx) -> Result<Recorded, LedgerError>;
 }
+
+/// A store of values of one type.
+#[test_spec]
+pub trait StoreApi<T: Clone + Send + 'static> {
+    /// Stores a value.
+    #[op]
+    async fn put(&self, value: T) -> bool;
+}
+
+/// A store of batches of bytes, all of one size.
+#[test_spec(extends(StoreApi<[u8; N]>))]
+pub trait BatchApi<const N: usize>: StoreApi<[u8; N]> {
+    /// The last batch.
+    #[op]
+    async fn last(&self) -> [u8; N];
+}

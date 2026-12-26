@@ -1,0 +1,42 @@
+error[E0277]: `T` is carried by the operation `create` of the spec `Crud`, so it must be `Send + 'static`
+ --> tests/ui/spec/parameter_not_send.rs:5:12
+  |
+4 | #[test_spec]
+  | ------------ in this attribute macro expansion
+5 | trait Crud<T: 'static> {
+  |            ^ `T` is not known to be `Send`
+  |
+  = note: write `T: Send + 'static` on the trait
+note: required by a bound in `__UpwellCarries`
+ --> tests/ui/spec/parameter_not_send.rs:4:1
+  |
+4 | #[test_spec]
+  | ^^^^^^^^^^^^ required by this bound in `__UpwellCarries`
+  = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting type parameter `T` with trait `__UpwellSendStatic`
+  |
+5 | trait Crud<T: 'static + _::__UpwellSendStatic> {
+  |                       +++++++++++++++++++++++
+
+error[E0277]: `T` cannot be sent between threads safely
+ --> tests/ui/spec/parameter_not_send.rs:4:1
+  |
+4 | #[test_spec]
+  | ^^^^^^^^^^^^ `T` cannot be sent between threads safely
+  |
+  = note: required because it appears within the type `(T,)`
+  = note: required for `(T,)` to implement `MaybeSend`
+note: required by a bound in `unary`
+ --> $WORKSPACE/crates/client/src/capability.rs
+  |
+  | pub trait Unary: Transport {
+...
+  |     fn unary<B, Resp, E>(
+...
+  |         B: MaybeSend,
+  |            ^^^^^^^^^ required by this bound in `Unary::unary`
+  = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting type parameter `T` with trait `Send`
+  |
+5 | trait Crud<T: 'static + std::marker::Send> {
+  |                       +++++++++++++++++++

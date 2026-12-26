@@ -104,7 +104,8 @@ fn reject_generics(item: &ItemImpl) -> syn::Result<()> {
 
     Err(syn::Error::new_spanned(
         &item.generics,
-        "a spec impl cannot be generic, since it is registered for one type",
+        "a spec impl cannot be generic, since it is registered for one type; write one impl for \
+         each type",
     ))
 }
 

@@ -106,14 +106,24 @@ fn every_operation_has_a_documented_marker() {
         [
             quote!(
                 #[doc = " The `record_tx` operation of `LedgerApi`."]
-                #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+                #[derive(
+                    ::core::clone::Clone,
+                    ::core::marker::Copy,
+                    ::core::fmt::Debug,
+                    ::core::default::Default,
+                )]
                 #[allow(dead_code)]
                 pub struct RecordTx;
             )
             .to_string(),
             quote!(
                 #[doc = " The `flush` operation of `LedgerApi`."]
-                #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+                #[derive(
+                    ::core::clone::Clone,
+                    ::core::marker::Copy,
+                    ::core::fmt::Debug,
+                    ::core::default::Default,
+                )]
                 #[allow(dead_code)]
                 pub struct Flush;
             )
