@@ -190,7 +190,7 @@ None
   `cargo +1.101 nextest run --workspace --all-features --locked --no-fail-fast` passes apart from
   the known `cargo-upwell` fish completions test, with
   `cargo +1.101 test -p upwell-test-macros --no-default-features` passing
-- [ ] **T2 — A spec trait may be generic** — tier: senior (generics threaded through five
+- [x] **T2 — A spec trait may be generic** — tier: senior (generics threaded through five
   generated items and the seam); depends on: T1; files: `crates/macros-core/src/spec/expand.rs`,
   new `spec/generics.rs` and `spec/generics/tests.rs`, `spec/ops.rs`, `spec/client.rs`,
   `spec/accessors.rs`, `spec/bridge.rs`, `spec/supertraits.rs`, `spec/extend/context.rs`,
