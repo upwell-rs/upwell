@@ -243,3 +243,28 @@ None
   `issues:create-issue` with the seam's contract (markers, generics, the id of an implementation)
   and the migration notes of T1 to T3, and created after the owner approved each draft
 - [ ] **Review** — `workflow:review` passes on the whole change
+
+## Deviations
+
+- **The key that addresses an implementation belongs to the protocol (owner, 2026-12-26, after
+  approval).** "rpc services have id, http has path, we dont restrict the naming." T3 therefore
+  adds no core `id` argument to a spec impl block. A protocol parses its own key (`id = ".."` for
+  an RPC protocol, `path = ".."` for an HTTP one) and hands the value to the core through
+  `SpecImplProtocol` as the implementation's address. The core records it in
+  `SpecImplDescriptor` and in the generated identity type (`SpecInstance`), under the neutral name
+  `address`, and never interprets it. `client = <vis> Name` stays a core argument. The test
+  protocol keeps the key name `id`. Wherever the Approach, the acceptance criteria and T3 say "the
+  core argument `id`", read "the protocol's key"; `SpecImplDescriptor::id` becomes
+  `SpecImplDescriptor::address`, `SpecInstance::ID` becomes `SpecInstance::ADDRESS`, and the UI
+  case `spec_impl/id_not_a_string` is the test protocol's. The macros stay as they are (owner, Q63): a
+  protocol names its own impl macro (`handlers`, or `service` for RPC), and the core's handlers
+  entry point keeps treating a trait impl block as a spec impl, as it does today.
+- **T1, decided by the implementer.** A context parameter on a method that is no operation is
+  reported by a constant assertion against the spec's descriptor
+  (`upwell_spec::__private::assert_operation`, emitted from `methods/spec_impl/check.rs`), because
+  the impl macro cannot see the trait; the compiler's own error about the missing call bridge
+  stays beside it. A marker is matched by its bare name: `#[http::get]` and a marker inside
+  `cfg_attr` do not mark a method. `SpecProtocol::new` starts with no markers, so a protocol that
+  does not call `with_markers` gets specs without operations. `NoExt::parse_spec_method` returns
+  the "needs a protocol" error. `#[op]` may stand beside another marker of the test protocol. The
+  constant-message helper moved to `crates/spec/src/__private/message.rs`.
