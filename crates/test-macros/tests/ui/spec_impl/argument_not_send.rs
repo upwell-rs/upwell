@@ -4,7 +4,7 @@ use upwell_test_macros::{test_handlers, test_spec};
 
 /// The shape of an API that stores values.
 #[test_spec]
-trait Crud<T> {
+trait Crud<T: Send + 'static> {
     #[op]
     async fn create(&self, item: T) -> usize;
 }

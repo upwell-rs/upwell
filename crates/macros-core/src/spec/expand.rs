@@ -12,7 +12,7 @@ use super::descriptor::SpecIdentity;
 use super::operation::ClaimedOp;
 use super::ops::ModuleNames;
 use super::{ParseSpecMethod, SpecArgs, SpecContext};
-use super::{bridge, client, features, generics, lower, names, ops, supertraits};
+use super::{bridge, carried, client, features, generics, lower, names, ops, supertraits};
 
 #[cfg(test)]
 mod tests;
@@ -62,9 +62,15 @@ mod tests;
 /// of its operations may name. Everything beside the trait `Crud<T>` repeats them: the marker
 /// `crud::Create<T>`, its impls and the client `CrudClient<T, C>`. The descriptor `crud::SPEC` is
 /// one for all, since it describes the shape of the API. `extends(Crud<User>)` names the extended
-/// spec with its arguments, and the accessor `crud()` gives `CrudClient<User, C, &C>`. Every type
-/// parameter gains the bounds `Send + 'static`, which a value of an operation needs to travel. A
-/// bound that names `Self` holds for the trait alone. The type of a const parameter is written by
+/// spec with its arguments, and the accessor `crud()` gives `CrudClient<User, C, &C>`.
+///
+/// The macro adds no bound to a parameter. What an operation carries must be `Send + 'static` to
+/// travel, so the trait says so where a type of an operation depends on it: `Crud<T: Send +
+/// 'static>`, or a bound that implies it, such as `T: Message` where `trait Message: Send + 'static`.
+/// A forgotten bound is an error at the parameter that names the operation and what to write. A
+/// parameter that no operation uses needs none.
+///
+/// A bound that names `Self` holds for the trait alone. The type of a const parameter is written by
 /// its primitive name, such as `usize`, since the module of the markers names it too and an alias
 /// is not in scope there.
 ///
@@ -116,7 +122,7 @@ where
     let protocol = args.ext.spec_context(&item, paths)?;
     let identity = SpecIdentity::from_args(&mut args, &item);
     let module = names::module_ident(args.ops.take(), &item.ident)?;
-    let generics = generics::declare(&mut item)?;
+    let generics = generics::declare(&item.generics)?;
     let cx = SpecContext::new(item.ident.clone(), paths.clone(), protocol, module)
         .with_docs(attrs_named(&item.attrs, "doc"))
         .with_generics(generics);
@@ -129,13 +135,14 @@ where
     let claimed = claim_methods(&mut args.ext, &mut item, &cx)?;
     let names = ModuleNames::new(&item, &claimed, &cx)?;
     let feature_check = features::declaration_check(&item.ident, &names.spec_cfgs);
+    let checks = carried::checks(&claimed, &names.spec_cfgs, &cx);
     let module_items = ops::items(&item, &names, &identity, &claimed, &cx)?;
     let client_items = client::items(&item, &names, &identity.extends, &claimed, &args.ext, &cx)?;
 
     supertraits::add_required(&mut item);
     bridge::add_items(&mut item, descriptor, claimed, &cx)?;
 
-    Ok(quote!(#item #feature_check #module_items #client_items))
+    Ok(quote!(#checks #item #feature_check #module_items #client_items))
 }
 
 /// Offers every marked method to the protocol once, and checks and lowers it. A method without a

@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-fn the_type_parameters_of_the_trait_can_travel() {
+fn the_trait_has_the_parameters_as_they_were_written() {
     let item = expanded(
         quote!(),
         parse_quote!(
@@ -14,12 +14,7 @@ fn the_type_parameters_of_the_trait_can_travel() {
 
     assert_eq!(
         item.generics.to_token_stream().to_string(),
-        quote!(<
-            T: ::core::marker::Send + 'static,
-            K: Clone + ::core::marker::Send + 'static,
-            const N: usize
-        >)
-        .to_string()
+        quote!(<T, K: Clone, const N: usize>).to_string()
     );
 }
 
@@ -39,13 +34,14 @@ fn the_items_beside_the_trait_have_its_parameters() {
 
     for expected in [
         quote! {
-            impl<T: Clone + ::core::marker::Send + 'static> ::upwell::spec::Operation
+            impl<T: Clone> ::upwell::spec::Operation
                 for crud::Record<T>
             where
-                T: Sync
+                T: Sync,
+                crud::Record<T>: 'static
         },
         quote! {
-            impl<T: Clone + ::core::marker::Send + 'static, __UpwellTransport>
+            impl<T: Clone, __UpwellTransport>
                 ::upwell::spec::CallableWith<__UpwellTransport> for crud::Record<T>
             where
         },

@@ -70,9 +70,12 @@ impl SpecContext {
     /// quote!(impl #impl_generics Routed for #marker #where_clause {})
     /// ```
     ///
-    /// Every type parameter is `Send + 'static`, which the expansion adds to the trait too. A
+    /// The bounds are those the trait has, and the expansion adds none. A
     /// bound or a predicate that names `Self` is left out, since there is no `Self` of the trait
     /// there. They are empty for a trait that is not generic.
+    ///
+    /// An impl of a trait whose supertrait is `Operation` also needs the predicate
+    /// `#marker: 'static`, since a parameter that no operation uses may have no such bound.
     #[must_use]
     pub fn generics(&self) -> &Generics {
         &self.generics

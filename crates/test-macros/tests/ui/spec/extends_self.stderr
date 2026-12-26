@@ -1,0 +1,5 @@
+error: the client of an extended spec is named outside the trait and cannot use `Self`; use a type parameter of the trait instead
+  --> tests/ui/spec/extends_self.rs:11:26
+   |
+11 | #[test_spec(extends(Crud<Self>))]
+   |                          ^^^^

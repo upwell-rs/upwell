@@ -15,6 +15,7 @@ use crate::attr::attrs_named;
 
 use super::SpecContext;
 use super::descriptor::{SpecIdentity, descriptor, shape_path};
+use super::generics::with_static;
 use super::marker::definition;
 use super::names::{DESCRIPTOR_CONST, DESCRIPTOR_HOLDER, DESCRIPTOR_TRAIT, markers};
 use super::operation::ClaimedOp;
@@ -198,7 +199,8 @@ fn marker_impls(
     let error = associated_type("Error", &op.op.types.error)?;
     let op_impls = &op.op.op_impls;
     let marker = cx.marker_named(marker);
-    let (impl_generics, _, where_clause) = cx.generics().split_for_impl();
+    let generics = with_static(cx.generics(), &marker);
+    let (impl_generics, _, where_clause) = generics.split_for_impl();
     let operation_impl: ItemImpl = syn::parse2(quote! {
         impl #impl_generics #operation for #marker #where_clause {
             const NAME: &'static str = #name;

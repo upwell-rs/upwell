@@ -1,0 +1,112 @@
+error[E0277]: `Entry<K, V>` is carried by the operation `entry` of the spec `IndexApi`, so it must be `Send + 'static`
+  --> tests/ui/spec/parameter_not_send_nested.rs:14:16
+   |
+13 | #[test_spec]
+   | ------------ in this attribute macro expansion
+14 | trait IndexApi<K, V>
+   |                ^ `Entry<K, V>` is not known to be `Send`
+   |
+help: the trait `_::__UpwellSendStatic` is not implemented for `Entry<K, V>`
+  --> tests/ui/spec/parameter_not_send_nested.rs:10:1
+   |
+10 | struct Entry<K, V>(K, V);
+   | ^^^^^^^^^^^^^^^^^^
+   = note: write bounds on the trait that make it so, usually `K: Send + 'static`
+note: required by a bound in `_::__UpwellCarries`
+  --> tests/ui/spec/parameter_not_send_nested.rs:13:1
+   |
+13 | #[test_spec]
+   | ^^^^^^^^^^^^ required by this bound in `__UpwellCarries`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider extending the `where` clause, but there might be an alternative better way to express this requirement
+   |
+16 |     V: Send + 'static, Entry<K, V>: _::__UpwellSendStatic,
+   |                      ++++++++++++++++++++++++++++++++++++
+
+error[E0277]: `<T as Keyed>::Key` is carried by the operation `key` of the spec `KeyApi`, so it must be `Send + 'static`
+  --> tests/ui/spec/parameter_not_send_nested.rs:24:14
+   |
+23 | #[test_spec]
+   | ------------ in this attribute macro expansion
+24 | trait KeyApi<T: Keyed> {
+   |              ^ `<T as Keyed>::Key` is not known to be `Send`
+   |
+   = help: the trait `_::__UpwellSendStatic` is not implemented for `<T as Keyed>::Key`
+   = note: write `<T as Keyed>::Key: Send + 'static` on the trait
+note: required by a bound in `_::__UpwellCarries`
+  --> tests/ui/spec/parameter_not_send_nested.rs:23:1
+   |
+23 | #[test_spec]
+   | ^^^^^^^^^^^^ required by this bound in `__UpwellCarries`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `K` cannot be sent between threads safely
+  --> tests/ui/spec/parameter_not_send_nested.rs:13:1
+   |
+13 | #[test_spec]
+   | ^^^^^^^^^^^^ `K` cannot be sent between threads safely
+   |
+note: required because it appears within the type `Entry<K, V>`
+  --> tests/ui/spec/parameter_not_send_nested.rs:10:20
+   |
+10 | struct Entry<K, V>(K, V);
+   |                    ^ required by this field
+   = note: required for `Entry<K, V>` to implement `MaybeSend`
+note: required by a bound in `unary`
+  --> $WORKSPACE/crates/client/src/capability.rs
+   |
+   | pub trait Unary: Transport {
+...
+   |     fn unary<B, Resp, E>(
+...
+   |         Resp: MaybeSend;
+   |               ^^^^^^^^^ required by this bound in `Unary::unary`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting type parameter `K` with trait `Send`
+   |
+16 |     V: Send + 'static, K: std::marker::Send,
+   |                      ++++++++++++++++++++++
+
+error[E0277]: `K` cannot be sent between threads safely
+  --> tests/ui/spec/parameter_not_send_nested.rs:13:1
+   |
+13 | #[test_spec]
+   | ^^^^^^^^^^^^ `K` cannot be sent between threads safely
+   |
+note: required because it appears within the type `Entry<K, V>`
+  --> tests/ui/spec/parameter_not_send_nested.rs:10:20
+   |
+10 | struct Entry<K, V>(K, V);
+   |                    ^ required by this field
+note: required by a bound in `TestMessage::answer`
+  --> $WORKSPACE/crates/test-utils/src/protocol/spec/message.rs
+   |
+   | impl TestMessage {
+...
+   |     pub fn answer<O, E>(result: Result<O, E>) -> TestAnswer
+   |     where
+   |         O: Send + 'static,
+   |            ^^^^ required by this bound in `TestMessage::answer`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting type parameter `K` with trait `Send`
+   |
+16 |     V: Send + 'static, K: std::marker::Send
+   |                        ++++++++++++++++++++
+
+error[E0277]: `<T as Keyed>::Key` cannot be sent between threads safely
+  --> tests/ui/spec/parameter_not_send_nested.rs:23:1
+   |
+23 | #[test_spec]
+   | ^^^^^^^^^^^^ `<T as Keyed>::Key` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `<T as Keyed>::Key`
+note: required by a bound in `TestMessage::answer`
+  --> $WORKSPACE/crates/test-utils/src/protocol/spec/message.rs
+   |
+   | impl TestMessage {
+...
+   |     pub fn answer<O, E>(result: Result<O, E>) -> TestAnswer
+...
+   |         E: Send + 'static,
+   |            ^^^^ required by this bound in `TestMessage::answer`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)

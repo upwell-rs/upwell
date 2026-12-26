@@ -3,14 +3,17 @@
 
 use std::mem;
 
-use proc_macro2::TokenStream;
-use quote::quote;
+use proc_macro2::{Span, TokenStream};
+use quote::{ToTokens as _, quote};
 use syn::ext::IdentExt as _;
-use syn::{GenericArgument, GenericParam, Generics, Ident, Path, PathArguments, parse_quote};
+use syn::{
+    GenericArgument, GenericParam, Generics, Ident, Lifetime, Path, PathArguments, parse_quote,
+};
 
 use crate::client::{client_ident, transport_param, with_transport};
 use crate::paths::Paths;
 
+use super::generics::names_self;
 use super::names::snake_case_ident;
 
 #[cfg(test)]
@@ -19,6 +22,14 @@ mod tests;
 /// The function every client has of its own, whose name neither an operation nor an accessor can
 /// take. The others are those of the `SpecClient` trait, which a client's own method hides.
 const CONSTRUCTOR: &str = "new";
+
+/// The lifetime of the borrowed transport in the accessors of a client that borrows it. The
+/// arguments of an extended spec are written beside it, so it has a name no user lifetime has.
+const TRANSPORT_LIFETIME: &str = "'__upwell_transport";
+
+/// The diagnostic for `Self` in an argument of an extended spec.
+const SELF_ARGUMENT: &str = "the client of an extended spec is named outside the trait and cannot \
+                             use `Self`; use a type parameter of the trait instead";
 
 /// The method of a client that gives the client of an extended spec.
 struct Accessor {
@@ -44,7 +55,7 @@ impl ClientSurface {
     /// # Errors
     ///
     /// When a path gives no name for its accessor, or the name of the constructor or of
-    /// another accessor.
+    /// another accessor, or has an argument that names `Self`.
     pub(super) fn new(extends: &[Path]) -> syn::Result<Self> {
         let mut surface = Self {
             accessors: Vec::with_capacity(extends.len()),
@@ -100,6 +111,7 @@ impl ClientSurface {
     ) -> Option<TokenStream> {
         let spec_client = paths.core("spec::SpecClient");
         let transport = transport_param();
+        let lifetime = Lifetime::new(TRANSPORT_LIFETIME, Span::call_site());
         let owning = with_transport(generics);
         let mut borrowing = owning.clone();
         let owned = self
@@ -107,10 +119,14 @@ impl ClientSurface {
             .iter()
             .map(|accessor| accessor.method(&spec_client, &quote!(&#transport), &quote!(&self.0)));
         let borrowed = self.accessors.iter().map(|accessor| {
-            accessor.method(&spec_client, &quote!(&'t #transport), &quote!(self.0))
+            accessor.method(
+                &spec_client,
+                &quote!(&#lifetime #transport),
+                &quote!(self.0),
+            )
         });
 
-        borrowing.params.insert(0, parse_quote!('t));
+        borrowing.params.insert(0, parse_quote!(#lifetime));
 
         let arguments = generics.params.iter().filter_map(parameter_name);
         let (owning_impl, owning_args, where_clause) = owning.split_for_impl();
@@ -125,7 +141,7 @@ impl ClientSurface {
 
                 #[allow(dead_code)]
                 impl #borrowing_impl #client_ident<
-                    #(#arguments,)* #transport, &'t #transport
+                    #(#arguments,)* #transport, &#lifetime #transport
                 > #where_clause {
                     #(#borrowed)*
                 }
@@ -170,13 +186,20 @@ impl Accessor {
         })?;
         let client_name = client_ident(&last.ident);
         let spec = mem::replace(&mut last.ident, client_name);
-        let arguments = mem::replace(&mut last.arguments, PathArguments::None);
+        let arguments = client_arguments(mem::replace(&mut last.arguments, PathArguments::None));
+        let own = arguments
+            .iter()
+            .find(|argument| names_self(argument.to_token_stream()));
+
+        if let Some(argument) = own {
+            return Err(syn::Error::new_spanned(argument, SELF_ARGUMENT));
+        }
 
         Ok(Self {
             ident,
             spec,
             client,
-            arguments: client_arguments(arguments),
+            arguments,
         })
     }
 

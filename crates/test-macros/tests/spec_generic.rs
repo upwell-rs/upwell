@@ -31,7 +31,7 @@ mod specs {
 
     /// The shape of an API that stores values.
     #[test_spec]
-    pub trait Crud<T> {
+    pub trait Crud<T: Send + 'static> {
         /// Stores a value.
         #[op]
         async fn create(&self, item: T) -> Id;
@@ -57,7 +57,7 @@ mod specs {
     pub trait LabelApi<T: Labelled, Prefix>
     where
         Self: AsRef<str>,
-        Prefix: std::fmt::Debug,
+        Prefix: std::fmt::Debug + Send + 'static,
     {
         /// The label of a value.
         #[audited]
@@ -87,7 +87,7 @@ impl Labelled for User {
 #[test_spec]
 pub trait PageApi<T, const N: usize>
 where
-    T: Clone,
+    T: Clone + Send + 'static,
 {
     /// A full page.
     #[op]
@@ -104,15 +104,20 @@ pub trait AdminApi: Crud<User> {
 
 /// A generic spec that extends another with its own parameter.
 #[test_spec(extends(specs::Crud<T>))]
-pub trait ArchiveApi<T: Clone>: specs::Crud<T> {
+pub trait ArchiveApi<T: Clone + Send + 'static>: specs::Crud<T> {
     /// Archives a value.
     #[op]
     async fn archive(&self, item: T) -> bool;
 }
 
+/// A spec that extends a generic spec for a type with a lifetime of its own, which has the usual
+/// name of a transport's lifetime.
+#[test_spec(extends(Crud<for<'t> fn(&'t u8)>))]
+pub trait CallbackApi: Crud<for<'t> fn(&'t u8)> {}
+
 /// Types and a parameter with the usual names of a client's type parameters.
 #[test_spec]
-pub trait NameApi<H> {
+pub trait NameApi<H: Send + 'static> {
     /// Takes a value of each.
     #[op]
     async fn name(&self, own: C, given: H) -> C;
@@ -167,8 +172,30 @@ impl PageApi<User, 2> for Users {
     }
 }
 
+/// Pages of three.
+struct Triples;
+
+/// Pages whose size is written as an expression, which has braces.
+#[test_handlers]
+impl PageApi<User, { 1 + 2 }> for Triples {
+    async fn page(&self, first: User) -> [User; 3] {
+        [first.clone(), first.clone(), first]
+    }
+}
+
+/// The size of the pages of the orders.
+const ORDER_PAGE: usize = 2;
+
 /// The orders.
 struct Orders;
+
+/// Pages whose size is a constant in braces.
+#[test_handlers]
+impl PageApi<Order, { ORDER_PAGE }> for Orders {
+    async fn page(&self, first: Order) -> [Order; ORDER_PAGE] {
+        [first.clone(), first]
+    }
+}
 
 #[test_handlers]
 impl Crud<Order> for Orders {
@@ -268,6 +295,45 @@ async fn an_accessor_of_a_generic_spec_passes_its_parameter_on() {
         archive.transport().take_sent_as(),
         Some((crud::Create::<Order>::PATH.to_owned(), (Order(1),)))
     );
+}
+
+#[tokio::test]
+async fn an_implementation_for_a_braced_argument_answers_the_client() {
+    with_session("spec-generic-braced", async |session| {
+        let pages = PageApiClient::<User, 3, TestTransport, _>::over(TestTransport::serving(
+            Arc::new(Triples),
+            session,
+        ));
+
+        assert_eq!(
+            pages.page((User("ada"),)).await.ok(),
+            Some([User("ada"), User("ada"), User("ada")])
+        );
+    })
+    .await;
+
+    with_session("spec-generic-braced-constant", async |session| {
+        let pages = PageApiClient::<Order, ORDER_PAGE, TestTransport, _>::over(
+            TestTransport::serving(Arc::new(Orders), session),
+        );
+
+        assert_eq!(
+            pages.page((Order(1),)).await.ok(),
+            Some([Order(1), Order(1)])
+        );
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_accessor_for_a_type_with_a_lifetime_borrows_the_transport() {
+    let client = CallbackApiClient::new(TestTransport::new());
+
+    client.transport().reply(false);
+
+    let deletable = client.crud().deletable((|_: &u8| {},)).await;
+
+    assert_eq!(deletable.ok(), Some(false));
 }
 
 #[tokio::test]

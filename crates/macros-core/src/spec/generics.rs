@@ -1,49 +1,42 @@
-//! The generic parameters of a spec trait: what the trait gains on them, and how the items beside
-//! the trait repeat them.
+//! The generic parameters of a spec trait, and how the items beside the trait repeat them.
 
 use std::mem;
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
+use syn::punctuated::Punctuated;
 use syn::{
-    ConstParam, GenericParam, Generics, Ident, ItemTrait, TypeParam, TypeParamBound,
-    parse_quote_spanned,
+    ConstParam, GenericParam, Generics, Ident, PredicateType, Token, Type, TypeParam,
+    TypeParamBound, WherePredicate, parse_quote, parse_quote_spanned,
 };
 
 use crate::errors::combine_errors;
 
+use super::lower::conditional_attr;
+
 #[cfg(test)]
 mod tests;
 
-/// Adds to every type parameter of `item` the bounds that a value of an operation needs to travel,
-/// `Send + 'static`, and returns the parameters as the items beside the trait repeat them.
+/// The bounds of a parameter or a predicate.
+type Bounds = Punctuated<TypeParamBound, Token![+]>;
+
+/// The parameters `generics` of a spec trait as the items beside the trait repeat them.
 ///
-/// Those have the bounds and the `where` clause of the trait, but for the bounds and predicates that
-/// name `Self`: beside the trait it is another type. They have no attributes, which are about the
-/// parameters of the trait.
+/// They have the bounds and the `where` clause of the trait and no others, but for the bounds and
+/// predicates that name `Self`: beside the trait it is another type. They have no attributes, which
+/// are about the parameters of the trait.
 ///
 /// # Errors
 ///
 /// When a parameter is a lifetime, has a default or is conditional.
-pub(super) fn declare(item: &mut ItemTrait) -> syn::Result<Generics> {
-    let errors = item.generics.params.iter().filter_map(rejection);
+pub(super) fn declare(generics: &Generics) -> syn::Result<Generics> {
+    let errors = generics.params.iter().filter_map(rejection);
 
     if let Some(error) = combine_errors(errors) {
         return Err(error);
     }
 
-    for param in item.generics.type_params_mut() {
-        let span = Span::call_site().located_at(param.ident.span());
-        let required: [TypeParamBound; 2] = [
-            parse_quote_spanned!(span=> ::core::marker::Send),
-            parse_quote_spanned!(span=> 'static),
-        ];
-
-        param.colon_token.get_or_insert_default();
-        param.bounds.extend(required);
-    }
-
-    let mut generics = without_self(item.generics.clone());
+    let mut generics = without_self(generics.clone());
 
     for param in &mut generics.params {
         if let GenericParam::Type(TypeParam { attrs, .. })
@@ -75,11 +68,8 @@ fn rejection(param: &GenericParam) -> Option<syn::Error> {
             param.default.as_ref().map(ToTokens::to_token_stream),
         ),
     };
-    let conditional = attrs
-        .iter()
-        .find(|attr| attr.path().is_ident("cfg") || attr.path().is_ident("cfg_attr"));
 
-    if let Some(attr) = conditional {
+    if let Some(attr) = conditional_attr(attrs) {
         return Some(syn::Error::new_spanned(
             attr,
             "a parameter of a spec trait cannot be conditional",
@@ -95,30 +85,61 @@ fn rejection(param: &GenericParam) -> Option<syn::Error> {
     })
 }
 
-/// `generics` without the bounds and the predicates that name `Self`.
+/// `generics` without the bounds that name `Self`, the predicates about it and those left without a
+/// bound.
 fn without_self(mut generics: Generics) -> Generics {
     for param in generics.type_params_mut() {
-        param.bounds = mem::take(&mut param.bounds)
-            .into_iter()
-            .filter(|bound| !names_self(bound.to_token_stream()))
-            .collect();
+        param.bounds = bounds_without_self(&mut param.bounds);
     }
 
     if let Some(clause) = &mut generics.where_clause {
         clause.predicates = mem::take(&mut clause.predicates)
             .into_iter()
-            .filter(|predicate| !names_self(predicate.to_token_stream()))
+            .filter_map(predicate_without_self)
             .collect();
     }
 
     generics
 }
 
+/// `predicate` without the bounds that name `Self`, or `None` if it is about `Self` or has no other.
+fn predicate_without_self(mut predicate: WherePredicate) -> Option<WherePredicate> {
+    if let WherePredicate::Type(PredicateType {
+        bounded_ty, bounds, ..
+    }) = &mut predicate
+        && !names_self(bounded_ty.to_token_stream())
+        && names_self(bounds.to_token_stream())
+    {
+        *bounds = bounds_without_self(bounds);
+
+        return (!bounds.is_empty()).then_some(predicate);
+    }
+
+    (!names_self(predicate.to_token_stream())).then_some(predicate)
+}
+
+/// The bounds of `bounds` that do not name `Self`.
+fn bounds_without_self(bounds: &mut Bounds) -> Bounds {
+    mem::take(bounds)
+        .into_iter()
+        .filter(|bound| !names_self(bound.to_token_stream()))
+        .collect()
+}
+
 /// Whether `Self` is in `tokens`, also inside groups.
-fn names_self(tokens: TokenStream) -> bool {
+pub(super) fn names_self(tokens: TokenStream) -> bool {
+    names(tokens, "Self")
+}
+
+/// Whether the identifier `name` is in `tokens`, also inside groups.
+pub(super) fn names<N>(tokens: TokenStream, name: &N) -> bool
+where
+    N: ?Sized,
+    Ident: PartialEq<N>,
+{
     tokens.into_iter().any(|tree| match tree {
-        TokenTree::Ident(ident) => ident == "Self",
-        TokenTree::Group(group) => names_self(group.stream()),
+        TokenTree::Ident(ident) => ident == *name,
+        TokenTree::Group(group) => names(group.stream(), name),
         _ => false,
     })
 }
@@ -133,6 +154,21 @@ pub(super) fn unbounded(generics: &Generics) -> Generics {
     }
 
     generics.where_clause = None;
+
+    generics
+}
+
+/// `generics` for an impl of `Operation`, which is `'static`, on `marker`, a type with these
+/// parameters. A parameter that no operation uses may have no such bound, so the impl asks for it.
+pub(super) fn with_static(generics: &Generics, marker: &Type) -> Generics {
+    let mut generics = generics.clone();
+
+    if generics.type_params().next().is_some() {
+        generics
+            .make_where_clause()
+            .predicates
+            .push(parse_quote!(#marker: 'static));
+    }
 
     generics
 }

@@ -1,18 +1,25 @@
-use syn::parse_quote;
+use syn::{ItemTrait, parse_quote};
 
 use super::*;
 
+/// The message about a parameter with a default.
+const DEFAULTED: &str = "a parameter of a spec trait cannot have a default, since the client has \
+                         the transport's parameter after it";
+
+/// The message about a conditional parameter.
+const CONDITIONAL: &str = "a parameter of a spec trait cannot be conditional";
+
 /// The parameters of `item` as the items beside it repeat them, with the `where` clause, as text.
-fn declared(mut item: ItemTrait) -> (String, String) {
-    let generics = declare(&mut item).expect("the parameters are accepted");
+fn declared(item: &ItemTrait) -> (String, String) {
+    let generics = declare(&item.generics).expect("the parameters are accepted");
     let clause = generics.where_clause.to_token_stream();
 
     (generics.to_token_stream().to_string(), clause.to_string())
 }
 
 /// The messages about the parameters of `item`.
-fn rejections(mut item: ItemTrait) -> Vec<String> {
-    declare(&mut item)
+fn rejections(item: &ItemTrait) -> Vec<String> {
+    declare(&item.generics)
         .err()
         .expect("the parameters are rejected")
         .into_iter()
@@ -22,7 +29,7 @@ fn rejections(mut item: ItemTrait) -> Vec<String> {
 
 #[test]
 fn a_trait_without_parameters_declares_none() {
-    let declared = declared(parse_quote!(
+    let declared = declared(&parse_quote!(
         trait LedgerApi {}
     ));
 
@@ -31,39 +38,29 @@ fn a_trait_without_parameters_declares_none() {
 
 #[test]
 fn attributes_and_what_names_self_stay_with_the_trait() {
-    let mut item: ItemTrait = parse_quote!(
+    let item: ItemTrait = parse_quote!(
         trait Crud<#[allow(unused)] T: Clone + Into<Self>, K>
         where
             Self: AsRef<T>,
             K: Fn(Self) -> u8,
+            K: Into<Self> + Send + 'static,
             T: Iterator<Item = K>,
         {
         }
     );
-    let clause = item.generics.where_clause.to_token_stream().to_string();
-    let (params, predicates) = declared(item.clone());
+    let (params, predicates) = declared(&item);
 
-    declare(&mut item).expect("the parameters are accepted");
-
+    assert_eq!(params, quote!(<T: Clone, K>).to_string());
     assert_eq!(
-        params,
-        quote!(<
-            T: Clone + ::core::marker::Send + 'static,
-            K: ::core::marker::Send + 'static
-        >)
-        .to_string()
-    );
-    assert_eq!(predicates, quote!(where T: Iterator<Item = K>).to_string());
-    assert_eq!(
-        item.generics.where_clause.to_token_stream().to_string(),
-        clause
+        predicates,
+        quote!(where K: Send + 'static, T: Iterator<Item = K>).to_string()
     );
 }
 
 #[test]
 fn every_parameter_that_cannot_be_one_is_reported() {
     assert_eq!(
-        rejections(parse_quote!(
+        rejections(&parse_quote!(
             trait Crud<
                 'a,
                 T = u8,
@@ -77,12 +74,10 @@ fn every_parameter_that_cannot_be_one_is_reported() {
         [
             "a spec trait cannot have lifetime parameters, since the types of its operations are \
              `'static`",
-            "a parameter of a spec trait cannot have a default, since the client has the \
-             transport's parameter after it",
-            "a parameter of a spec trait cannot be conditional",
-            "a parameter of a spec trait cannot be conditional",
-            "a parameter of a spec trait cannot have a default, since the client has the \
-             transport's parameter after it",
+            DEFAULTED,
+            CONDITIONAL,
+            CONDITIONAL,
+            DEFAULTED,
         ]
     );
 }
@@ -107,4 +102,21 @@ fn a_generated_type_has_the_parameters_without_their_bounds() {
         phantom(&generics).to_string(),
         quote!(::core::marker::PhantomData<(fn() -> T, fn() -> K,)>).to_string()
     );
+}
+
+#[test]
+fn an_impl_of_operation_asks_that_its_marker_is_static() {
+    let marker = parse_quote!(crud::Create<T>);
+    let clause = |generics: Generics| {
+        with_static(&generics, &marker)
+            .where_clause
+            .to_token_stream()
+            .to_string()
+    };
+
+    assert_eq!(
+        clause(parse_quote!(<T: Clone>)),
+        quote!(where crud::Create<T>: 'static).to_string()
+    );
+    assert_eq!(clause(parse_quote!(<const N: usize>)), "");
 }

@@ -147,7 +147,12 @@ fn every_shape_reaches_the_transport_as_the_client_form_holds_it() {
 
         for (block, held) in [
             (field, quote!(&self.0)),
-            (holder, ClientForm::Holder.transport()),
+            (
+                holder,
+                quote! {
+                    <__UpwellHolder as ::core::borrow::Borrow<__UpwellTransport>>::borrow(&self.0)
+                },
+            ),
         ] {
             let body = quote!({
                 let __upwell_transport: &__UpwellTransport = #held;

@@ -280,3 +280,16 @@ None
   T3: one type that implements `Crud<User>` and `Crud<Order>` meets the same address until
   implementations have their own, and `missing_extended_impls` compares the per-trait descriptor,
   so it cannot tell the two apart.
+- **T2, decided by the owner (Q64).** The macro adds no bound to the trait's type parameters: the
+  user writes `Send + 'static` where an operation needs them. A parameter that lacks one gets a
+  compile error of ours that names the parameter, the operation and the bound to add, not only
+  the compiler's own "future is not `Send`". This replaces the first sentence of the entry above.
+  How it is built: `spec/carried.rs` emits one hidden check per type that an operation carries,
+  with a `#[diagnostic::on_unimplemented]` message that names the type, the operation and the
+  spec; the type system decides, so a bound through another trait or a `where` clause counts and
+  a parameter no operation carries needs none. A missing `'static` alone is reported in rustc's
+  own words (E0310, with the right suggestion), since rustc offers no hook for that message. The
+  generated `Operation` and `CallableWith` impls carry `where <marker>: 'static`, so
+  `Operation: 'static` stays; a protocol trait with `Operation` as its supertrait writes the same
+  predicate on its marker impls. A `where` predicate that names `Self` in one bound keeps its
+  other bounds beside the trait.

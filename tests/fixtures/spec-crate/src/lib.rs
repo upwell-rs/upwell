@@ -30,7 +30,7 @@ pub trait LedgerApi: HealthApi {
 
 /// A store of values of one type.
 #[test_spec]
-pub trait StoreApi<T: Clone> {
+pub trait StoreApi<T: Clone + Send + 'static> {
     /// Stores a value.
     #[op]
     async fn put(&self, value: T) -> bool;

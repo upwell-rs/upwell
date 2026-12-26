@@ -13,7 +13,7 @@ note: captured value is not `Send`
 note: required by a bound in `Crud::create::{anon_assoc#0}`
   --> tests/ui/spec_impl/argument_not_send.rs:9:5
    |
- 7 | trait Crud<T> {
+ 7 | trait Crud<T: Send + 'static> {
  8 |     #[op]
  9 |     async fn create(&self, item: T) -> usize;
    |     ^^^^^ required by this bound in `Crud::create::{anon_assoc#0}`
@@ -26,13 +26,10 @@ error[E0277]: `Rc<u8>` cannot be sent between threads safely
    |
    = help: the trait `Send` is not implemented for `Rc<u8>`
 note: required by a bound in `Crud`
-  --> tests/ui/spec_impl/argument_not_send.rs:7:12
+  --> tests/ui/spec_impl/argument_not_send.rs:7:15
    |
- 6 | #[test_spec]
-   | ------------ in this attribute macro expansion
- 7 | trait Crud<T> {
-   |            ^ required by this bound in `Crud`
-   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+ 7 | trait Crud<T: Send + 'static> {
+   |               ^^^^ required by this bound in `Crud`
 
 error[E0277]: `Rc<u8>` cannot be sent between threads safely
   --> tests/ui/spec_impl/argument_not_send.rs:16:11
@@ -42,13 +39,11 @@ error[E0277]: `Rc<u8>` cannot be sent between threads safely
    |
    = help: the trait `Send` is not implemented for `Rc<u8>`
 note: required by a bound in `Crud::__UPWELL_SPEC`
-  --> tests/ui/spec_impl/argument_not_send.rs:7:12
+  --> tests/ui/spec_impl/argument_not_send.rs:7:15
    |
  6 | #[test_spec]
-   | ------------ in this attribute macro expansion
- 7 | trait Crud<T> {
-   |            ^ required by this bound in `Crud::__UPWELL_SPEC`
-   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+ 7 | trait Crud<T: Send + 'static> {
+   |               ^^^^ required by this bound in `Crud::__UPWELL_SPEC`
 
 error[E0277]: `Rc<u8>` cannot be sent between threads safely
   --> tests/ui/spec_impl/argument_not_send.rs:16:11
@@ -58,13 +53,11 @@ error[E0277]: `Rc<u8>` cannot be sent between threads safely
    |
    = help: the trait `Send` is not implemented for `Rc<u8>`
 note: required by a bound in `Crud::__UPWELL_SERVER`
-  --> tests/ui/spec_impl/argument_not_send.rs:7:12
+  --> tests/ui/spec_impl/argument_not_send.rs:7:15
    |
  6 | #[test_spec]
-   | ------------ in this attribute macro expansion
- 7 | trait Crud<T> {
-   |            ^ required by this bound in `Crud::__UPWELL_SERVER`
-   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+ 7 | trait Crud<T: Send + 'static> {
+   |               ^^^^ required by this bound in `Crud::__UPWELL_SERVER`
 
 error[E0277]: `Rc<u8>` cannot be sent between threads safely
   --> tests/ui/spec_impl/argument_not_send.rs:16:11
@@ -74,10 +67,8 @@ error[E0277]: `Rc<u8>` cannot be sent between threads safely
    |
    = help: the trait `Send` is not implemented for `Rc<u8>`
 note: required by a bound in `Crud::__UPWELL_ROUTES`
-  --> tests/ui/spec_impl/argument_not_send.rs:7:12
+  --> tests/ui/spec_impl/argument_not_send.rs:7:15
    |
  6 | #[test_spec]
-   | ------------ in this attribute macro expansion
- 7 | trait Crud<T> {
-   |            ^ required by this bound in `Crud::__UPWELL_ROUTES`
-   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+ 7 | trait Crud<T: Send + 'static> {
+   |               ^^^^ required by this bound in `Crud::__UPWELL_ROUTES`

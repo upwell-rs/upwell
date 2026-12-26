@@ -26,7 +26,7 @@ use crate::client::{
 
 use super::accessors::ClientSurface;
 use super::features::SpecFeature;
-use super::generics::{phantom, unbounded};
+use super::generics::{phantom, unbounded, with_static};
 use super::operation::ClaimedOp;
 use super::ops::ModuleNames;
 use super::{ParseSpecMethod, SpecContext};
@@ -195,7 +195,7 @@ fn callable_impls(op: &ClaimedOp, marker: &Ident, cx: &SpecContext) -> Option<To
     let traits = ["spec::__private::Sealed", "spec::CallableWith"].map(|name| cx.paths.core(name));
     let bounds = client_method_bounds(client, &cx.paths);
     let cfgs = &op.cfgs;
-    let generics = with_transport(cx.generics());
+    let generics = with_transport(&with_static(cx.generics(), &marker));
     let (impl_generics, _, where_clause) = generics.split_for_impl();
     let predicates = where_clause.map(|clause| &clause.predicates);
     let impls = traits.iter().map(|callable| {
