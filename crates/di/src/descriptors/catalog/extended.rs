@@ -50,7 +50,8 @@ impl fmt::Display for MissingExtendedImpl {
 ///
 /// It reads the entries the macros generate. When [`GENERATED`](super::GENERATED) is `false` it sees
 /// only entries that were registered by hand, so an empty list then says nothing. Specs that share
-/// their id, version, protocol, crate name and name count as one.
+/// their id, version, protocol, crate name and name count as one. So do all uses of a generic spec:
+/// a type that extends `Crud<User>` and is registered for `Crud<Order>` alone is not listed.
 #[must_use]
 pub fn missing_extended_impls() -> Vec<MissingExtendedImpl> {
     missing_among(entries().filter_map(CatalogEntry::downcast))

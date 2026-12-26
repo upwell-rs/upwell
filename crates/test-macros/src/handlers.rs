@@ -2,34 +2,70 @@
 
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote, quote_spanned};
+use syn::parse::ParseStream;
 use syn::spanned::Spanned as _;
-use syn::{Attribute, ItemImpl, PatType, Type, parse_quote};
+use syn::{Attribute, Expr, ExprLit, Ident, ItemImpl, Lit, PatType, Token, Type, parse_quote};
 use upwell_macros_core::attr::first_type_arg;
 use upwell_macros_core::di;
 use upwell_macros_core::extend::{ParseItem, ParseKeyed, ParseMethod};
 use upwell_macros_core::methods::{
-    ContextParam, ContextResolution, ParseSpecImpl, SpecImplProtocol,
+    ContextParam, ContextResolution, ParseSpecImpl, SpecImplProtocol, address_const_ident,
 };
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{call_context_ident, registration_const_ident};
 
 use crate::spec::protocol_name;
 
+/// The argument of a spec impl block that gives the implementation its address.
+const ID: &str = "id";
+
 /// The test protocol's impl-block extension.
 ///
 /// On `impl Spec for T` it adds the routes of the spec to the protocol's registered
-/// implementations. A parameter of the type `Inject<H>`, or one marked `#[context]`, is resolved from
-/// the request scope of the call. On an inherent block it adds nothing to what `#[methods]` does.
+/// implementations, under the address `id = ".."`, which may also be the path of a constant, or
+/// under the spec's id. A parameter of the type `Inject<H>`, or one marked `#[context]`, is resolved
+/// from the request scope of the call. On an inherent block it adds nothing to what `#[methods]`
+/// does.
 #[derive(Default)]
-pub struct TestHandlers;
+pub struct TestHandlers {
+    id: Option<Expr>,
+}
 
 impl ToTokens for TestHandlers {
     fn to_tokens(&self, _tokens: &mut TokenStream) {}
 }
 
-impl ParseKeyed for TestHandlers {}
+impl ParseKeyed for TestHandlers {
+    fn parse_keyed(&mut self, key: &Ident, input: ParseStream) -> syn::Result<bool> {
+        if key != ID {
+            return Ok(false);
+        }
 
-impl ParseItem<ItemImpl> for TestHandlers {}
+        input.parse::<Token![=]>()?;
+
+        if self.id.replace(parse_id(input)?).is_some() {
+            return Err(syn::Error::new(key.span(), "duplicate `id` argument"));
+        }
+
+        Ok(true)
+    }
+
+    fn expected_keys() -> &'static [&'static str] {
+        &[ID]
+    }
+}
+
+impl ParseItem<ItemImpl> for TestHandlers {
+    fn parse_item(&mut self, _item: &ItemImpl, _paths: &Paths) -> syn::Result<()> {
+        match &self.id {
+            Some(id) => Err(syn::Error::new_spanned(
+                id,
+                "`id` is the address of a spec impl, and this block implements no spec",
+            )),
+            None => Ok(()),
+        }
+    }
+}
 
 impl ParseMethod for TestHandlers {}
 
@@ -47,19 +83,21 @@ impl ParseSpecImpl for TestHandlers {
         let linkme = paths.core("linkme");
         let routes = registration_const_ident(&format_ident!("ROUTES"));
         let subject = &item.self_ty;
+        let address = address_const_ident();
         let register = quote! {
             #[#linkme::distributed_slice(#slice)]
             #[linkme(crate = #linkme)]
             #[allow(unsafe_code)]
             static SPEC_IMPL: #spec_impl =
-                #spec_impl::new::<#subject>(&<#subject as #spec>::#routes);
+                #spec_impl::new::<#subject>(&<#subject as #spec>::#routes, #address);
         };
 
-        Ok(SpecImplProtocol::new(
-            protocol_name(),
-            parse_quote!(#call),
-            register,
-        ))
+        let protocol = SpecImplProtocol::new(protocol_name(), parse_quote!(#call), register);
+
+        Ok(match self.id.take() {
+            Some(id) => protocol.with_address(id),
+            None => protocol,
+        })
     }
 
     fn context_param(&mut self, arg: &PatType, paths: &Paths) -> syn::Result<Option<ContextParam>> {
@@ -72,6 +110,32 @@ impl ParseSpecImpl for TestHandlers {
         }
 
         Ok(Some(resolved_param(arg, injected.as_ref(), paths)))
+    }
+}
+
+/// Parses the value of [`ID`]: a string literal or the path of a constant.
+fn parse_id(input: ParseStream) -> syn::Result<Expr> {
+    let id: Expr = input.parse()?;
+
+    if names_text(&id) {
+        return Ok(id);
+    }
+
+    Err(syn::Error::new_spanned(
+        id,
+        "expected a string literal or the path of a `&'static str` constant",
+    ))
+}
+
+/// Whether `id` is a string literal or a path, also as a fragment of a declarative macro.
+fn names_text(id: &Expr) -> bool {
+    match id {
+        Expr::Group(group) => names_text(&group.expr),
+        Expr::Path(_)
+        | Expr::Lit(ExprLit {
+            lit: Lit::Str(_), ..
+        }) => true,
+        _ => false,
     }
 }
 

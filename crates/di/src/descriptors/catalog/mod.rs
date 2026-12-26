@@ -14,12 +14,15 @@
 //! assert it beside each entry, so such a build does not compile.
 //!
 //! [`missing_extended_impls`] is such a reader: it lists the spec implementations whose type is not
-//! registered for a spec they extend, which the compiler cannot see.
+//! registered for a spec they extend, which the compiler cannot see. [`duplicate_spec_impls`] is
+//! another: it lists the implementations of one spec that have the same address.
 
+mod duplicates;
 mod extended;
 mod register;
 mod registry;
 
+pub use duplicates::{DuplicateSpecImpl, duplicate_spec_impls};
 pub use extended::{MissingExtendedImpl, missing_extended_impls};
 pub use registry::{CATALOG, Catalog, entries, lookup, of};
 pub use upwell_core::{CatalogEntry, Contributor, DescriptorKind, ErasedDescriptor};

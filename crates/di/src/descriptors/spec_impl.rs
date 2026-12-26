@@ -17,12 +17,15 @@ pub struct SpecImplDescriptor {
     pub spec: &'static SpecDescriptor,
     /// The type that implements it.
     pub subject: TypeDescriptor,
+    /// The address the implementation is registered under, which its protocol reads. The framework
+    /// does not interpret it.
+    pub address: &'static str,
     /// Where the `impl` block is written, when the registration recorded it.
     pub source: Option<ItemSource>,
 }
 
 impl SpecImplDescriptor {
-    /// Describes that `subject` implements `spec`.
+    /// Describes that `subject` implements `spec`. The address is the spec's id.
     ///
     /// Safe to use in `static` initializers.
     ///
@@ -52,8 +55,16 @@ impl SpecImplDescriptor {
         Self {
             spec,
             subject,
+            address: spec.id,
             source: None,
         }
+    }
+
+    /// Sets the address the implementation is registered under.
+    #[must_use]
+    pub const fn with_address(mut self, address: &'static str) -> Self {
+        self.address = address;
+        self
     }
 
     /// Records where the `impl` block is written.

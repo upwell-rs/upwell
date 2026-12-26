@@ -7,7 +7,7 @@ use upwell_client::{
     ClientError, CodecError, Decodes, Encodes, ErrorBody, Transport, TransportError, Unary,
 };
 
-use super::dispatch::{Dispatch, SpecServer, TestDispatchError};
+use super::dispatch::{TestDispatchError, TestSpecServer};
 use super::message::TestMessage;
 use crate::protocol::TestSession;
 
@@ -30,7 +30,7 @@ mod tests;
 #[derive(Default)]
 pub struct TestTransport {
     wire: Mutex<Wire>,
-    server: Option<Box<dyn Dispatch>>,
+    server: Option<TestSpecServer>,
 }
 
 /// The values a [`TestTransport`] holds.
@@ -47,24 +47,28 @@ impl TestTransport {
         Self::default()
     }
 
-    /// A transport that calls the operations of every spec `T` is registered for in
-    /// [`SPEC_IMPLS`](super::SPEC_IMPLS), on `implementation`. Each call runs in a request scope of
-    /// its own on `session`.
+    /// A transport to a [`TestSpecServer`] on `session` that serves `implementation` alone.
     ///
     /// A call that gets no answer is a [`ClientError::Transport`] whose source is a
     /// [`TestDispatchError`](super::TestDispatchError).
     ///
     /// # Panics
     ///
-    /// In a build with the `tooling` feature, when `T` is registered for a spec and not for one it
-    /// extends.
+    /// As [`TestSpecServer::serve`].
     pub fn serving<T>(implementation: Arc<T>, session: TestSession) -> Self
     where
         T: Send + Sync + 'static,
     {
+        TestSpecServer::new(session)
+            .serve(implementation)
+            .transport()
+    }
+
+    /// A transport that calls `server`.
+    pub(super) fn calling(server: TestSpecServer) -> Self {
         Self {
             wire: Mutex::default(),
-            server: Some(Box::new(SpecServer::new(implementation, session))),
+            server: Some(server),
         }
     }
 
@@ -91,7 +95,7 @@ impl TestTransport {
     /// Hands `request` to `server` and returns its answer.
     async fn dispatch<E>(
         &self,
-        server: &dyn Dispatch,
+        server: &TestSpecServer,
         path: &str,
         request: TestMessage,
     ) -> Result<TestMessage, ClientError<(), E>> {
@@ -221,7 +225,7 @@ impl Unary for TestTransport {
     {
         let request = self.message(request)?;
         let reply = match &self.server {
-            Some(server) => self.dispatch(server.as_ref(), path, request).await?,
+            Some(server) => self.dispatch(server, path, request).await?,
             None => self
                 .wire()
                 .exchange(path, request, VecDeque::pop_front)

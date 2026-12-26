@@ -1,7 +1,10 @@
 //! What a protocol is told about the spec trait.
 
+use proc_macro2::TokenStream;
+use quote::quote;
 use syn::{Generics, Ident, Path, Type, parse_quote};
 
+use crate::client::instance_param;
 use crate::paths::Paths;
 use crate::spec::marker_ident;
 
@@ -89,6 +92,33 @@ impl SpecContext {
         let (_, ty_generics, _) = self.generics.split_for_impl();
 
         parse_quote!(#trait_ident #ty_generics)
+    }
+
+    /// The address of the implementation that a client calls, a `&'static str` expression for the
+    /// body of a client method: the one the `impl` block gives, or the spec's id. The protocol forms
+    /// the address of an operation from it when the call is made, as its server does from
+    /// [`address_const_ident`](crate::methods::address_const_ident):
+    ///
+    /// ```ignore
+    /// let address = cx.instance_address();
+    /// let call = method.default_call(&quote!(&path));
+    ///
+    /// method.with_override_body(quote! {
+    ///     let path = ::std::format!("{}.{}", #address, #name);
+    ///
+    ///     #call
+    /// })
+    /// ```
+    ///
+    /// The client's type gives it, so it resolves only in an `impl` with the parameters of
+    /// [`spec_client_generics`](crate::client::spec_client_generics), as every client method of a spec
+    /// is in.
+    #[must_use]
+    pub fn instance_address(&self) -> TokenStream {
+        let instance = instance_param();
+        let spec_instance = self.paths.core("spec::SpecInstance");
+
+        quote!(<#instance as #spec_instance>::ADDRESS)
     }
 
     /// The marker type of the operation `op`, such as `ledger_api::RecordTx`, or `crud::Create<T>`

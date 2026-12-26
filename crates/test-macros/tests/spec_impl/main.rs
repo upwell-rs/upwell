@@ -160,20 +160,20 @@ macro_rules! healthy {
 
 healthy!(Database, Cache);
 
-/// A spec whose trait has the name of another spec's.
+/// A spec whose operation has the name of another spec's.
 mod probes {
     use upwell_test_macros::test_spec;
 
     /// The health of a probe.
     #[test_spec]
-    pub trait HealthApi {
+    pub trait ProbeApi {
         /// Whether the probe answers.
         #[op]
         async fn check(&self) -> bool;
     }
 }
 
-/// Implements two specs whose operations have the same path.
+/// Implements two specs at one address, where their operations have the same path.
 struct Probed;
 
 #[test_handlers]
@@ -183,8 +183,8 @@ impl HealthApi for Probed {
     }
 }
 
-#[test_handlers]
-impl probes::HealthApi for Probed {
+#[test_handlers(id = "health_api")]
+impl probes::ProbeApi for Probed {
     async fn check(&self) -> bool {
         false
     }
@@ -329,7 +329,7 @@ async fn an_implementation_without_a_registration_is_not_found() {
     with_refused_check(Unregistered, |cause| {
         assert!(matches!(
             cause,
-            TestDispatchError::UnknownPath(path) if path == "HealthApi.check"
+            TestDispatchError::UnknownPath(path) if path == "health_api.check"
         ));
     })
     .await;
@@ -340,7 +340,7 @@ async fn a_path_that_two_specs_share_is_not_dispatched() {
     with_refused_check(Probed, |cause| {
         assert!(matches!(
             cause,
-            TestDispatchError::AmbiguousPath(path) if path == "HealthApi.check"
+            TestDispatchError::AmbiguousPath(path) if path == "health_api.check"
         ));
     })
     .await;

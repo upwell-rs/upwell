@@ -1,8 +1,8 @@
 //! The protocol author's seam for a trait impl: what a protocol hands the expansion of
 //! `#[handlers] impl Spec for T`.
 
-use proc_macro2::TokenStream;
-use syn::{ItemImpl, LitStr, PatType, Type};
+use proc_macro2::{Span, TokenStream};
+use syn::{Expr, Ident, ItemImpl, LitStr, PatType, Type};
 
 use crate::extend::NoExt;
 use crate::paths::Paths;
@@ -27,7 +27,14 @@ use crate::paths::Paths;
 /// An impl of an extending spec does not register the specs it extends: each needs a block with the
 /// macro. One without it compiles, and its operations are missing at run time. A protocol's server
 /// calls `upwell::catalog::missing_extended_impls` when it starts, which lists such blocks in a
-/// build with the `tooling` feature.
+/// build with the `tooling` feature. It calls `upwell::catalog::duplicate_spec_impls` too, which
+/// lists the implementations of one spec that have the same address.
+///
+/// An implementation has an address, under which its operations are called. The protocol has a key of
+/// its own for it, which it parses and hands to [`SpecImplProtocol::with_address`]. Its server forms
+/// the address of an operation from the constant [`address_const_ident`] where the implementation is
+/// registered, and its clients from
+/// [`SpecContext::instance_address`](crate::spec::SpecContext::instance_address).
 pub trait ParseSpecImpl: Default {
     /// Describes the protocol for the trait impl `item`, whose spec is a trait of that protocol.
     /// Asked before any parameter.
@@ -142,6 +149,13 @@ impl ContextParam {
     }
 }
 
+/// The name of the constant that holds the implementation's address, a `&'static str`, with the
+/// call-site span. A protocol names it so in the items of [`SpecImplProtocol::register`].
+#[must_use]
+pub fn address_const_ident() -> Ident {
+    Ident::new("__UPWELL_ADDRESS", Span::call_site())
+}
+
 /// The protocol-wide facts a [`ParseSpecImpl`] supplies for a trait impl. Build it with
 /// [`SpecImplProtocol::new`].
 #[non_exhaustive]
@@ -154,6 +168,8 @@ pub struct SpecImplProtocol {
     pub call_context: Type,
     /// The items that register the implementation with the protocol.
     pub register: TokenStream,
+    /// The address of the implementation. See [`with_address`](Self::with_address).
+    pub address: Option<Expr>,
 }
 
 impl SpecImplProtocol {
@@ -164,14 +180,31 @@ impl SpecImplProtocol {
     /// stand in a `const _` block of their own, so their names clash with nothing. They read the
     /// operations from `<T as Spec>::__UPWELL_<REGISTRATION>`, whose name
     /// [`registration_const_ident`](crate::spec::registration_const_ident) gives. It holds the
-    /// spec's provided operations too, whether or not the block overrides them.
+    /// spec's provided operations too, whether or not the block overrides them. The address is in
+    /// the constant that [`address_const_ident`] names.
+    ///
+    /// The address is the spec's id until [`with_address`](Self::with_address) sets another.
     #[must_use]
     pub fn new(name: LitStr, call_context: Type, register: TokenStream) -> Self {
         Self {
             name,
             call_context,
             register,
+            address: None,
         }
+    }
+
+    /// Sets the address of the implementation, a constant expression of the type `&'static str` such
+    /// as a literal or the path of a constant. A protocol calls it with the value of its own key,
+    /// `id = ".."` or `path = ".."`.
+    ///
+    /// The framework records it for the catalog and for the clients of the implementation, and never
+    /// reads it. For an RPC protocol it may be the name of a service, and for an HTTP protocol the
+    /// base path under which the operation paths of the spec are mounted.
+    #[must_use]
+    pub fn with_address(mut self, address: Expr) -> Self {
+        self.address = Some(address);
+        self
     }
 }
 

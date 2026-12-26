@@ -20,13 +20,12 @@ const ADD: TestOpRoute<Adder> = TestOpRoute::<Adder>::new("add", |adder, cx, inp
 
         Ok(TestMessage::answer(Ok::<u32, Infallible>(sum)))
     })
-})
-.at("Adder.add");
+});
 
 #[linkme::distributed_slice(SPEC_IMPLS)]
 #[linkme(crate = linkme)]
 #[allow(unsafe_code)]
-static ADDER: TestSpecImpl = TestSpecImpl::new::<Adder>(&ROUTES);
+static ADDER: TestSpecImpl = TestSpecImpl::new::<Adder>(&ROUTES, "adder");
 
 const ROUTES: TestRoutes<Adder> = &[ADD];
 
@@ -36,7 +35,6 @@ async fn a_route_calls_its_operation_in_the_calls_scope() {
         let sum = ADD.call(&Adder(10), &mut cx, (1u32, 2u32)).await;
 
         assert_eq!(ADD.name(), "add");
-        assert_eq!(ADD.path(), "Adder.add");
         assert_eq!(sum, Ok(Ok::<u32, Infallible>(13)));
     })
     .await;

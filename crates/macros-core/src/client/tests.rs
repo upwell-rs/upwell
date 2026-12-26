@@ -22,7 +22,7 @@ fn block(methods: &[ClientMethod], form: ClientForm) -> String {
     let fns = methods
         .iter()
         .map(|method| client_method_tokens(method, form, &paths));
-    let header = form.impl_header(&ident, &Generics::default());
+    let header = form.impl_header(&ident, &Generics::default(), &paths);
 
     quote!(#header { #(#fns)* }).to_string()
 }
@@ -171,8 +171,11 @@ fn the_block_is_written_for_every_holder_of_the_form() {
     let methods = [record_client()];
     let field = quote!(impl<__UpwellTransport> LedgerClient<__UpwellTransport>).to_string();
     let holder = quote! {
-        impl<__UpwellTransport, __UpwellHolder: ::core::borrow::Borrow<__UpwellTransport> >
-            LedgerClient<__UpwellTransport, __UpwellHolder>
+        impl<
+            __UpwellInstance: ::upwell::spec::SpecInstance,
+            __UpwellTransport,
+            __UpwellHolder: ::core::borrow::Borrow<__UpwellTransport>
+        > LedgerClient<__UpwellInstance, __UpwellTransport, __UpwellHolder>
     }
     .to_string();
 
@@ -352,7 +355,7 @@ fn the_block_of_a_generic_spec_has_its_parameters_first_and_its_where_clause() {
         }
     );
     let block = spec_client_impl(
-        &parse_quote!(CrudClient),
+        &parse_quote!(CrudClientAt),
         &[record_client()],
         &item.generics,
         &Paths::upwell(),
@@ -364,9 +367,10 @@ fn the_block_of_a_generic_spec_has_its_parameters_first_and_its_where_clause() {
         impl<
             T: Clone,
             const N: usize,
+            __UpwellInstance: ::upwell::spec::SpecInstance,
             __UpwellTransport,
             __UpwellHolder: ::core::borrow::Borrow<__UpwellTransport>
-        > CrudClient<T, N, __UpwellTransport, __UpwellHolder>
+        > CrudClientAt<T, N, __UpwellInstance, __UpwellTransport, __UpwellHolder>
         where
             T: Send,
     };

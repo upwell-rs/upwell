@@ -230,3 +230,11 @@ fn a_generic_trait_and_its_markers_are_named_with_its_parameters() {
     assert_eq!(text(&generic.trait_path()), text(&quote!(LedgerApi<T, N>)));
     assert_eq!(text(&marker), text(&quote!(ledger_api::Record<T, N>)));
 }
+
+#[test]
+fn the_address_of_an_instance_is_read_from_the_clients_type() {
+    assert_eq!(
+        ledger_context().instance_address().to_string(),
+        quote!(<__UpwellInstance as ::upwell::spec::SpecInstance>::ADDRESS).to_string()
+    );
+}

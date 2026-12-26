@@ -27,9 +27,6 @@ pub fn protocol_name() -> LitStr {
     LitStr::new(PROTOCOL, Span::call_site())
 }
 
-/// The spec argument that names the service in the paths clients call.
-const SERVICE: &str = "service";
-
 /// The spec argument that names another protocol than the test protocol.
 const FOREIGN: &str = "protocol";
 
@@ -47,14 +44,13 @@ const FOREIGN: &str = "protocol";
 /// A `#[server_only]` operation has no client method. A `#[tagged]` one has a second method
 /// `<operation>_with_tag`, which takes a tag after the request and adds it to the path as `#<tag>`.
 ///
-/// Clients call an operation at `<service>.<operation>`, where the service is the argument
-/// `service = ".."` or the trait's name.
+/// Clients call an operation at `<address>.<operation>`, where the address is the `id = ".."` of the
+/// `#[test_handlers]` block, or the id of the spec.
 ///
 /// `protocol = ".."` gives the spec the name of another protocol, whose lowering is otherwise the
 /// same, so that an implementation differs from it in the name alone.
 #[derive(Default)]
 pub struct TestSpec {
-    service: Option<LitStr>,
     protocol: Option<LitStr>,
     /// The operations whose client method has a tagged sibling.
     tagged: Vec<Ident>,
@@ -66,17 +62,13 @@ impl ToTokens for TestSpec {
 
 impl ParseKeyed for TestSpec {
     fn parse_keyed(&mut self, key: &Ident, input: ParseStream) -> syn::Result<bool> {
-        let argument = if key == SERVICE {
-            &mut self.service
-        } else if key == FOREIGN {
-            &mut self.protocol
-        } else {
+        if key != FOREIGN {
             return Ok(false);
-        };
+        }
 
         input.parse::<Token![=]>()?;
 
-        if argument.replace(input.parse()?).is_some() {
+        if self.protocol.replace(input.parse()?).is_some() {
             return Err(syn::Error::new(
                 key.span(),
                 format!("duplicate `{key}` argument"),
@@ -87,7 +79,7 @@ impl ParseKeyed for TestSpec {
     }
 
     fn expected_keys() -> &'static [&'static str] {
-        &[SERVICE, FOREIGN]
+        &[FOREIGN]
     }
 }
 
@@ -115,11 +107,10 @@ impl ParseSpecMethod for TestSpec {
         let ident = &method.sig.ident;
         let carried = Carried::of(&method.sig);
         let input = carried.input();
-        let path = self.path(ident, cx);
         let op = SpecOp::new(markers.shape, carried.op_types())
-            .with_op_impls(marker_impl(&path, ident, cx)?)
+            .with_op_impls(marker_impl(ident, cx)?)
             .with_dispatch(dispatch.unwrap_or_default())
-            .with_route(route(&method.sig, &carried, &path, cx));
+            .with_route(route(&method.sig, &carried, cx));
         let Some(call) = markers.client else {
             return Ok(op);
         };
@@ -130,11 +121,11 @@ impl ParseSpecMethod for TestSpec {
 
         Ok(op.with_client(client::method(
             ident,
-            path,
             call.capability,
             input,
             carried.output,
             &carried.error,
+            cx,
         )))
     }
 
@@ -147,29 +138,19 @@ impl ParseSpecMethod for TestSpec {
         let siblings: Vec<_> = methods
             .iter()
             .filter(|method| self.tagged.contains(&method.ident))
-            .map(client::tagged)
+            .map(|method| client::tagged(method, cx))
             .collect();
 
         spec_client_impl(client_ident, &siblings, cx.generics(), &cx.paths).unwrap_or_default()
     }
 }
 
-impl TestSpec {
-    /// The path clients call the operation `op` at.
-    fn path(&self, op: &Ident, cx: &SpecContext) -> String {
-        let service = self
-            .service
-            .as_ref()
-            .map_or_else(|| cx.trait_ident.to_string(), LitStr::value);
-
-        format!("{service}.{}", op.unraw())
-    }
-}
-
-/// The impl on the marker of the operation `op` called at `path`. Its tokens use the prelude by bare
-/// name, as those of a protocol may.
-fn marker_impl(path: &str, op: &Ident, cx: &SpecContext) -> syn::Result<TokenStream> {
+/// The impl on the marker of the operation `op`, with the operation's path below the address of an
+/// implementation. Its tokens use the prelude by bare name, as those of a protocol may, and name no
+/// type parameter of their own, which could clash with one of the spec.
+fn marker_impl(op: &Ident, cx: &SpecContext) -> syn::Result<TokenStream> {
     let marker = cx.marker_ty(op)?;
+    let path = op.unraw().to_string();
     let (impl_generics, _, where_clause) = cx.generics().split_for_impl();
 
     Ok(quote! {
@@ -177,8 +158,8 @@ fn marker_impl(path: &str, op: &Ident, cx: &SpecContext) -> syn::Result<TokenStr
         impl #impl_generics #marker #where_clause {
             pub const PATH: &'static str = #path;
 
-            /// The path, as a lookup of a `Key` that can be sent gives it.
-            pub fn path_for<Key: Send>(_: &Key) -> Option<Result<&'static str, String>> {
+            /// The path, as a lookup of a key that can be sent gives it.
+            pub fn path_for(_: &impl Send) -> Option<Result<&'static str, String>> {
                 Some(Ok(#path))
             }
         }
@@ -279,8 +260,8 @@ impl<'a> Carried<'a> {
 }
 
 /// The operation's route: it takes the parameters out of the message, calls the bridge and
-/// answers with a `Result`, also for an operation that cannot fail. Clients call it at `path`.
-fn route(sig: &Signature, carried: &Carried<'_>, path: &str, cx: &SpecContext) -> TokenStream {
+/// answers with a `Result`, also for an operation that cannot fail.
+fn route(sig: &Signature, carried: &Carried<'_>, cx: &SpecContext) -> TokenStream {
     let op_route = cx.paths.plugin("TestOpRoute");
     let message = cx.paths.plugin("TestMessage");
     let spec_path = cx.trait_path();
@@ -310,6 +291,5 @@ fn route(sig: &Signature, carried: &Carried<'_>, path: &str, cx: &SpecContext) -
                 ::core::result::Result::Ok(#message::answer(#reply))
             })
         })
-        .at(#path)
     }
 }

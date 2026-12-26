@@ -164,6 +164,9 @@ fn a_block_is_kept_and_registered_with_the_protocol() {
         const _: () = {
             #checks
 
+            #[allow(dead_code)]
+            const __UPWELL_ADDRESS: &'static str = __UPWELL_SPEC.id;
+
             register!(ROUTES);
         };
     };
@@ -196,6 +199,9 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
         const _: () = {
             #checks
 
+            #[allow(dead_code)]
+            const __UPWELL_ADDRESS: &'static str = __UPWELL_SPEC.id;
+
             register!(ROUTES);
 
             const __UPWELL_SPEC_IMPL: ::upwell::SpecImplDescriptor =
@@ -203,6 +209,7 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
                     __UPWELL_SPEC,
                     ::upwell::TypeDescriptor::of::<self::Ledger>("Ledger"),
                 )
+                .with_address(__UPWELL_ADDRESS)
                 .with_source(#source);
 
             #entry
@@ -212,6 +219,27 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
     let expanded = expansion(MethodArgs::<Rpcs>::default(), ledger());
 
     assert_eq!(expanded.to_string(), expected.to_string());
+}
+
+#[test]
+fn the_registration_has_the_address_the_protocol_gives() {
+    let protocol = SpecImplProtocol::new(
+        parse_quote!("rpc"),
+        parse_quote!(RpcCall),
+        quote!(register!(ROUTES);),
+    )
+    .with_address(parse_quote!(super::USERS));
+    let spec = parse_quote!(specs::LedgerApi);
+    let items = register::items(&spec, &ledger(), &[], &protocol, &Paths::upwell())
+        .expect("the block is registered")
+        .to_string();
+    let expected = quote! {
+        const __UPWELL_ADDRESS: &'static str = super::USERS;
+
+        register!(ROUTES);
+    };
+
+    assert!(items.contains(&expected.to_string()), "{items}");
 }
 
 #[test]

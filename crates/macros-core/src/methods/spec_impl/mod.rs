@@ -18,4 +18,6 @@ mod register;
 mod split;
 
 pub(super) use expand::expand;
-pub use extend::{ContextParam, ContextResolution, ParseSpecImpl, SpecImplProtocol};
+pub use extend::{
+    ContextParam, ContextResolution, ParseSpecImpl, SpecImplProtocol, address_const_ident,
+};

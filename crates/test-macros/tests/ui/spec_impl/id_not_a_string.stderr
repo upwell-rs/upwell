@@ -1,0 +1,26 @@
+error: expected a string literal or the path of a `&'static str` constant
+  --> tests/ui/spec_impl/id_not_a_string.rs:16:22
+   |
+16 | #[test_handlers(id = 7)]
+   |                      ^
+
+error: duplicate `id` argument
+  --> tests/ui/spec_impl/id_not_a_string.rs:36:29
+   |
+36 | #[test_handlers(id = "one", id = "two")]
+   |                             ^^
+
+error: `id` is the address of a spec impl, and this block implements no spec
+  --> tests/ui/spec_impl/id_not_a_string.rs:46:22
+   |
+46 | #[test_handlers(id = "inherent")]
+   |                      ^^^^^^^^^^
+
+error[E0308]: mismatched types
+  --> tests/ui/spec_impl/id_not_a_string.rs:26:22
+   |
+26 | #[test_handlers(id = NUMBER)]
+   | ---------------------^^^^^^--
+   | |                    |
+   | |                    expected `&str`, found `u32`
+   | expected because of the type of the constant

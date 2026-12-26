@@ -158,6 +158,30 @@ pub(super) fn unbounded(generics: &Generics) -> Generics {
     generics
 }
 
+/// `generics` as a type alias declares them, which has no bounds.
+pub(super) fn without_bounds(generics: &Generics) -> Generics {
+    let mut generics = generics.clone();
+
+    for param in generics.type_params_mut() {
+        param.colon_token = None;
+        param.bounds.clear();
+    }
+
+    generics.where_clause = None;
+
+    generics
+}
+
+/// The names of the type and const parameters of `generics`, which are also the arguments that stand
+/// for them.
+pub(super) fn parameter_names(generics: &Generics) -> impl Iterator<Item = &Ident> {
+    generics.params.iter().filter_map(|param| match param {
+        GenericParam::Type(param) => Some(&param.ident),
+        GenericParam::Const(param) => Some(&param.ident),
+        GenericParam::Lifetime(_) => None,
+    })
+}
+
 /// `generics` for an impl of `Operation`, which is `'static`, on `marker`, a type with these
 /// parameters. A parameter that no operation uses may have no such bound, so the impl asks for it.
 pub(super) fn with_static(generics: &Generics, marker: &Type) -> Generics {

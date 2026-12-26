@@ -6,14 +6,12 @@ use std::mem;
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens as _, quote};
 use syn::ext::IdentExt as _;
-use syn::{
-    GenericArgument, GenericParam, Generics, Ident, Lifetime, Path, PathArguments, parse_quote,
-};
+use syn::{GenericArgument, Generics, Ident, Lifetime, Path, PathArguments, parse_quote};
 
-use crate::client::{client_ident, transport_param, with_transport};
+use crate::client::{client_ident, instance_param, transport_param, with_instance, with_transport};
 use crate::paths::Paths;
 
-use super::generics::names_self;
+use super::generics::{names_self, parameter_names};
 use super::names::snake_case_ident;
 
 #[cfg(test)]
@@ -101,6 +99,9 @@ impl ClientSurface {
     /// `generics` are the parameters of the extending spec, and `paths` gives the `SpecClient` trait
     /// they build a client through.
     ///
+    /// An accessor calls the extended spec at that spec's own address, whatever implementation its
+    /// client calls.
+    ///
     /// One block is for a client that owns its transport and lends it, the other for a client
     /// that borrows it and hands that borrow on, so that what it returns can outlive it.
     pub(super) fn accessor_impls(
@@ -111,8 +112,10 @@ impl ClientSurface {
     ) -> Option<TokenStream> {
         let spec_client = paths.core("spec::SpecClient");
         let transport = transport_param();
+        let instance = instance_param();
         let lifetime = Lifetime::new(TRANSPORT_LIFETIME, Span::call_site());
-        let owning = with_transport(generics);
+        let generics = with_instance(generics, parse_quote!(#instance));
+        let owning = with_transport(&generics);
         let mut borrowing = owning.clone();
         let owned = self
             .accessors
@@ -128,7 +131,7 @@ impl ClientSurface {
 
         borrowing.params.insert(0, parse_quote!(#lifetime));
 
-        let arguments = generics.params.iter().filter_map(parameter_name);
+        let arguments = parameter_names(&generics);
         let (owning_impl, owning_args, where_clause) = owning.split_for_impl();
         let (borrowing_impl, _, _) = borrowing.split_for_impl();
 
@@ -225,15 +228,6 @@ impl Accessor {
                 <#client as #spec_client<#transport>>::over(#held)
             }
         }
-    }
-}
-
-/// The name of the type or const parameter `param`, which is also the argument that stands for it.
-fn parameter_name(param: &GenericParam) -> Option<&Ident> {
-    match param {
-        GenericParam::Type(param) => Some(&param.ident),
-        GenericParam::Const(param) => Some(&param.ident),
-        GenericParam::Lifetime(_) => None,
     }
 }
 

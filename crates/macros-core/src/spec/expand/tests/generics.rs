@@ -46,8 +46,9 @@ fn the_items_beside_the_trait_have_its_parameters() {
             where
         },
         quote! {
-            struct CrudClient<
+            struct CrudClientAt<
                 T: ?::core::marker::Sized,
+                __UpwellInstance,
                 __UpwellTransport,
                 __UpwellHolder = __UpwellTransport
             >

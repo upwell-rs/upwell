@@ -101,7 +101,7 @@ async fn an_operation_named_transport_is_a_client_method() {
     assert_eq!(clones.expect("a reply is queued"), 4);
     assert_eq!(
         transport.take_sent_as(),
-        Some((freight_api::Transport::PATH.to_owned(), ()))
+        Some(("freight_api.transport".to_owned(), ()))
     );
 }
 
@@ -128,7 +128,7 @@ async fn an_extra_method_is_callable_on_an_accessor_client() {
     assert_eq!(latest.expect("a reply is queued"), 1);
     assert_eq!(
         client.transport().take_sent_as(),
-        Some(("FeedApi.latest#urgent".to_owned(), (7_u8,)))
+        Some(("feed_api.latest#urgent".to_owned(), (7_u8,)))
     );
 }
 
@@ -145,15 +145,15 @@ async fn an_extra_method_of_a_streaming_operation_takes_its_trailing_argument() 
     assert!(exchanged.is_ok());
     assert_eq!(
         client.transport().take_sent_as(),
-        Some(("FeedApi.upload#a".to_owned(), vec![(3_u32,)]))
+        Some(("feed_api.upload#a".to_owned(), vec![(3_u32,)]))
     );
     assert_eq!(
         client.transport().take_sent_as(),
-        Some(("FeedApi.watch#b".to_owned(), (7_u8,)))
+        Some(("feed_api.watch#b".to_owned(), (7_u8,)))
     );
     assert_eq!(
         client.transport().take_sent_as(),
-        Some(("FeedApi.exchange#c".to_owned(), vec![(4_u32,)]))
+        Some(("feed_api.exchange#c".to_owned(), vec![(4_u32,)]))
     );
 }
 
@@ -165,7 +165,7 @@ async fn a_server_streaming_operation_gives_a_stream_of_responses() {
     assert_eq!(watched.all().await.expect("the replies fit"), [1, 2]);
     assert_eq!(
         client.transport().take_sent_as(),
-        Some((feed_api::Watch::PATH.to_owned(), (7_u8,)))
+        Some(("feed_api.watch".to_owned(), (7_u8,)))
     );
 }
 
@@ -177,7 +177,7 @@ async fn a_client_streaming_operation_takes_a_stream_of_requests() {
     assert_eq!(uploaded.expect("a reply is queued"), 1);
     assert_eq!(
         client.transport().take_sent_as(),
-        Some((feed_api::Upload::PATH.to_owned(), vec![(3_u32,), (4,)]))
+        Some(("feed_api.upload".to_owned(), vec![(3_u32,), (4,)]))
     );
 }
 
@@ -192,7 +192,7 @@ async fn a_bidirectional_operation_streams_both_ways() {
     assert_eq!(exchanged.all().await.expect("the replies fit"), [1, 2]);
     assert_eq!(
         client.transport().take_sent_as(),
-        Some((feed_api::Exchange::PATH.to_owned(), vec![(3_u32,), (4,)]))
+        Some(("feed_api.exchange".to_owned(), vec![(3_u32,), (4,)]))
     );
 }
 

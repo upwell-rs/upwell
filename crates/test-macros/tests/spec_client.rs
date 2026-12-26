@@ -48,8 +48,8 @@ pub trait AdminApi: AuditApi + Probe {
     async fn restart(&self);
 }
 
-/// A spec with its own service name and an operation that no client calls.
-#[test_spec(service = "store")]
+/// A spec with an id of its own and an operation that no client calls.
+#[test_spec(id = "store")]
 pub trait StoreApi {
     /// Reads a value.
     #[op]
@@ -190,7 +190,7 @@ async fn the_client_calls_the_operation_over_its_transport() {
         .expect("the call was sent");
 
     assert_eq!(balance.expect("a reply is queued"), 8);
-    assert_eq!(path, ledger_api::Record::PATH);
+    assert_eq!(path, "ledger_api.record");
     assert_eq!(request, (3, "rent".to_owned()));
 }
 
@@ -217,11 +217,7 @@ async fn an_accessor_calls_the_extended_spec_over_the_same_transport() {
     assert!(!nested.expect("a reply is queued"));
     assert_eq!(
         paths,
-        [
-            health::health_api::Check::PATH,
-            audit_api::Audit::PATH,
-            health::health_api::Check::PATH
-        ]
+        ["health_api.check", "audit_api.audit", "health_api.check"]
     );
 }
 
