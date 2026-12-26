@@ -268,3 +268,15 @@ None
   does not call `with_markers` gets specs without operations. `NoExt::parse_spec_method` returns
   the "needs a protocol" error. `#[op]` may stand beside another marker of the test protocol. The
   constant-message helper moved to `crates/spec/src/__private/message.rs`.
+- **T2, decided by the implementer.** Every type parameter of a spec trait gains `Send + 'static`
+  (asked of the owner as Q64). Bounds and predicates that name `Self`, and attributes on
+  parameters, stay on the trait only. A default on a trait parameter and a `cfg` on one are
+  rejected, as lifetimes are. Marker and client types put no bound on the parameters; markers
+  implement `Default`. The client's transport parameter is `__UpwellTransport` in both client
+  forms (`client::transport_param()`). `SpecContext::marker_path` is replaced by `marker_ty`, and
+  `generics()`, `with_generics()` and `trait_path()` are added; `spec_client_impl` takes the
+  generics as a third argument. An accessor keeps type and const arguments and drops
+  associated-type constraints. The type of a const parameter must be a primitive name. Seen for
+  T3: one type that implements `Crud<User>` and `Crud<Order>` meets the same address until
+  implementations have their own, and `missing_extended_impls` compares the per-trait descriptor,
+  so it cannot tell the two apart.
