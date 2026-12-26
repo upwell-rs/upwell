@@ -33,6 +33,7 @@ impl fmt::Display for DuplicateSpecImpl {
         write_subject(self.first, f)?;
         f.write_str(" and by ")?;
         write_subject(self.second, f)?;
+
         write!(
             f,
             " are both registered at the address `{}`: give one of them another address",
@@ -54,8 +55,10 @@ fn write_subject(implementation: &SpecImplDescriptor, f: &mut fmt::Formatter<'_>
 /// Returns every two catalogued implementations of one spec that have the same address, in no
 /// particular order. Three with one address are three pairs.
 ///
-/// Specs are the same when their protocol, id and version are. Two specs at one address are not
-/// listed, since a protocol may serve the operations of both below it.
+/// Specs that share their id, version, protocol, crate name and name count as one, as for
+/// [`missing_extended_impls`](super::missing_extended_impls). Two traits of one name in one crate at
+/// one id are therefore one spec, and their implementations at one address are listed. Two specs at
+/// one address are not, since a protocol may serve the operations of both below it.
 ///
 /// The catalog is that of the whole program, so a protocol's server calls it when it starts and
 /// refuses the pairs of which it serves both. It reads the entries the macros generate. When
@@ -70,17 +73,17 @@ pub fn duplicate_spec_impls() -> Vec<DuplicateSpecImpl> {
 fn duplicates_among(
     implementations: impl Iterator<Item = &'static SpecImplDescriptor>,
 ) -> Vec<DuplicateSpecImpl> {
-    let mut registered: HashMap<_, Vec<&'static SpecImplDescriptor>> = HashMap::new();
+    let mut registered: HashMap<&str, Vec<&'static SpecImplDescriptor>> = HashMap::new();
     let mut duplicates = Vec::new();
 
     for second in implementations {
-        let spec = second.spec;
-        let same = registered
-            .entry((spec.protocol, spec.id, spec.version, second.address))
-            .or_default();
+        let at_address = registered.entry(second.address).or_default();
+        let of_one_spec = at_address
+            .iter()
+            .filter(|first| first.spec.is_same_spec(second.spec));
 
-        duplicates.extend(same.iter().map(|first| DuplicateSpecImpl { first, second }));
-        same.push(second);
+        duplicates.extend(of_one_spec.map(|first| DuplicateSpecImpl { first, second }));
+        at_address.push(second);
     }
 
     duplicates

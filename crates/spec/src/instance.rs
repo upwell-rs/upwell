@@ -17,6 +17,11 @@ mod tests;
 /// `<Trait>Client<.., C, H = C>` is that client for an implementation without an address of its own,
 /// which has the spec's id.
 ///
+/// A client is of one spec, and building it for an instance of another is a build error, from `new`
+/// and from [`SpecClient::over`](crate::SpecClient::over). One spec means the same id, version,
+/// protocol, crate name and name. The error comes with code generation, so `cargo check` does not
+/// report it.
+///
 /// A crate that cannot see the `impl` block names its client through an instance written by hand:
 ///
 /// ```ignore

@@ -17,6 +17,12 @@ static CRUD: SpecDescriptor = SpecDescriptor::new("crud").name("Crud").protocol(
 static NEXT_CRUD: SpecDescriptor = SpecDescriptor::new("crud").version("2").protocol("rpc");
 static HTTP_CRUD: SpecDescriptor = SpecDescriptor::new("crud").protocol("http");
 static HEALTH: SpecDescriptor = SpecDescriptor::new("health").protocol("rpc");
+static OTHER_NAME_HEALTH: SpecDescriptor = SpecDescriptor::new("health")
+    .name("Liveness")
+    .protocol("rpc");
+static OTHER_CRATE_HEALTH: SpecDescriptor = SpecDescriptor::new("health")
+    .protocol("rpc")
+    .defined_in("other", "1.0.0");
 
 /// The specs of this module's catalog entries, which other tests do not register.
 static SHARED: SpecDescriptor = SpecDescriptor::new("shared").name("Shared");
@@ -40,20 +46,24 @@ const fn implementation<T: 'static>(
     SpecImplDescriptor::new(spec, TypeDescriptor::of::<T>(name))
 }
 
-/// The types and the address of every pair among `implementations`.
+/// The types and the address of every pair among `implementations`, sorted.
 fn listed(
     implementations: &'static [SpecImplDescriptor],
 ) -> Vec<(&'static str, &'static str, &'static str)> {
-    duplicates_among(implementations.iter())
+    let mut pairs: Vec<_> = duplicates_among(implementations.iter())
         .iter()
         .map(|it| {
-            (
-                it.first.subject.name,
-                it.second.subject.name,
-                it.first.address,
-            )
+            let mut subjects = [it.first.subject.name, it.second.subject.name];
+
+            subjects.sort_unstable();
+
+            (subjects[0], subjects[1], it.first.address)
         })
-        .collect()
+        .collect();
+
+    pairs.sort_unstable();
+
+    pairs
 }
 
 #[test]
@@ -79,9 +89,9 @@ fn every_two_implementations_at_one_address_are_listed() {
     assert_eq!(
         listed(&IMPLS),
         [
-            ("Users", "Orders", "all"),
-            ("Users", "Invoices", "all"),
-            ("Orders", "Invoices", "all"),
+            ("Invoices", "Orders", "all"),
+            ("Invoices", "Users", "all"),
+            ("Orders", "Users", "all"),
         ]
     );
 }
@@ -103,6 +113,17 @@ fn another_spec_version_or_protocol_at_the_address_is_no_duplicate() {
         implementation::<Users>(&NEXT_CRUD, "Users").with_address("api"),
         implementation::<Users>(&HTTP_CRUD, "Users").with_address("api"),
         implementation::<Users>(&HEALTH, "Users").with_address("api"),
+    ];
+
+    assert!(listed(&IMPLS).is_empty());
+}
+
+#[test]
+fn another_spec_of_the_same_id_at_the_address_is_no_duplicate() {
+    static IMPLS: [SpecImplDescriptor; 3] = [
+        implementation::<Users>(&HEALTH, "Users"),
+        implementation::<Orders>(&OTHER_NAME_HEALTH, "Orders"),
+        implementation::<Invoices>(&OTHER_CRATE_HEALTH, "Invoices"),
     ];
 
     assert!(listed(&IMPLS).is_empty());

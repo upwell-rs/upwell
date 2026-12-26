@@ -107,6 +107,40 @@ impl Crud<Order> for Store {
     }
 }
 
+/// An address in a constant with a plain name, which no item of the registration may take.
+pub const SPEC_IMPL: &str = "named/health";
+
+/// A type whose address is that of [`SPEC_IMPL`].
+struct Named;
+
+#[test_handlers(id = SPEC_IMPL)]
+impl HealthApi for Named {
+    async fn check(&self) -> String {
+        "named".to_owned()
+    }
+}
+
+/// The address that a type is given as the path of a constant, through a declarative macro.
+pub const FRAGMENT: &str = "path/health";
+
+/// Implements the health of `$subject` at the address `$id`, a fragment of this macro.
+macro_rules! health_at {
+    ($subject:ident, $id:expr) => {
+        /// A type whose address comes through a fragment.
+        struct $subject;
+
+        #[test_handlers(id = $id)]
+        impl HealthApi for $subject {
+            async fn check(&self) -> String {
+                stringify!($subject).to_owned()
+            }
+        }
+    };
+}
+
+health_at!(ByLiteral, "literal/health");
+health_at!(ByPath, self::FRAGMENT);
+
 /// Defines an instance of a spec by hand, as a crate does that cannot see the implementation.
 macro_rules! instance {
     ($(#[$doc:meta])* $name:ident, $spec:expr, $address:expr) => {
@@ -120,6 +154,24 @@ macro_rules! instance {
     };
 }
 
+instance!(
+    /// The health of [`Named`].
+    NamedInstance,
+    health_api::SPEC,
+    SPEC_IMPL
+);
+instance!(
+    /// The health of [`ByLiteral`].
+    LiteralInstance,
+    health_api::SPEC,
+    "literal/health"
+);
+instance!(
+    /// The health of [`ByPath`].
+    PathInstance,
+    health_api::SPEC,
+    FRAGMENT
+);
 instance!(
     /// The users of [`Users`].
     UsersInstance,
@@ -220,4 +272,33 @@ async fn an_extra_method_calls_under_the_address_of_the_instance() {
 
     assert_eq!(created.ok().as_deref(), Some("stored"));
     assert_eq!(path, "users.create#fresh");
+}
+
+#[tokio::test]
+async fn an_address_in_a_constant_is_not_shadowed_by_the_items_of_the_protocol() {
+    with_session("spec-instances-constant", async |session| {
+        let transport = TestTransport::serving(Arc::new(Named), session);
+        let client = HealthApiClientAt::<NamedInstance, _>::new(transport);
+        let checked = client.check(()).await;
+
+        assert_eq!(checked.ok().as_deref(), Some("named"));
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn an_address_reaches_the_implementation_as_a_fragment_of_a_declarative_macro() {
+    with_session("spec-instances-fragment", async |session| {
+        let server = TestSpecServer::new(session)
+            .serve(Arc::new(ByLiteral))
+            .serve(Arc::new(ByPath));
+        let literal = HealthApiClientAt::<LiteralInstance, _>::new(server.transport());
+        let path = HealthApiClientAt::<PathInstance, _>::new(server.transport());
+        let by_literal = literal.check(()).await;
+        let by_path = path.check(()).await;
+
+        assert_eq!(by_literal.ok().as_deref(), Some("ByLiteral"));
+        assert_eq!(by_path.ok().as_deref(), Some("ByPath"));
+    })
+    .await;
 }

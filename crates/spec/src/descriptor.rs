@@ -1,5 +1,6 @@
 //! The static descriptions of an operation and of a spec.
 
+use crate::__private::message::same;
 use crate::Shape;
 
 #[cfg(test)]
@@ -130,6 +131,32 @@ impl SpecDescriptor {
     pub const fn extends(mut self, extends: &'static [&'static SpecDescriptor]) -> Self {
         self.extends = extends;
         self
+    }
+
+    /// Whether `self` and `other` describe one spec: they share their protocol, id, version, crate
+    /// name and name. Two traits of one name in one crate at one id therefore count as one, at one
+    /// version.
+    ///
+    /// It asks more than their equality, which is by id and version, so that two unrelated specs
+    /// with both are told apart. The version of the defining crate, the operations and the extended
+    /// specs are not compared. It can be called in a constant.
+    ///
+    /// ```
+    /// use upwell_spec::SpecDescriptor;
+    ///
+    /// const RPC: SpecDescriptor = SpecDescriptor::new("health").protocol("rpc");
+    /// const HTTP: SpecDescriptor = SpecDescriptor::new("health").protocol("http");
+    ///
+    /// assert_eq!(RPC, HTTP);
+    /// assert!(!RPC.is_same_spec(&HTTP));
+    /// ```
+    #[must_use]
+    pub const fn is_same_spec(&self, other: &SpecDescriptor) -> bool {
+        same(self.id, other.id)
+            && same(self.version, other.version)
+            && same(self.protocol, other.protocol)
+            && same(self.crate_name, other.crate_name)
+            && same(self.name, other.name)
     }
 }
 

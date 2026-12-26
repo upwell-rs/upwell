@@ -1,0 +1,35 @@
+error[E0080]: evaluation panicked: the `SpecInstance` is of the spec `LedgerApi` (id `ledger_api`, version `1`, protocol `test`, crate `upwell-test-macros-tests`), but the client is of the spec `HealthApi` (id `health_api`, version `1`, protocol `test`, crate `upwell-test-macros-tests`)
+ --> tests/ui/spec_instance/another_spec.rs:6:1
+  |
+6 | #[test_spec]
+  | ^^^^^^^^^^^^ evaluation of `HealthApiClientAt::<Ledger, upwell_test_utils::protocol::spec::TestTransport>::new::{constant#0}` failed here
+  |
+  = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: erroneous constant encountered
+ --> tests/ui/spec_instance/another_spec.rs:6:1
+  |
+6 | #[test_spec]
+  | ^^^^^^^^^^^^
+  |
+  = note: this note originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: the above error was encountered while instantiating `fn HealthApiClientAt::<Ledger, TestTransport>::new`
+  --> tests/ui/spec_instance/another_spec.rs:28:13
+   |
+28 |     let _ = HealthApiClientAt::<Ledger, _>::new(TestTransport::new());
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error[E0080]: evaluation panicked: the `SpecInstance` is of the spec `LedgerApi` (id `ledger_api`, version `1`, protocol `test`, crate `upwell-test-macros-tests`), but the client is of the spec `HealthApi` (id `health_api`, version `1`, protocol `test`, crate `upwell-test-macros-tests`)
+ --> tests/ui/spec_instance/another_spec.rs:6:1
+  |
+6 | #[test_spec]
+  | ^^^^^^^^^^^^ evaluation of `<HealthApiClientAt<Ledger, upwell_test_utils::protocol::spec::TestTransport, &upwell_test_utils::protocol::spec::TestTransport> as upwell::spec::SpecClient<upwell_test_utils::protocol::spec::TestTransport>>::over::{constant#0}` failed here
+  |
+  = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: the above error was encountered while instantiating `fn <HealthApiClientAt<Ledger, TestTransport, &TestTransport> as SpecClient<TestTransport>>::over`
+  --> tests/ui/spec_instance/another_spec.rs:29:13
+   |
+29 |     let _ = HealthApiClientAt::<Ledger, TestTransport, _>::over(&transport);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

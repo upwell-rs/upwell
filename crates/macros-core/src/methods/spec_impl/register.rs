@@ -4,7 +4,7 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, format_ident, quote};
 use syn::spanned::Spanned as _;
-use syn::{File, Ident, ItemImpl, Path};
+use syn::{Expr, File, Ident, ItemImpl, LitStr, Path};
 
 use crate::attr::attrs_named;
 use crate::catalog::Catalogued;
@@ -12,14 +12,19 @@ use crate::methods::self_ty_ident;
 use crate::paths::Paths;
 use crate::source::item_source;
 
+use super::address_const_ident;
 use super::check::{operation_checks, spec_checks};
 use super::classify::ContextMethod;
-use super::{SpecImplProtocol, address_const_ident};
 
-/// The items that register the impl `item` of the trait `spec` with `protocol`: the checks of the
-/// spec and of the methods with context parameters, which `methods` describes, the constant with the
-/// implementation's address, the protocol's own items and the catalog entry. They stand in a block that has the
-/// `#[cfg]` attributes of `item`, and allows the use of a deprecated spec.
+#[cfg(test)]
+mod tests;
+
+/// The items that register the impl `item` of the trait `spec` with the protocol `name`: the checks
+/// of the spec and of the methods with context parameters, which `methods` describes, the constant
+/// with the implementation's address, which is `address` or the spec's id, the protocol's own items
+/// `register` and the catalog entry. They stand in a block that has the `#[cfg]` attributes of
+/// `item`, and allows the use of a deprecated spec. The protocol's items stand in a block within
+/// it, so that their names do not shadow what `address` names.
 ///
 /// They reach the spec only as `<T as Spec>::..`, so they follow the path the block was written
 /// with.
@@ -31,15 +36,17 @@ pub(super) fn items(
     spec: &Path,
     item: &ItemImpl,
     methods: &[Option<ContextMethod>],
-    protocol: &SpecImplProtocol,
+    name: &LitStr,
+    address: Option<&Expr>,
+    register: TokenStream,
     paths: &Paths,
 ) -> syn::Result<TokenStream> {
     let cfgs = attrs_named(&item.attrs, "cfg");
-    let checks = spec_checks(spec, &item.self_ty, &protocol.name, paths);
+    let checks = spec_checks(spec, &item.self_ty, name, paths);
     let entry = catalog_items(&checks.descriptor, item, paths)?;
-    let register: File = syn::parse2(protocol.register.clone())?;
+    let register: File = syn::parse2(register)?;
     let operations = operation_checks(spec, &checks.descriptor, item, methods, paths);
-    let address = address_const(&checks.descriptor, protocol);
+    let address = address_const(&checks.descriptor, address);
     let checks = checks.items;
 
     Ok(quote! {
@@ -50,21 +57,20 @@ pub(super) fn items(
             #operations
             #address
 
-            #register
+            const _: () = {
+                #register
+            };
 
             #entry
         };
     })
 }
 
-/// The constant with the address of the implementation: the one of `protocol`, or the id of the spec
-/// whose descriptor is in the constant `spec`. A protocol need not use it.
-fn address_const(spec: &Ident, protocol: &SpecImplProtocol) -> TokenStream {
+/// The constant with the address of the implementation: `address`, or the id of the spec whose
+/// descriptor is in the constant `spec`. A protocol need not use it.
+fn address_const(spec: &Ident, address: Option<&Expr>) -> TokenStream {
     let ident = address_const_ident();
-    let address = protocol
-        .address
-        .as_ref()
-        .map_or_else(|| quote!(#spec.id), ToTokens::to_token_stream);
+    let address = address.map_or_else(|| quote!(#spec.id), ToTokens::to_token_stream);
 
     quote! {
         #[allow(dead_code)]

@@ -203,3 +203,14 @@ async fn a_second_context_parameter_that_does_not_resolve_keeps_the_first_error(
     assert!(message.contains("Broken"), "{message}");
     assert!(!message.contains("Absent"), "{message}");
 }
+
+#[tokio::test]
+#[should_panic(expected = "Adder` is already served")]
+async fn a_server_refuses_a_type_that_it_serves_already() {
+    with_registered_session("test-spec", AppBuilder::auto_discover, async |session| {
+        let _ = TestSpecServer::new(session)
+            .serve(Arc::new(Adder(1)))
+            .serve(Arc::new(Adder(2)));
+    })
+    .await;
+}

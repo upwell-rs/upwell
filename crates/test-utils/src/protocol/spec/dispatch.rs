@@ -1,6 +1,6 @@
 //! The server half of a transport: calls that reach a registered implementation.
 
-use std::any::TypeId;
+use std::any::{TypeId, type_name};
 use std::error::Error;
 use std::fmt;
 use std::sync::Arc;
@@ -86,10 +86,16 @@ impl TestSpecServer {
     ///
     /// # Panics
     ///
-    /// When `T` is registered for a spec and not for one it extends, and when one spec would be
-    /// served twice at one address. The catalog says so only in a build with the `tooling` feature.
+    /// When `T` is served already. Also when `T` is registered for a spec and not for one it
+    /// extends, and when one spec would be served twice at one address, which the catalog says only
+    /// in a build with the `tooling` feature.
     #[must_use]
     pub fn serve<T: Send + Sync + 'static>(mut self, implementation: Arc<T>) -> Self {
+        assert!(
+            !self.subjects.contains(&TypeId::of::<T>()),
+            "`{}` is already served",
+            type_name::<T>()
+        );
         self.subjects.push(TypeId::of::<T>());
         self.endpoints
             .extend(registry::routes_of::<T>().map(|(path, route)| Endpoint {

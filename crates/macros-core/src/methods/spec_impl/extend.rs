@@ -177,7 +177,8 @@ impl SpecImplProtocol {
     /// `call_context`. A protocol crate calls this from [`ParseSpecImpl::spec_impl`].
     ///
     /// `register` is the items that register the implementation, such as a `linkme` element. They
-    /// stand in a `const _` block of their own, so their names clash with nothing. They read the
+    /// stand in a `const _` block of their own, so their names clash with nothing and shadow nothing
+    /// that the address names. They read the
     /// operations from `<T as Spec>::__UPWELL_<REGISTRATION>`, whose name
     /// [`registration_const_ident`](crate::spec::registration_const_ident) gives. It holds the
     /// spec's provided operations too, whether or not the block overrides them. The address is in

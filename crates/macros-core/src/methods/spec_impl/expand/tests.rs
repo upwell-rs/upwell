@@ -72,32 +72,8 @@ impl ParseSpecImpl for Rpcs {
     }
 }
 
-/// A protocol whose registration is no item.
-#[derive(Default)]
-struct Malformed;
-
-impl ToTokens for Malformed {
-    fn to_tokens(&self, _tokens: &mut TokenStream) {}
-}
-
-impl ParseKeyed for Malformed {}
-
-impl ParseItem<ItemImpl> for Malformed {}
-
-impl ParseMethod for Malformed {}
-
-impl ParseSpecImpl for Malformed {
-    fn spec_impl(&mut self, _item: &ItemImpl, _paths: &Paths) -> syn::Result<SpecImplProtocol> {
-        Ok(SpecImplProtocol::new(
-            parse_quote!("rpc"),
-            parse_quote!(RpcCall),
-            quote!(1 + 1),
-        ))
-    }
-}
-
 /// A block with a required operation.
-fn ledger() -> ItemImpl {
+pub(in crate::methods::spec_impl) fn ledger() -> ItemImpl {
     parse_quote! {
         impl specs::LedgerApi for self::Ledger {
             async fn record(&self, amount: u32) -> u32 {
@@ -119,7 +95,10 @@ fn ledger_checks() -> TokenStream {
 }
 
 /// The expansion of `item` with the arguments `args`.
-fn expansion<Ext>(args: MethodArgs<Ext>, item: ItemImpl) -> TokenStream
+pub(in crate::methods::spec_impl) fn expansion<Ext>(
+    args: MethodArgs<Ext>,
+    item: ItemImpl,
+) -> TokenStream
 where
     Ext: ParseItem<ItemImpl> + ParseMethod + ParseSpecImpl + ToTokens,
 {
@@ -167,7 +146,9 @@ fn a_block_is_kept_and_registered_with_the_protocol() {
             #[allow(dead_code)]
             const __UPWELL_ADDRESS: &'static str = __UPWELL_SPEC.id;
 
-            register!(ROUTES);
+            const _: () = {
+                register!(ROUTES);
+            };
         };
     };
 
@@ -202,7 +183,9 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
             #[allow(dead_code)]
             const __UPWELL_ADDRESS: &'static str = __UPWELL_SPEC.id;
 
-            register!(ROUTES);
+            const _: () = {
+                register!(ROUTES);
+            };
 
             const __UPWELL_SPEC_IMPL: ::upwell::SpecImplDescriptor =
                 ::upwell::SpecImplDescriptor::new(
@@ -219,53 +202,6 @@ fn a_block_is_kept_registered_with_the_protocol_and_catalogued() {
     let expanded = expansion(MethodArgs::<Rpcs>::default(), ledger());
 
     assert_eq!(expanded.to_string(), expected.to_string());
-}
-
-#[test]
-fn the_registration_has_the_address_the_protocol_gives() {
-    let protocol = SpecImplProtocol::new(
-        parse_quote!("rpc"),
-        parse_quote!(RpcCall),
-        quote!(register!(ROUTES);),
-    )
-    .with_address(parse_quote!(super::USERS));
-    let spec = parse_quote!(specs::LedgerApi);
-    let items = register::items(&spec, &ledger(), &[], &protocol, &Paths::upwell())
-        .expect("the block is registered")
-        .to_string();
-    let expected = quote! {
-        const __UPWELL_ADDRESS: &'static str = super::USERS;
-
-        register!(ROUTES);
-    };
-
-    assert!(items.contains(&expected.to_string()), "{items}");
-}
-
-#[test]
-fn the_registration_repeats_the_conditions_of_the_block_and_allows_a_deprecated_spec() {
-    let mut item = ledger();
-
-    item.attrs.push(parse_quote!(#[cfg(unix)]));
-
-    let expanded = expansion(MethodArgs::<Rpcs>::default(), item);
-    let file: syn::File = syn::parse2(expanded).expect("the expansion is a sequence of items");
-    let Some(Item::Const(registration)) = file.items.last() else {
-        panic!("the registration is one constant");
-    };
-    let conditions: Vec<String> = registration
-        .attrs
-        .iter()
-        .map(|attr| attr.to_token_stream().to_string())
-        .collect();
-    let expected = [
-        quote!(#[cfg(not(target_family = "wasm"))]),
-        quote!(#[cfg(unix)]),
-        quote!(#[allow(deprecated)]),
-    ]
-    .map(|it| it.to_string());
-
-    assert_eq!(conditions, expected);
 }
 
 #[test]
@@ -373,13 +309,6 @@ fn a_factory_slice_is_rejected() {
         &["`factory_slice` has no use on a spec impl, which has no factories or hooks"],
         &ledger(),
     );
-}
-
-#[test]
-fn a_registration_that_is_no_item_is_an_error() {
-    let expanded = expansion(MethodArgs::<Malformed>::default(), ledger());
-
-    assert!(expanded.to_string().contains("compile_error"));
 }
 
 #[test]

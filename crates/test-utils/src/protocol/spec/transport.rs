@@ -59,9 +59,7 @@ impl TestTransport {
     where
         T: Send + Sync + 'static,
     {
-        TestSpecServer::new(session)
-            .serve(implementation)
-            .transport()
+        Self::calling(TestSpecServer::new(session).serve(implementation))
     }
 
     /// A transport that calls `server`.

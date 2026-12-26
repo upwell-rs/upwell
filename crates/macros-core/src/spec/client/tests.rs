@@ -119,6 +119,12 @@ fn a_client_wraps_a_transport_and_is_documented_and_deprecated_as_the_trait() {
             where
                 __UpwellInstance: ::upwell::spec::SpecInstance,
             {
+                const {
+                    ::upwell::spec::__private::assert_instance(
+                        <__UpwellInstance as ::upwell::spec::SpecInstance>::SPEC,
+                        &ledger_api::SPEC
+                    )
+                }
                 Self(transport, ::core::marker::PhantomData)
             }
         }
@@ -136,6 +142,12 @@ fn a_client_wraps_a_transport_and_is_documented_and_deprecated_as_the_trait() {
             type Holder = __UpwellHolder;
 
             fn over(holder: __UpwellHolder) -> Self {
+                const {
+                    ::upwell::spec::__private::assert_instance(
+                        <__UpwellInstance as ::upwell::spec::SpecInstance>::SPEC,
+                        &ledger_api::SPEC
+                    )
+                }
                 Self(holder, ::core::marker::PhantomData)
             }
 

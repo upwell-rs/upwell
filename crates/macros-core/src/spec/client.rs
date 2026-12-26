@@ -65,7 +65,7 @@ pub(super) fn items<Ext: ParseSpecMethod>(
         .iter()
         .filter_map(|op| client_method(op, &surface).transpose())
         .collect::<syn::Result<Vec<_>>>()?;
-    let client = client_type(&ident, item, cx);
+    let client = client_type(&ident, item, names, cx);
     let alias = own_client(&ident, item, names, cx);
     let accessors = surface.accessor_impls(&ident, cx.generics(), &cx.paths);
     let method_impl = spec_client_impl(&ident, &methods, cx.generics(), &cx.paths);
@@ -129,7 +129,19 @@ fn client_method(op: &ClaimedOp, surface: &ClientSurface) -> syn::Result<Option<
 /// The client type `ident` over a transport, documented and deprecated as the trait is, with its
 /// constructor, its `SpecClient` impl and a `Clone` impl that asks nothing of the transport. None of
 /// them asks anything of the parameters of the trait.
-fn client_type(ident: &Ident, item: &ItemTrait, cx: &SpecContext) -> TokenStream {
+///
+/// The constructor and `SpecClient::over` fail the build for an instance of another spec than the
+/// one of `names`, when they are compiled for that instance.
+fn client_type(
+    ident: &Ident,
+    item: &ItemTrait,
+    names: &ModuleNames<'_>,
+    cx: &SpecContext,
+) -> TokenStream {
+    let ModuleNames {
+        module, spec_const, ..
+    } = names;
+    let assert_instance = cx.paths.core("spec::__private::assert_instance");
     let vis = &item.vis;
     let attrs = client_attrs("for the implementation its `SpecInstance` names", item, cx);
     let spec_client = cx.paths.core("spec::SpecClient");
@@ -149,6 +161,11 @@ fn client_type(ident: &Ident, item: &ItemTrait, cx: &SpecContext) -> TokenStream
     let (owning_impl, owning_args, _) = owning.split_for_impl();
     let (lending_impl, _, _) = lending.split_for_impl();
     let (clone_impl, _, _) = cloned.split_for_impl();
+    let checked = quote! {
+        const {
+            #assert_instance(<#instance as #spec_instance>::SPEC, &#module::#spec_const)
+        }
+    };
 
     quote! {
         #attrs
@@ -161,6 +178,7 @@ fn client_type(ident: &Ident, item: &ItemTrait, cx: &SpecContext) -> TokenStream
             where
                 #instance: #spec_instance,
             {
+                #checked
                 Self(transport, ::core::marker::PhantomData)
             }
         }
@@ -169,6 +187,7 @@ fn client_type(ident: &Ident, item: &ItemTrait, cx: &SpecContext) -> TokenStream
             type Holder = #holder;
 
             fn over(holder: #holder) -> Self {
+                #checked
                 Self(holder, ::core::marker::PhantomData)
             }
 

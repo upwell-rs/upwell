@@ -1,9 +1,11 @@
 //! What generated code names. It is no public API and changes without notice.
 
-mod message;
+mod instance;
+pub(crate) mod message;
 mod operation;
 mod protocol;
 
+pub use instance::assert_instance;
 pub use operation::assert_operation;
 pub use protocol::assert_protocol;
 

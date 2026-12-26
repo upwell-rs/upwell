@@ -99,11 +99,11 @@ fn param_checks(
     let itself = carried
         .iter()
         .find(|carried| carried.is(param) && carried.op.cfgs.is_empty());
-    let assumed = match itself {
-        Some(_) => all_can_travel(generics.clone()),
-        None => generics.clone(),
-    };
     let first = itself.map(|carried| check(carried, param, &generics, spec_cfgs, cx));
+    let assumed = match itself {
+        Some(_) => all_can_travel(generics),
+        None => generics,
+    };
     let others = carried
         .iter()
         .filter(|carried| itself.is_none() || !carried.is(param))

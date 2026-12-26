@@ -88,7 +88,7 @@ impl ParseSpecImpl for TestHandlers {
             #[#linkme::distributed_slice(#slice)]
             #[linkme(crate = #linkme)]
             #[allow(unsafe_code)]
-            static SPEC_IMPL: #spec_impl =
+            static __UPWELL_SPEC_IMPL: #spec_impl =
                 #spec_impl::new::<#subject>(&<#subject as #spec>::#routes, #address);
         };
 
