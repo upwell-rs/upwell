@@ -340,8 +340,8 @@ fn both_halves_of_a_spec_are_gated_and_its_features_are_checked() {
             fn __upwell_call_record
         },
         quote!(#[deny(unexpected_cfgs)]),
-        quote!(#[cfg(feature = "client")] #[allow(dead_code)] impl<C> LedgerApiClient<C>),
-        quote!(#[cfg(feature = "client")] impl<C> ::upwell::spec::CallableWith<C>),
+        quote!(#[cfg(feature = "client")] #[allow(deprecated)] #[allow(dead_code)] impl<C> LedgerApiClient<C>),
+        quote!(#[cfg(feature = "client")] #[allow(deprecated)] impl<C> ::upwell::spec::CallableWith<C>),
         quote!(#[doc(hidden)] const __UPWELL_SPEC),
     ] {
         assert!(text.contains(&expected.to_string()), "{expected} in {text}");

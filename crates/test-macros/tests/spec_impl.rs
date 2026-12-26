@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use upwell::client::ClientError;
+use upwell::spec::SpecClient as _;
 use upwell::{Startup, component, methods};
 use upwell_test_macros::test_handlers;
 use upwell_test_utils::protocol::TestHead;

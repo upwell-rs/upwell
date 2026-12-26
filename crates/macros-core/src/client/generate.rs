@@ -6,7 +6,7 @@ use syn::Ident;
 
 use crate::paths::Paths;
 
-use super::form::ClientForm;
+use super::form::{ClientForm, transport_ident};
 use super::method::{ClientMethod, MethodParts};
 
 /// Emits a service's client *methods* into a single `impl<C> {Service}Client<C>` block, each
@@ -28,16 +28,40 @@ pub fn generate_client(
     client_methods(client_ident, methods, ClientForm::Field, paths).unwrap_or_default()
 }
 
-/// The `impl` block with `methods` for the client `client_ident` of the form `form`, whatever the
-/// features of this crate, or `None` without methods.
-pub(crate) fn client_methods(
+/// The `impl` block with `methods` for the client `client_ident` of a spec, over every holder of
+/// the transport, or `None` without methods. Whatever the features of this crate are, there is a
+/// block.
+///
+/// A protocol renders its extra client methods with it, such as a `_with_headers` sibling of every
+/// operation, in
+/// [`ParseSpecMethod::extra_client_tokens`](crate::spec::ParseSpecMethod::extra_client_tokens).
+/// They are then also on the client that an extending spec's accessor returns.
+#[must_use]
+pub fn spec_client_impl(
+    client_ident: &Ident,
+    methods: &[ClientMethod],
+    paths: &Paths,
+) -> Option<TokenStream> {
+    client_methods(client_ident, methods, ClientForm::Holder, paths).map(|block| {
+        quote! {
+            #[allow(dead_code)]
+            #block
+        }
+    })
+}
+
+/// The `impl` block with `methods` for the client `client_ident` of the form `form`, or `None`
+/// without methods.
+fn client_methods(
     client_ident: &Ident,
     methods: &[ClientMethod],
     form: ClientForm,
     paths: &Paths,
 ) -> Option<TokenStream> {
     let header = form.impl_header(client_ident);
-    let fns = methods.iter().map(|m| method_tokens(m, form, paths));
+    let fns = methods
+        .iter()
+        .map(|method| client_method_tokens(method, form, paths));
 
     (!methods.is_empty()).then(|| {
         quote! {
@@ -48,27 +72,24 @@ pub(crate) fn client_methods(
     })
 }
 
-/// Renders a single [`ClientMethod`] into its `pub async fn` (signature + `where` bound + body) for
-/// an `impl<C> {Service}Client<C>` block. Factored out of [`generate_client`] so a protocol extension
-/// can render an *extra* method it constructs (e.g. the axum HTTP `_with_headers` variant) with the
-/// exact same capability machinery, keeping the rendering in one place.
+/// Renders a single [`ClientMethod`] into its `pub async fn` (signature, `where` bound and body)
+/// for the `impl` block of a client of the form `form`. [`generate_client`] and
+/// [`spec_client_impl`] write that block too.
 ///
-/// The default body calls the transport in the client's field `0`. In the client of a spec that
-/// is the transport only for `impl<C> {Trait}Client<C>`, the client that owns it.
-pub fn client_method_tokens(m: &ClientMethod, paths: &Paths) -> TokenStream {
-    method_tokens(m, ClientForm::Field, paths)
-}
-
-/// Renders `m` for a client of the form `form`.
-fn method_tokens(m: &ClientMethod, form: ClientForm, paths: &Paths) -> TokenStream {
+/// The body starts by binding the transport to [`transport_ident`], so what a protocol writes in
+/// the hint is the same in both forms.
+#[must_use]
+pub fn client_method_tokens(m: &ClientMethod, form: ClientForm, paths: &Paths) -> TokenStream {
     let ident = &m.ident;
     let attrs = &m.attrs;
+    let transport = transport_ident();
+    let held = form.transport();
     let MethodParts {
         args,
         ret,
         body,
         bounds,
-    } = m.build(paths, &form.transport());
+    } = m.build(paths);
 
     quote! {
         #(#attrs)*
@@ -77,6 +98,8 @@ fn method_tokens(m: &ClientMethod, form: ClientForm, paths: &Paths) -> TokenStre
         where
             #bounds,
         {
+            let #transport: &C = #held;
+
             #body
         }
     }
@@ -86,7 +109,7 @@ fn method_tokens(m: &ClientMethod, form: ClientForm, paths: &Paths) -> TokenStre
 /// them on the generated method. Emit them where `C` names the transport and the types of `m`
 /// resolve.
 pub fn client_method_bounds(m: &ClientMethod, paths: &Paths) -> TokenStream {
-    m.build(paths, &ClientForm::Field.transport()).bounds
+    m.build(paths).bounds
 }
 
 /// The conventional client struct name for a service type, `{Type}Client`.

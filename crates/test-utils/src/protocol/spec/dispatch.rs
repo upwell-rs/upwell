@@ -31,6 +31,9 @@ pub enum TestDispatchError {
     Context(upwell_app::Error),
     /// The request does not hold the operation's parameters.
     Request(UnexpectedMessage),
+    /// The operation at this path was called with a stream of requests or for a stream of responses,
+    /// but an implementation answers only unary calls.
+    Streaming(String),
 }
 
 /// The answer to one call, once it is there.
@@ -105,6 +108,12 @@ impl fmt::Display for TestDispatchError {
             Self::Scope(_) => f.write_str("the scope of the call did not open"),
             Self::Context(_) => f.write_str("a context parameter of the operation did not resolve"),
             Self::Request(_) => f.write_str("the request does not fit the operation"),
+            Self::Streaming(path) => {
+                write!(
+                    f,
+                    "`{path}` was called as a stream, but is served as a unary operation"
+                )
+            }
         }
     }
 }
@@ -112,7 +121,7 @@ impl fmt::Display for TestDispatchError {
 impl Error for TestDispatchError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
-            Self::UnknownPath(_) | Self::AmbiguousPath(_) => None,
+            Self::UnknownPath(_) | Self::AmbiguousPath(_) | Self::Streaming(_) => None,
             Self::Scope(error) | Self::Context(error) => Some(error),
             Self::Request(error) => Some(error),
         }

@@ -6,10 +6,4 @@ trait LedgerApi {
     async fn new(&self);
 }
 
-/// A spec with an operation named like the client's accessor.
-#[test_spec]
-trait HealthApi {
-    async fn transport(&self);
-}
-
 fn main() {}

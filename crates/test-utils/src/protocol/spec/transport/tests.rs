@@ -64,14 +64,3 @@ fn a_ticket_that_holds_nothing_is_not_decoded() {
         );
     }
 }
-
-#[test]
-fn a_ticket_that_holds_nothing_is_not_exchanged() {
-    let transport = TestTransport::new();
-
-    transport.reply(7_u32);
-
-    assert!(transport.exchange("Ledger.record", &[]).is_none());
-    assert!(transport.take_sent().is_none());
-    assert_eq!(transport.wire().replies.len(), 1);
-}

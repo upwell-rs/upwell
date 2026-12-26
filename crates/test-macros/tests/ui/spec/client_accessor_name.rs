@@ -16,9 +16,9 @@ trait AdminApi: HealthApi {
 mod named {
     use upwell_test_macros::test_spec;
 
-    /// A spec named like the client's accessor of its transport.
+    /// A spec named like the client's constructor.
     #[test_spec]
-    pub trait Transport {}
+    pub trait New {}
 
     /// A spec named like another one.
     #[test_spec]
@@ -26,8 +26,8 @@ mod named {
 }
 
 /// A spec that extends one whose accessor every client has.
-#[test_spec(extends(named::Transport))]
-trait CarrierApi: named::Transport {}
+#[test_spec(extends(named::New))]
+trait CarrierApi: named::New {}
 
 /// A spec that extends two specs of one name.
 #[test_spec(extends(HealthApi, named::HealthApi))]

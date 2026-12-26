@@ -17,14 +17,19 @@ pub(crate) fn record_client() -> ClientMethod {
 
 /// The block of `methods` for the client type `LedgerClient` of the form `form`, as text.
 fn block(methods: &[ClientMethod], form: ClientForm) -> String {
-    client_methods(&parse_quote!(LedgerClient), methods, form, &Paths::upwell())
-        .expect("there is a method")
-        .to_string()
+    let ident = parse_quote!(LedgerClient);
+    let paths = Paths::upwell();
+    let fns = methods
+        .iter()
+        .map(|method| client_method_tokens(method, form, &paths));
+    let header = form.impl_header(&ident);
+
+    quote!(#header { #(#fns)* }).to_string()
 }
 
 /// Whether the generated method of `method` has the where-clause `bounds`.
 fn is_bounded_by(method: &ClientMethod, bounds: &TokenStream) -> bool {
-    client_method_tokens(method, &Paths::upwell())
+    client_method_tokens(method, ClientForm::Field, &Paths::upwell())
         .to_string()
         .contains(&quote!(where #bounds,).to_string())
 }
@@ -99,15 +104,13 @@ fn the_client_block_needs_a_method_and_the_feature() {
     let ident = parse_quote!(LedgerClient);
     let paths = Paths::upwell();
     let methods = [record_client()];
-    let block =
-        client_methods(&ident, &methods, ClientForm::Field, &paths).expect("there is a method");
+    let block = block(&methods, ClientForm::Field);
     let generated = generate_client(&ident, &methods, &paths);
 
-    assert!(client_methods(&ident, &[], ClientForm::Field, &paths).is_none());
     assert!(generate_client(&ident, &[], &paths).is_empty());
 
     if cfg!(feature = "client") {
-        assert_eq!(generated.to_string(), block.to_string());
+        assert_eq!(generated.to_string(), block);
     } else {
         assert!(generated.is_empty());
     }
@@ -139,8 +142,21 @@ fn every_shape_reaches_the_transport_as_the_client_form_holds_it() {
         let field = block(&methods, ClientForm::Field);
         let holder = block(&methods, ClientForm::Holder);
 
-        for (block, transport) in [(field, quote!(self.0)), (holder, quote!(self.transport()))] {
-            let body = quote!({ #transport.#call.await }).to_string();
+        for (block, held) in [
+            (field, quote!(&self.0)),
+            (
+                holder,
+                quote!(<__UpwellHolder as ::core::borrow::Borrow<C>>::borrow(
+                    &self.0
+                )),
+            ),
+        ] {
+            let body = quote!({
+                let __upwell_transport: &C = #held;
+
+                __upwell_transport.#call.await
+            })
+            .to_string();
 
             assert!(block.contains(&body), "{body} in {block}");
         }
@@ -161,15 +177,66 @@ fn the_block_is_written_for_every_holder_of_the_form() {
 }
 
 #[test]
-fn a_body_the_protocol_overrides_is_kept_in_both_forms() {
+fn a_body_the_protocol_overrides_follows_the_transport_in_both_forms() {
+    let transport = transport_ident();
     let methods = [ClientMethod {
-        override_body: Some(quote!(self.transport().open().await)),
+        override_body: Some(quote!(#transport.open().await)),
         ..record_client()
     }];
-    let body = quote!({ self.transport().open().await }).to_string();
+    let body = quote!(; #transport.open().await).to_string();
 
     assert!(block(&methods, ClientForm::Field).contains(&body));
     assert!(block(&methods, ClientForm::Holder).contains(&body));
+}
+
+#[test]
+fn a_request_builder_follows_the_transport_in_both_forms() {
+    let transport = transport_ident();
+    let methods = [ClientMethod {
+        request_builder: Some(quote!(#transport.envelope())),
+        ..record_client()
+    }];
+    let body = quote!(; #transport.unary("Ledger.record", #transport.envelope()).await).to_string();
+
+    assert!(block(&methods, ClientForm::Field).contains(&body));
+    assert!(block(&methods, ClientForm::Holder).contains(&body));
+}
+
+#[test]
+fn the_default_call_is_made_at_the_given_path_as_the_shape_takes_the_request() {
+    let transport = transport_ident();
+    let calls = [
+        (
+            Capability::Unary,
+            quote!(#transport.unary(&path, build(request)).await.map(Answer::from)),
+        ),
+        (
+            Capability::ServerStreaming,
+            quote!(#transport.server_stream(&path, request).await),
+        ),
+        (
+            Capability::ClientStreaming,
+            quote!(#transport.client_stream(&path, input).await),
+        ),
+        (
+            Capability::BidiStreaming,
+            quote!(#transport.bidi_stream(&path, input).await),
+        ),
+    ];
+
+    for (capability, expected) in calls {
+        let method = ClientMethod {
+            capability,
+            ..record_client()
+        }
+        .with_request(parse_quote!(Req))
+        .with_request_builder(quote!(build(request)))
+        .with_response_mapper(quote!(Answer::from))
+        .with_override_body(quote!(special()));
+        let call = method.default_call(&quote!(&path));
+
+        assert_eq!(call.to_string(), expected.to_string());
+    }
 }
 
 #[test]
@@ -231,4 +298,41 @@ fn every_setter_sets_its_field() {
         [quote!(id: u32), quote!(headers: Headers)].map(|arg| arg.to_string())
     );
     assert_eq!(method.attrs.len(), 1);
+}
+
+#[test]
+fn the_extra_block_of_a_spec_client_is_for_every_holder() {
+    let ident = parse_quote!(LedgerClient);
+    let paths = Paths::upwell();
+    let methods = [record_client()];
+    let extra = spec_client_impl(&ident, &methods, &paths).expect("there is a method");
+    let expected = format!(
+        "{} {}",
+        quote!(#[allow(dead_code)]),
+        block(&methods, ClientForm::Holder)
+    );
+
+    assert!(spec_client_impl(&ident, &[], &paths).is_none());
+    assert_eq!(extra.to_string(), expected);
+}
+
+#[test]
+fn every_shape_takes_the_trailing_arguments_after_the_request() {
+    for (capability, request) in [
+        (Capability::Unary, "request : Req"),
+        (Capability::ServerStreaming, "request : Req"),
+        (Capability::ClientStreaming, ":: core :: marker :: Send"),
+        (Capability::BidiStreaming, ":: core :: marker :: Send"),
+    ] {
+        let method = ClientMethod {
+            capability,
+            request: Some(parse_quote!(Req)),
+            ..record_client()
+        }
+        .with_trailing_args(vec![(parse_quote!(headers), quote!(Headers))]);
+        let method = client_method_tokens(&method, ClientForm::Holder, &Paths::upwell());
+        let expected = format!("{request} , headers : Headers) ->");
+
+        assert!(method.to_string().contains(&expected), "{method}");
+    }
 }

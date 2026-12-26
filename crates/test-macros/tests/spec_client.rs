@@ -5,7 +5,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 
 use health::{HealthApi as Probe, HealthApiClient as ProbeClient};
-use upwell::spec::{CallableWith, Operation};
+use upwell::spec::{CallableWith, Operation, SpecClient as _};
 use upwell_test_macros::{test_handlers, test_spec};
 use upwell_test_utils::protocol::spec::{TestTransport, with_call};
 
@@ -257,9 +257,8 @@ async fn a_type_named_like_a_type_parameter_is_carried() {
 #[tokio::test]
 async fn a_client_over_another_holder_calls_operations_and_lends_its_transport() {
     let transport = Arc::new(TestTransport::new());
-    let client = AuditApiClient::<TestTransport, _>::__upwell_over(Arc::clone(&transport));
-    let borrowed =
-        AuditApiClient::<TestTransport, &TestTransport>::__upwell_over(client.transport());
+    let client = AuditApiClient::<TestTransport, _>::over(Arc::clone(&transport));
+    let borrowed = AuditApiClient::<TestTransport, &TestTransport>::over(client.transport());
 
     transport.reply(4_u32);
     transport.reply(true);

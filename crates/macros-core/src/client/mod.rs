@@ -18,9 +18,11 @@ mod form;
 mod generate;
 mod method;
 
-pub(crate) use form::{ClientForm, HOLDER_PARAM};
-pub(crate) use generate::client_methods;
-pub use generate::{client_ident, client_method_bounds, client_method_tokens, generate_client};
+pub(crate) use form::HOLDER_PARAM;
+pub use form::{ClientForm, transport_ident};
+pub use generate::{
+    client_ident, client_method_bounds, client_method_tokens, generate_client, spec_client_impl,
+};
 pub use method::{Capability, ClientMethod};
 
 #[cfg(test)]

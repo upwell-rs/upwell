@@ -1,7 +1,7 @@
 //! A protocol's description of one operation.
 
 use proc_macro2::TokenStream;
-use syn::Type;
+use syn::{Ident, Type};
 
 use crate::client::{Capability, ClientMethod};
 
@@ -74,10 +74,11 @@ impl SpecOp {
 
     /// Sets the client method that calls the operation.
     ///
-    /// The spec expansion adds the operation's docs and `#[cfg]` attributes to it, and it cannot
-    /// be named `new`, `transport` or as the accessor of an extended spec's client. An
-    /// [`override_body`](ClientMethod::override_body) reaches the transport with
-    /// `self.transport()`, a `&C`, since the client may borrow it.
+    /// The spec expansion adds the operation's docs, `#[cfg]` and `#[deprecated]` attributes to
+    /// it, and it cannot be named `new` or as the accessor of an extended spec's client. Its
+    /// [`capability`](ClientMethod::capability) is that of the operation's shape, unless that is
+    /// [`SpecShape::Message`]. An [`override_body`](ClientMethod::override_body) reaches the
+    /// transport with the variable [`transport_ident`](crate::client::transport_ident).
     ///
     /// Without one, the spec's client has no method for the operation and its marker has no
     /// `CallableWith` impl. The marker, the bridge, the route and the descriptor's entry are there
@@ -131,6 +132,27 @@ impl SpecOp {
     pub fn with_op_impls(mut self, op_impls: TokenStream) -> Self {
         self.op_impls = op_impls;
         self
+    }
+
+    /// Checks that the client method of the operation `ident` calls the shape the operation has. A
+    /// [`SpecShape::Message`] is the protocol's own, so any capability may carry it.
+    pub(in crate::spec) fn check_client_shape(&self, ident: &Ident) -> syn::Result<()> {
+        let called = self.client.as_ref().map(|client| client.capability.into());
+
+        match called {
+            Some(called) if self.shape != SpecShape::Message && self.shape != called => {
+                Err(syn::Error::new(
+                    ident.span(),
+                    format!(
+                        "the operation `{ident}` has the shape `{:?}`, but its client method \
+                         calls `{called:?}`",
+                        self.shape
+                    ),
+                ))
+            }
+
+            _ => Ok(()),
+        }
     }
 }
 

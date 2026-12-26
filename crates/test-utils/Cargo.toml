@@ -14,6 +14,7 @@ doctest = false
 [features]
 default = ["app"]
 app = [
+    "dep:futures",
     "dep:upwell-app",
     "dep:upwell-client",
     "dep:upwell-config",
@@ -24,6 +25,7 @@ app = [
 
 [dependencies]
 command-group = { workspace = true }
+futures = { workspace = true, optional = true }
 upwell-app = { workspace = true, optional = true }
 upwell-client = { workspace = true, optional = true }
 upwell-config = { workspace = true, optional = true }

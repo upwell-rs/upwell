@@ -25,6 +25,8 @@ pub(super) struct ClaimedOp {
     pub(super) docs: Vec<Attribute>,
     /// The method's `#[cfg]` attributes, which every item generated for it repeats.
     pub(super) cfgs: Vec<Attribute>,
+    /// The method's `#[deprecated]` attribute, which its client method repeats.
+    pub(super) deprecated: Vec<Attribute>,
     /// The protocol's description.
     pub(super) op: SpecOp,
 }
@@ -35,12 +37,14 @@ impl ClaimedOp {
     pub(super) fn new(method: &TraitItemFn, lowered: Lowered, op: SpecOp) -> Self {
         let docs = attrs_named(&method.attrs, "doc");
         let cfgs = attrs_named(&method.attrs, "cfg");
+        let deprecated = attrs_named(&method.attrs, "deprecated");
 
         Self {
             sig: method.sig.clone(),
             lowered,
             docs,
             cfgs,
+            deprecated,
             op,
         }
     }

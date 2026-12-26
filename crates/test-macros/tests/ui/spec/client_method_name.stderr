@@ -3,9 +3,3 @@ error: the client of a spec has its own method `new`; rename the operation
   |
 6 |     async fn new(&self);
   |              ^^^
-
-error: the client of a spec has its own method `transport`; rename the operation
-  --> tests/ui/spec/client_method_name.rs:12:14
-   |
-12 |     async fn transport(&self);
-   |              ^^^^^^^^^

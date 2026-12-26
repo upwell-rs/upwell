@@ -1,0 +1,11 @@
+error: the operation `watch` has the shape `ServerStreaming`, but its client method calls `Unary`
+ --> tests/ui/spec/shape_capability.rs:7:14
+  |
+7 |     async fn watch(&self) -> u32;
+  |              ^^^^^
+
+error: the operation `record` has the shape `Unary`, but its client method calls `Bidi`
+  --> tests/ui/spec/shape_capability.rs:10:14
+   |
+10 |     async fn record(&self) -> u32;
+   |              ^^^^^^

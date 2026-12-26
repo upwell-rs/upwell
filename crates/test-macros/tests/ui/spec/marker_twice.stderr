@@ -1,0 +1,17 @@
+error: duplicate `#[shape]` attribute
+ --> tests/ui/spec/marker_twice.rs:7:5
+  |
+7 |     #[shape(Bidi)]
+  |     ^^^^^^^^^^^^^^
+
+error: duplicate `#[audited]` attribute
+  --> tests/ui/spec/marker_twice.rs:11:5
+   |
+11 |     #[audited]
+   |     ^^^^^^^^^^
+
+error: duplicate `#[tagged]` attribute
+  --> tests/ui/spec/marker_twice.rs:15:5
+   |
+15 |     #[tagged]
+   |     ^^^^^^^^^
