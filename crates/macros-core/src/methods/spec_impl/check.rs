@@ -4,14 +4,14 @@
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens as _, format_ident, quote_spanned};
 use syn::ext::IdentExt as _;
-use syn::{Ident, ImplItem, ItemImpl, LitStr, Path, Type};
+use syn::{Ident, ItemImpl, LitStr, Path, Type};
 
 use crate::attr::attrs_named;
 use crate::paths::Paths;
 use crate::source::respan;
 use crate::spec::{SERVER_CONST, SPEC_CONST, path_text};
 
-use super::classify::ContextMethod;
+use super::classify::{ContextMethod, context_methods};
 
 #[cfg(test)]
 mod tests;
@@ -72,14 +72,8 @@ pub(super) fn operation_checks(
     let path = path_text(spec);
     let assert_operation = paths.core("spec::__private::assert_operation");
 
-    item.items
-        .iter()
-        .zip(methods)
-        .filter_map(|(item, params)| match item {
-            ImplItem::Fn(method) => params.as_ref().map(|_| method),
-            _ => None,
-        })
-        .map(|method| {
+    context_methods(&item.items, methods.iter().map(Option::as_ref))
+        .map(|(method, _)| {
             let cfgs = attrs_named(&method.attrs, "cfg");
             let ident = &method.sig.ident;
             let name = ident.unraw().to_string();

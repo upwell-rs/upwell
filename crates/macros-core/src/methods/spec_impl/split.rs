@@ -17,7 +17,7 @@ use crate::attr::attrs_named;
 use crate::paths::Paths;
 use crate::spec::bridge_signature;
 
-use super::classify::{ContextMethod, ResolvedParam};
+use super::classify::{ContextMethod, ResolvedParam, context_methods};
 
 #[cfg(test)]
 mod tests;
@@ -58,7 +58,7 @@ pub(super) fn split(
     let mut bodies = Vec::new();
     let mut assertions = Vec::new();
 
-    for (method, params) in context_methods(&mut item, methods) {
+    for (method, params) in context_methods(&mut item.items, methods) {
         let docs: Vec<Attribute> = method
             .attrs
             .extract_if(.., |attr| attr.path().is_ident("doc"))
@@ -134,24 +134,10 @@ fn const_block(
 /// Gives every method of `item` that `methods` describes the signature of the spec and no body,
 /// so that a rejected block still implements the spec.
 pub(super) fn restore_signatures(item: &mut ItemImpl, methods: Vec<Option<ContextMethod>>) {
-    for (method, params) in context_methods(item, methods) {
+    for (method, params) in context_methods(&mut item.items, methods) {
         method.sig = spec_signature(&method.sig, &params.spec).0;
         method.block = parse_quote!({ ::core::unreachable!() });
     }
-}
-
-/// The methods of `item` with context parameters, each with its parameters.
-fn context_methods(
-    item: &mut ItemImpl,
-    methods: Vec<Option<ContextMethod>>,
-) -> impl Iterator<Item = (&mut ImplItemFn, ContextMethod)> {
-    item.items
-        .iter_mut()
-        .zip(methods)
-        .filter_map(|(item, params)| match item {
-            ImplItem::Fn(method) => params.map(|params| (method, params)),
-            _ => None,
-        })
 }
 
 /// A method with context parameters, as its pieces need it.

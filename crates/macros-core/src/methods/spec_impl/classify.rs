@@ -46,6 +46,49 @@ pub(super) struct ResolvedParam {
     pub(super) assertion: File,
 }
 
+/// An item of an impl block, borrowed in either way, that may be a method.
+pub(super) trait ImplMember {
+    /// The method, borrowed as the item was.
+    type Method;
+
+    /// The method the item is, if it is one.
+    fn into_method(self) -> Option<Self::Method>;
+}
+
+impl<'a> ImplMember for &'a ImplItem {
+    type Method = &'a ImplItemFn;
+
+    fn into_method(self) -> Option<Self::Method> {
+        match self {
+            ImplItem::Fn(method) => Some(method),
+            _ => None,
+        }
+    }
+}
+
+impl<'a> ImplMember for &'a mut ImplItem {
+    type Method = &'a mut ImplItemFn;
+
+    fn into_method(self) -> Option<Self::Method> {
+        match self {
+            ImplItem::Fn(method) => Some(method),
+            _ => None,
+        }
+    }
+}
+
+/// The methods among `items` that `methods`, which has one element per item, describes: those with
+/// context parameters, each with its description.
+pub(super) fn context_methods<I: ImplMember, P>(
+    items: impl IntoIterator<Item = I>,
+    methods: impl IntoIterator<Item = Option<P>>,
+) -> impl Iterator<Item = (I::Method, P)> {
+    items
+        .into_iter()
+        .zip(methods)
+        .filter_map(|(item, params)| item.into_method().zip(params))
+}
+
 /// Asks the protocol `ext` for every parameter of every method of `item` whether it is a context
 /// parameter, and checks the methods that have one.
 pub(super) fn classify<Ext>(ext: &mut Ext, item: &ItemImpl, paths: &Paths) -> Classified
