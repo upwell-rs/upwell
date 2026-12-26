@@ -43,6 +43,7 @@ where
             &item,
             &methods,
             &protocol.name,
+            protocol.address.as_ref(),
             protocol.register,
             paths,
         );

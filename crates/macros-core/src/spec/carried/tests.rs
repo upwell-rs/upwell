@@ -67,7 +67,7 @@ fn a_parameter_that_no_operation_carries_has_no_check() {
 }
 
 #[test]
-fn a_parameter_that_is_carried_itself_is_checked_once() {
+fn a_parameter_that_is_carried_itself_is_checked_once_and_before_the_types_around_it() {
     let list = op(
         parse_quote!(
             async fn list(&self);
@@ -80,7 +80,26 @@ fn a_parameter_that_is_carried_itself_is_checked_once() {
         &[create(parse_quote!((u8, [(K, T); 2]))), list],
     );
 
-    assert_eq!(checked(&checks), ["T", "K"]);
+    assert_eq!(checked(&checks), ["T", "Vec < T >", "K"]);
+}
+
+#[test]
+fn the_types_around_a_parameter_are_checked_as_if_the_parameter_could_travel() {
+    let checks = emitted(
+        parse_quote!(<T>),
+        &[create(parse_quote!((T,))), create(parse_quote!((T::Id,)))],
+    );
+    let assumed: Vec<bool> = checks
+        .iter()
+        .map(|check| {
+            let expected = quote!(fn check<T: ::core::marker::Send + 'static>).to_string();
+
+            check.to_token_stream().to_string().contains(&expected)
+        })
+        .collect();
+
+    assert_eq!(checked(&checks), ["T", "T :: Id"]);
+    assert_eq!(assumed, [false, true]);
 }
 
 #[test]

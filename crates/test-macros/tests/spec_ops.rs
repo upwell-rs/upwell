@@ -178,7 +178,7 @@ fn a_marker_has_the_name_shape_and_types_of_its_operation() {
         operation::<ledger_api::Balance, (Balance,), Balance, Infallible>(),
         ("balance", Shape::Unary)
     );
-    assert_eq!(ledger_api::RecordTx::PATH, "LedgerApi.record_tx");
+    assert_eq!(ledger_api::RecordTx::PATH, "record_tx");
 }
 
 #[test]
@@ -362,7 +362,7 @@ fn a_spec_declared_in_a_function_has_its_module() {
     }
 
     assert_eq!(local_api::Record::NAME, "record");
-    assert_eq!(local_api::Record::PATH, "LocalApi.record");
+    assert_eq!(local_api::Record::PATH, "record");
     assert_eq!(local_api::SPEC.ops.len(), 1);
     assert_eq!(
         operation::<local_api::Record, (Local,), (), Infallible>(),

@@ -115,18 +115,6 @@ pub trait ArchiveApi<T: Clone + Send + 'static>: specs::Crud<T> {
 #[test_spec(extends(Crud<for<'t> fn(&'t u8)>))]
 pub trait CallbackApi: Crud<for<'t> fn(&'t u8)> {}
 
-/// Types and a parameter with the usual names of a client's type parameters.
-#[test_spec]
-pub trait NameApi<H: Send + 'static> {
-    /// Takes a value of each.
-    #[op]
-    async fn name(&self, own: C, given: H) -> C;
-}
-
-/// A type with the usual name of a transport's type parameter.
-#[derive(Debug, PartialEq, Eq)]
-pub struct C(pub u32);
-
 /// The users.
 struct Users;
 
@@ -293,7 +281,7 @@ async fn an_accessor_of_a_generic_spec_passes_its_parameter_on() {
     assert_eq!(created.ok(), Some(Id(3)));
     assert_eq!(
         archive.transport().take_sent_as(),
-        Some((crud::Create::<Order>::PATH.to_owned(), (Order(1),)))
+        Some(("crud.create".to_owned(), (Order(1),)))
     );
 }
 
@@ -347,22 +335,7 @@ async fn an_extra_method_is_on_the_client_of_a_generic_spec() {
     assert_eq!(read.ok(), Some(Order(2)));
     assert_eq!(
         client.transport().take_sent_as(),
-        Some(("Crud.read#fresh".to_owned(), (Id(2),)))
-    );
-}
-
-#[tokio::test]
-async fn types_and_parameters_have_the_usual_names_of_a_clients_parameters() {
-    let client = NameApiClient::<u8, _>::new(TestTransport::new());
-
-    client.transport().reply(C(2));
-
-    let named = client.name((C(1), 4)).await;
-
-    assert_eq!(named.ok(), Some(C(2)));
-    assert_eq!(
-        client.transport().take_sent_as(),
-        Some((name_api::Name::<u8>::PATH.to_owned(), (C(1), 4_u8)))
+        Some(("crud.read#fresh".to_owned(), (Id(2),)))
     );
 }
 

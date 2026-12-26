@@ -34,13 +34,13 @@ pub(super) struct ModuleNames<'a> {
     /// The trait's `#[cfg]` attributes, which every item of the spec repeats.
     pub(super) spec_cfgs: Vec<Attribute>,
     /// The descriptor's type, as the trait's module names it.
-    descriptor_ty: Path,
+    pub(super) descriptor_ty: Path,
     /// The type in the module that stands for the spec.
-    holder: Ident,
+    pub(super) holder: Ident,
     /// The trait in the module through which it names the descriptor's type and value.
     describer: Ident,
     /// The descriptor constant of the module.
-    spec_const: Ident,
+    pub(super) spec_const: Ident,
 }
 
 impl<'a> ModuleNames<'a> {
@@ -155,7 +155,8 @@ fn module_items(
         #vis mod #module {
             #(#markers)*
 
-            #[doc = " Stands for the spec where its descriptor is written, beside the trait."]
+            #[doc = " Stands for the spec: its descriptor is written on it, and it is the instance of the"]
+            #[doc = " client that calls the spec's own address."]
             #[doc(hidden)]
             #inner struct #holder;
 

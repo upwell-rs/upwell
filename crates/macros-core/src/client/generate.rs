@@ -35,8 +35,9 @@ pub fn generate_client(
     .unwrap_or_default()
 }
 
-/// The `impl` block with `methods` for the client `client_ident` of a spec, over every holder of
-/// the transport, or `None` without methods. `generics` are the parameters of the spec trait, from
+/// The `impl` block with `methods` for the client `client_ident` of a spec, which is the
+/// `<Trait>ClientAt` the expansion hands a protocol, for every implementation and every holder of the
+/// transport, or `None` without methods. `generics` are the parameters of the spec trait, from
 /// [`SpecContext::generics`](crate::spec::SpecContext::generics). Whatever the features of this crate
 /// are, there is a block.
 ///
@@ -68,7 +69,7 @@ fn client_methods(
     generics: &Generics,
     paths: &Paths,
 ) -> Option<TokenStream> {
-    let header = form.impl_header(client_ident, generics);
+    let header = form.impl_header(client_ident, generics, paths);
     let fns = methods
         .iter()
         .map(|method| client_method_tokens(method, form, paths));
@@ -126,4 +127,10 @@ pub fn client_method_bounds(m: &ClientMethod, paths: &Paths) -> TokenStream {
 /// The conventional client struct name for a service type, `{Type}Client`.
 pub fn client_ident(self_ident: &Ident) -> Ident {
     format_ident!("{}Client", self_ident)
+}
+
+/// The name of the client type of the spec `trait_ident` that has the implementation it calls as a
+/// parameter, `{Trait}ClientAt`. `{Trait}Client` is the one for the spec's own address.
+pub(crate) fn spec_client_ident(trait_ident: &Ident) -> Ident {
+    format_ident!("{}ClientAt", trait_ident)
 }

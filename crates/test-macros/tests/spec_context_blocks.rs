@@ -6,7 +6,7 @@ use upwell_test_macros::test_handlers;
 use upwell_test_utils::protocol::TestPeer;
 use upwell_test_utils::protocol::spec::{Inject, TestSpecCall, TestTransport, with_session};
 
-/// Two specs of the same name, and one with an associated type.
+/// Two specs whose traits have the same name, and one with an associated type.
 mod specs {
     /// The specs of a first module.
     pub mod first {
@@ -26,7 +26,7 @@ mod specs {
         use upwell_test_macros::test_spec;
 
         /// Answers with the peer of the call, as text.
-        #[test_spec]
+        #[test_spec(id = "text_peer_api")]
         pub trait PeerApi {
             /// The peer's id.
             #[op]

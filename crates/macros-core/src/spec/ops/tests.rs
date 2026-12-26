@@ -129,7 +129,8 @@ fn every_operation_has_a_documented_marker() {
             )
             .to_string(),
             quote!(
-                #[doc = " Stands for the spec where its descriptor is written, beside the trait."]
+                #[doc = " Stands for the spec: its descriptor is written on it, and it is the instance of the"]
+                #[doc = " client that calls the spec's own address."]
                 #[doc(hidden)]
                 pub struct __UpwellSpec;
             )
@@ -152,7 +153,8 @@ fn the_module_reads_the_descriptor_through_a_trait_implemented_beside_it() {
         #[cfg(test)]
         #[doc = " The operations of the spec `LedgerApi`."]
         mod ledger_api {
-            #[doc = " Stands for the spec where its descriptor is written, beside the trait."]
+            #[doc = " Stands for the spec: its descriptor is written on it, and it is the instance of the"]
+            #[doc = " client that calls the spec's own address."]
             #[doc(hidden)]
             pub(super) struct __UpwellSpec;
 

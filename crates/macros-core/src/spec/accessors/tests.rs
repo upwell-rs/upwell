@@ -7,16 +7,16 @@ fn surface(extended: Path) -> ClientSurface {
     ClientSurface::new(&[extended]).expect("the path names an accessor")
 }
 
-/// The accessor of the client of `extended` on `AdminApiClient`, as text.
+/// The accessor of the client of `extended` on `AdminApiClientAt`, as text.
 fn accessor_impls(extended: Path) -> String {
     generic_accessor_impls(extended, &Generics::default())
 }
 
-/// The accessor of the client of `extended` on `AdminApiClient`, whose trait has the parameters
+/// The accessor of the client of `extended` on `AdminApiClientAt`, whose trait has the parameters
 /// `generics`, as text.
 fn generic_accessor_impls(extended: Path, generics: &Generics) -> String {
     surface(extended)
-        .accessor_impls(&parse_quote!(AdminApiClient), generics, &Paths::upwell())
+        .accessor_impls(&parse_quote!(AdminApiClientAt), generics, &Paths::upwell())
         .expect("there is an accessor")
         .to_string()
 }
@@ -33,7 +33,7 @@ fn rejection(extends: &[Path]) -> String {
 fn an_accessor_borrows_the_transport_for_the_client_beside_the_written_path() {
     let expected = quote! {
         #[allow(dead_code)]
-        impl<__UpwellTransport> AdminApiClient<__UpwellTransport> {
+        impl<__UpwellInstance, __UpwellTransport> AdminApiClientAt<__UpwellInstance, __UpwellTransport> {
             #[doc = " The client of the extended spec `HealthApi`, over the same transport."]
             pub fn health_api(&self) -> super::health::HealthApiClient<__UpwellTransport, &__UpwellTransport> {
                 <super::health::HealthApiClient<__UpwellTransport, &__UpwellTransport> as ::upwell::spec::SpecClient<__UpwellTransport>>::over(&self.0)
@@ -41,7 +41,7 @@ fn an_accessor_borrows_the_transport_for_the_client_beside_the_written_path() {
         }
 
         #[allow(dead_code)]
-        impl<'__upwell_transport, __UpwellTransport> AdminApiClient<__UpwellTransport, &'__upwell_transport __UpwellTransport> {
+        impl<'__upwell_transport, __UpwellInstance, __UpwellTransport> AdminApiClientAt<__UpwellInstance, __UpwellTransport, &'__upwell_transport __UpwellTransport> {
             #[doc = " The client of the extended spec `HealthApi`, over the same transport."]
             pub fn health_api(&self) -> super::health::HealthApiClient<__UpwellTransport, &'__upwell_transport __UpwellTransport> {
                 <super::health::HealthApiClient<__UpwellTransport, &'__upwell_transport __UpwellTransport> as ::upwell::spec::SpecClient<__UpwellTransport>>::over(self.0)
@@ -78,14 +78,14 @@ fn the_accessors_of_a_generic_client_are_for_every_parameter() {
 
     for expected in [
         quote! {
-            impl<T: Clone, const N: usize, __UpwellTransport>
-                AdminApiClient<T, N, __UpwellTransport>
+            impl<T: Clone, const N: usize, __UpwellInstance, __UpwellTransport>
+                AdminApiClientAt<T, N, __UpwellInstance, __UpwellTransport>
             where
                 T: Send,
         },
         quote! {
-            impl<'__upwell_transport, T: Clone, const N: usize, __UpwellTransport>
-                AdminApiClient<T, N, __UpwellTransport, &'__upwell_transport __UpwellTransport>
+            impl<'__upwell_transport, T: Clone, const N: usize, __UpwellInstance, __UpwellTransport>
+                AdminApiClientAt<T, N, __UpwellInstance, __UpwellTransport, &'__upwell_transport __UpwellTransport>
             where
                 T: Send,
         },
@@ -104,7 +104,7 @@ fn a_client_without_extended_specs_has_no_accessors() {
     assert!(
         surface
             .accessor_impls(
-                &parse_quote!(AdminApiClient),
+                &parse_quote!(AdminApiClientAt),
                 &Generics::default(),
                 &Paths::upwell()
             )

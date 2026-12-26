@@ -83,7 +83,7 @@ fn both_halves_of_a_spec_are_gated_and_its_features_are_checked() {
             fn __upwell_call_record
         },
         quote!(#[deny(unexpected_cfgs)]),
-        quote!(#[cfg(feature = "client")] #[allow(deprecated)] #[allow(dead_code)] impl<__UpwellTransport> LedgerApiClient<__UpwellTransport>),
+        quote!(#[cfg(feature = "client")] #[allow(deprecated)] #[allow(dead_code)] impl<__UpwellInstance, __UpwellTransport> LedgerApiClientAt<__UpwellInstance, __UpwellTransport>),
         quote!(#[cfg(feature = "client")] #[allow(deprecated)] impl<__UpwellTransport> ::upwell::spec::CallableWith<__UpwellTransport>),
         quote!(#[doc(hidden)] const __UPWELL_SPEC),
         quote! {

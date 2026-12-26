@@ -16,6 +16,10 @@ mod tests;
 /// The client of a generic spec has the parameters of its trait first: `Crud<T>` generates
 /// `CrudClient<T, C, H = C>`.
 ///
+/// That client calls the implementation at the spec's own address. The one of an implementation with
+/// another address is `LedgerApiClientAt<I, C, H = C>` for a [`SpecInstance`](crate::SpecInstance)
+/// `I`.
+///
 /// `LedgerApiClient::new(transport)` gives a client that owns its transport.
 /// [`over`](Self::over) gives one that shares or borrows it:
 ///

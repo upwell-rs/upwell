@@ -1,0 +1,65 @@
+error[E0277]: `Arc<T>` is carried by the operation `share` of the spec `SharedApi`, so it must be `Send + 'static`
+ --> tests/ui/spec/parameter_not_sync.rs:7:17
+  |
+6 | #[test_spec]
+  | ------------ in this attribute macro expansion
+7 | trait SharedApi<T: Send + 'static> {
+  |                 ^ `Arc<T>` is not known to be `Send`
+  |
+  = help: the trait `_::__UpwellSendStatic` is not implemented for `Arc<T>`
+  = note: write bounds on the trait that make it so, usually `T: Send + 'static`, and `T: Sync` too for a value that is shared, as in an `Arc`
+note: required by a bound in `_::__UpwellCarries`
+ --> tests/ui/spec/parameter_not_sync.rs:6:1
+  |
+6 | #[test_spec]
+  | ^^^^^^^^^^^^ required by this bound in `__UpwellCarries`
+  = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider introducing a `where` clause, but there might be an alternative better way to express this requirement
+  |
+7 | trait SharedApi<T: Send + 'static> where Arc<T>: _::__UpwellSendStatic {
+  |                                    +++++++++++++++++++++++++++++++++++
+
+error[E0277]: `T` cannot be shared between threads safely
+ --> tests/ui/spec/parameter_not_sync.rs:6:1
+  |
+6 | #[test_spec]
+  | ^^^^^^^^^^^^ `T` cannot be shared between threads safely
+  |
+  = note: required for `Arc<T>` to implement `Send`
+  = note: required for `Arc<T>` to implement `MaybeSend`
+note: required by a bound in `unary`
+ --> $WORKSPACE/crates/client/src/capability.rs
+  |
+  | pub trait Unary: Transport {
+...
+  |     fn unary<B, Resp, E>(
+...
+  |         Resp: MaybeSend;
+  |               ^^^^^^^^^ required by this bound in `Unary::unary`
+  = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting type parameter `T` with trait `Sync`
+  |
+7 | trait SharedApi<T: Send + 'static + std::marker::Sync> {
+  |                                   +++++++++++++++++++
+
+error[E0277]: `T` cannot be shared between threads safely
+ --> tests/ui/spec/parameter_not_sync.rs:6:1
+  |
+6 | #[test_spec]
+  | ^^^^^^^^^^^^ `T` cannot be shared between threads safely
+  |
+  = note: required for `Arc<T>` to implement `Send`
+note: required by a bound in `TestMessage::answer`
+ --> $WORKSPACE/crates/test-utils/src/protocol/spec/message.rs
+  |
+  | impl TestMessage {
+...
+  |     pub fn answer<O, E>(result: Result<O, E>) -> TestAnswer
+  |     where
+  |         O: Send + 'static,
+  |            ^^^^ required by this bound in `TestMessage::answer`
+  = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting type parameter `T` with trait `Sync`
+  |
+7 | trait SharedApi<T: Send + 'static + std::marker::Sync> {
+  |                                   +++++++++++++++++++

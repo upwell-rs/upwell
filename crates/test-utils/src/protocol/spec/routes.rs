@@ -18,35 +18,19 @@ pub type TestRoutes<T> = &'static [TestOpRoute<T>];
 /// The route of one operation of a spec, for the implementation `T`.
 pub struct TestOpRoute<T> {
     name: &'static str,
-    path: &'static str,
     call: TestOpCall<T>,
 }
 
 impl<T> TestOpRoute<T> {
-    /// The route of the operation `name`, called through `call`. Clients call it at its name.
+    /// The route of the operation `name`, called through `call`. Clients call it at
+    /// `<address>.<name>`, with the address the implementation is registered under.
     pub const fn new(name: &'static str, call: TestOpCall<T>) -> Self {
-        Self {
-            name,
-            path: name,
-            call,
-        }
-    }
-
-    /// Sets the path clients call the operation at.
-    #[must_use]
-    pub const fn at(mut self, path: &'static str) -> Self {
-        self.path = path;
-        self
+        Self { name, call }
     }
 
     /// The operation's name.
     pub fn name(&self) -> &'static str {
         self.name
-    }
-
-    /// The path clients call the operation at.
-    pub fn path(&self) -> &'static str {
-        self.path
     }
 
     /// Calls the operation on `spec` with the tuple of its parameters in `input`, inside the

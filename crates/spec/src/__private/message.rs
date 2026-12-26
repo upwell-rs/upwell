@@ -4,7 +4,7 @@
 pub(super) const CAPACITY: usize = 512;
 
 /// Whether two strings are equal, in a constant.
-pub(super) const fn same(left: &str, right: &str) -> bool {
+pub(crate) const fn same(left: &str, right: &str) -> bool {
     let (left, right) = (left.as_bytes(), right.as_bytes());
     let mut index = 0;
 

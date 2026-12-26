@@ -50,13 +50,7 @@ fn a_marker_named_like_a_prelude_item_does_not_shadow_it() {
 
     assert_eq!(
         paths,
-        [
-            "PostApi.send",
-            "PostApi.ok",
-            "PostApi.some",
-            "PostApi.clone"
-        ]
-        .map(|path| Some(Ok(path)))
+        ["send", "ok", "some", "clone"].map(|path| Some(Ok(path)))
     );
 }
 

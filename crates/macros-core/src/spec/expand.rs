@@ -40,9 +40,16 @@ mod tests;
 /// what it holds is. A `#[deprecated]` attribute of an operation is repeated on its client method,
 /// and one of the trait on the client type.
 ///
+/// `<Trait>Client` is an alias of `<Trait>ClientAt<I, C>` for the implementation at the spec's own
+/// address, its id. `I` is the `SpecInstance` that says which implementation is called, so an
+/// implementation with an address of its own has a client through an instance that names it. The
+/// two are beside each other, and a crate that gives an instance a client imports the second.
+///
 /// For every spec `path::HealthApi` of `extends(..)`, the client has a method named by the last
 /// segment of the path in snake case, `health_api()`, that gives `path::HealthApiClient` over the
-/// same transport, borrowed. The client type is found by its name beside the written path, so a
+/// same transport, borrowed. It calls the extended spec at that spec's own address. A client of an
+/// extended implementation with another address is built with `over(client.transport())` on its own
+/// type. The client type is found by its name beside the written path, so a
 /// spec that is imported under another name needs its client imported under the matching one:
 /// `use path::{HealthApi as Probe, HealthApiClient as ProbeClient};` for `extends(Probe)`. The
 /// client type exists only with the `client` feature, so a crate that is also built without it
@@ -62,7 +69,9 @@ mod tests;
 /// of its operations may name. Everything beside the trait `Crud<T>` repeats them: the marker
 /// `crud::Create<T>`, its impls and the client `CrudClient<T, C>`. The descriptor `crud::SPEC` is
 /// one for all, since it describes the shape of the API. `extends(Crud<User>)` names the extended
-/// spec with its arguments, and the accessor `crud()` gives `CrudClient<User, C, &C>`.
+/// spec with its arguments, and the accessor `crud()` gives `CrudClient<User, C, &C>`. The
+/// implementations of `Crud<User>` and `Crud<Order>` have the same id, so on one server they need an
+/// address each.
 ///
 /// The macro adds no bound to a parameter. What an operation carries must be `Send + 'static` to
 /// travel, so the trait says so where a type of an operation depends on it: `Crud<T: Send +

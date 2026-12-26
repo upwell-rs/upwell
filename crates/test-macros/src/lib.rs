@@ -32,7 +32,8 @@ pub fn protocol_less_spec(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// Registers an `impl Spec for T` block with the test protocol, for a trait that `#[test_spec]`
-/// lowered. On an inherent block it does what `#[methods]` does.
+/// lowered. `id = ".."` gives the implementation an address of its own; without one it has the id of
+/// the spec. On an inherent block it does what `#[methods]` does.
 #[proc_macro_attribute]
 pub fn test_handlers(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::<MethodArgs<handlers::TestHandlers>, ItemImpl>(attr, item, |args, item| {

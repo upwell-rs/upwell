@@ -70,7 +70,9 @@ pub use upwell_di::{
 /// [`GENERATED`](catalog::GENERATED) says whether this build has them. An entry that
 /// [`register!`](catalog::register) adds exists in every build.
 /// [`missing_extended_impls`](catalog::missing_extended_impls) reads them to list the spec
-/// implementations whose type is not registered for a spec they extend.
+/// implementations whose type is not registered for a spec they extend, and
+/// [`duplicate_spec_impls`](catalog::duplicate_spec_impls) to list those of one spec that have the
+/// same address.
 ///
 /// ```
 /// use upwell::{UpwellDescriptor, catalog};
@@ -104,8 +106,9 @@ pub mod catalog {
     #[doc(inline)]
     pub use upwell_di::catalog::register;
     pub use upwell_di::catalog::{
-        CATALOG, Catalog, CatalogEntry, Contributor, DescriptorKind, ErasedDescriptor, GENERATED,
-        MissingExtendedImpl, entries, lookup, missing_extended_impls, of,
+        CATALOG, Catalog, CatalogEntry, Contributor, DescriptorKind, DuplicateSpecImpl,
+        ErasedDescriptor, GENERATED, MissingExtendedImpl, duplicate_spec_impls, entries, lookup,
+        missing_extended_impls, of,
     };
 }
 

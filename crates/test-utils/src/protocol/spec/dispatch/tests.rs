@@ -1,3 +1,5 @@
+use std::pin::Pin;
+
 use upwell_app::AppBuilder;
 use upwell_core::{Scope, TypeDescriptor};
 use upwell_di::{
@@ -64,14 +66,14 @@ async fn attempt<H: FromContainer + Send>(cx: &mut TestSpecCall) {
 }
 
 const FALLBACK_ROUTES: TestRoutes<Fallback> = &[
-    TestOpRoute::<Fallback>::new("Fallback.once", |_, cx, _| {
+    TestOpRoute::<Fallback>::new("once", |_, cx, _| {
         Box::pin(async move {
             attempt::<Arc<Broken>>(cx).await;
 
             Ok(TestMessage::answer(Ok::<u32, ()>(7)))
         })
     }),
-    TestOpRoute::<Fallback>::new("Fallback.twice", |_, cx, _| {
+    TestOpRoute::<Fallback>::new("twice", |_, cx, _| {
         Box::pin(async move {
             attempt::<Arc<Broken>>(cx).await;
             attempt::<Arc<Absent>>(cx).await;
@@ -84,7 +86,7 @@ const FALLBACK_ROUTES: TestRoutes<Fallback> = &[
 #[linkme::distributed_slice(SPEC_IMPLS)]
 #[linkme(crate = linkme)]
 #[allow(unsafe_code)]
-static FALLBACK: TestSpecImpl = TestSpecImpl::new::<Fallback>(&FALLBACK_ROUTES);
+static FALLBACK: TestSpecImpl = TestSpecImpl::new::<Fallback>(&FALLBACK_ROUTES, "fallback");
 
 /// Sends `request` to the operation at `path` of a served [`Adder`] with the offset 10.
 async fn dispatch(path: &str, request: TestMessage) -> Result<TestAnswer, TestDispatchError> {
@@ -110,7 +112,7 @@ async fn dispatch_to<T: Send + Sync + 'static>(
     let mut answer = None;
 
     with_registered_session("test-spec", register, async |session| {
-        let server = SpecServer::new(Arc::new(implementation), session);
+        let server = TestSpecServer::new(session).serve(Arc::new(implementation));
 
         answer = Some(server.dispatch(path, request).await);
     })
@@ -121,7 +123,7 @@ async fn dispatch_to<T: Send + Sync + 'static>(
 
 #[tokio::test]
 async fn a_call_reaches_the_operation_at_its_path() {
-    let answer = dispatch("Adder.add", TestMessage::new((1_u32, 2_u32)))
+    let answer = dispatch("adder.add", TestMessage::new((1_u32, 2_u32)))
         .await
         .expect("the operation is registered");
     let Ok(sum) = answer else {
@@ -133,21 +135,21 @@ async fn a_call_reaches_the_operation_at_its_path() {
 
 #[tokio::test]
 async fn a_call_to_an_unknown_path_names_the_path() {
-    let error = dispatch("Adder.subtract", TestMessage::new((1_u32, 2_u32)))
+    let error = dispatch("adder.subtract", TestMessage::new((1_u32, 2_u32)))
         .await
         .err()
         .expect("no operation is registered");
 
     assert_eq!(
         error.to_string(),
-        "no operation is registered at `Adder.subtract`"
+        "no operation is registered at `adder.subtract`"
     );
     assert!(error.source().is_none());
 }
 
 #[tokio::test]
 async fn a_request_that_does_not_fit_keeps_its_cause() {
-    let error = dispatch("Adder.add", TestMessage::new("one"))
+    let error = dispatch("adder.add", TestMessage::new("one"))
         .await
         .err()
         .expect("the request is no pair of numbers");
@@ -160,7 +162,7 @@ async fn a_request_that_does_not_fit_keeps_its_cause() {
 async fn a_call_whose_scope_does_not_open_keeps_its_cause() {
     let error = dispatch_in(
         |builder| builder.component_descriptor(&BROKEN),
-        "Adder.add",
+        "adder.add",
         TestMessage::new((1_u32, 2_u32)),
     )
     .await
@@ -176,7 +178,7 @@ async fn an_answer_after_a_context_parameter_did_not_resolve_is_dropped() {
     let answer = dispatch_to(
         Fallback,
         AppBuilder::auto_discover,
-        "Fallback.once",
+        "fallback.once",
         TestMessage::new(()),
     )
     .await;
@@ -189,7 +191,7 @@ async fn a_second_context_parameter_that_does_not_resolve_keeps_the_first_error(
     let answer = dispatch_to(
         Fallback,
         AppBuilder::auto_discover,
-        "Fallback.twice",
+        "fallback.twice",
         TestMessage::new(()),
     )
     .await;
@@ -200,4 +202,15 @@ async fn a_second_context_parameter_that_does_not_resolve_keeps_the_first_error(
 
     assert!(message.contains("Broken"), "{message}");
     assert!(!message.contains("Absent"), "{message}");
+}
+
+#[tokio::test]
+#[should_panic(expected = "Adder` is already served")]
+async fn a_server_refuses_a_type_that_it_serves_already() {
+    with_registered_session("test-spec", AppBuilder::auto_discover, async |session| {
+        let _ = TestSpecServer::new(session)
+            .serve(Arc::new(Adder(1)))
+            .serve(Arc::new(Adder(2)));
+    })
+    .await;
 }

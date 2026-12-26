@@ -11,7 +11,7 @@ help: the trait `_::__UpwellSendStatic` is not implemented for `Entry<K, V>`
    |
 10 | struct Entry<K, V>(K, V);
    | ^^^^^^^^^^^^^^^^^^
-   = note: write bounds on the trait that make it so, usually `K: Send + 'static`
+   = note: write bounds on the trait that make it so, usually `K: Send + 'static`, and `K: Sync` too for a value that is shared, as in an `Arc`
 note: required by a bound in `_::__UpwellCarries`
   --> tests/ui/spec/parameter_not_send_nested.rs:13:1
    |

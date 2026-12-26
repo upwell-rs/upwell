@@ -55,3 +55,50 @@ fn a_spec_is_identified_by_its_id_and_version() {
     assert_ne!(ledger, SpecDescriptor::new("ledger"));
     assert_ne!(ledger, SpecDescriptor::new("health").version("2"));
 }
+
+/// A spec that says everything its identity is made of.
+const BOOKS: SpecDescriptor = SpecDescriptor::new("ledger")
+    .name("LedgerApi")
+    .protocol("rpc")
+    .defined_in("books", "1.0.0");
+
+#[test]
+fn a_spec_of_another_version_of_its_crate_is_the_same_one_in_a_constant() {
+    const NEWER: SpecDescriptor = SpecDescriptor::new("ledger")
+        .name("LedgerApi")
+        .protocol("rpc")
+        .defined_in("books", "2.0.0");
+
+    const { assert!(NEWER.is_same_spec(&BOOKS)) }
+}
+
+#[test]
+fn every_part_of_the_identity_tells_specs_apart() {
+    let others = [
+        SpecDescriptor::new("journal")
+            .name("LedgerApi")
+            .protocol("rpc")
+            .defined_in("books", "1.0.0"),
+        SpecDescriptor::new("ledger")
+            .version("2")
+            .name("LedgerApi")
+            .protocol("rpc")
+            .defined_in("books", "1.0.0"),
+        SpecDescriptor::new("ledger")
+            .name("LedgerApi")
+            .protocol("http")
+            .defined_in("books", "1.0.0"),
+        SpecDescriptor::new("ledger")
+            .name("LedgerApi")
+            .protocol("rpc")
+            .defined_in("audit", "1.0.0"),
+        SpecDescriptor::new("ledger")
+            .name("AuditApi")
+            .protocol("rpc")
+            .defined_in("books", "1.0.0"),
+    ];
+
+    for other in others {
+        assert!(!BOOKS.is_same_spec(&other), "{other:?}");
+    }
+}
