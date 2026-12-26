@@ -5,8 +5,8 @@ use quote::{ToTokens, format_ident, quote};
 use syn::ext::IdentExt as _;
 use syn::parse::ParseStream;
 use syn::{
-    Expr, FnArg, Ident, ItemTrait, LitStr, Meta, PatType, Path, Signature, Token, TraitItemFn,
-    Type, parse_quote,
+    Expr, FnArg, Ident, ItemTrait, LitStr, Meta, PatType, Signature, Token, TraitItemFn, Type,
+    parse_quote,
 };
 use upwell_macros_core::attr::{output_type, result_type_args};
 use upwell_macros_core::client::{ClientMethod, spec_client_impl};
@@ -117,7 +117,7 @@ impl ParseSpecMethod for TestSpec {
         let input = carried.input();
         let path = self.path(ident, cx);
         let op = SpecOp::new(markers.shape, carried.op_types())
-            .with_op_impls(marker_impl(&path, &cx.marker_path(ident)?))
+            .with_op_impls(marker_impl(&path, ident, cx)?)
             .with_dispatch(dispatch.unwrap_or_default())
             .with_route(route(&method.sig, &carried, &path, cx));
         let Some(call) = markers.client else {
@@ -150,7 +150,7 @@ impl ParseSpecMethod for TestSpec {
             .map(client::tagged)
             .collect();
 
-        spec_client_impl(client_ident, &siblings, &cx.paths).unwrap_or_default()
+        spec_client_impl(client_ident, &siblings, cx.generics(), &cx.paths).unwrap_or_default()
     }
 }
 
@@ -166,20 +166,23 @@ impl TestSpec {
     }
 }
 
-/// The impl on the marker of the operation called at `path`. Its tokens use the prelude by bare
+/// The impl on the marker of the operation `op` called at `path`. Its tokens use the prelude by bare
 /// name, as those of a protocol may.
-fn marker_impl(path: &str, marker: &Path) -> TokenStream {
-    quote! {
+fn marker_impl(path: &str, op: &Ident, cx: &SpecContext) -> syn::Result<TokenStream> {
+    let marker = cx.marker_ty(op)?;
+    let (impl_generics, _, where_clause) = cx.generics().split_for_impl();
+
+    Ok(quote! {
         #[allow(dead_code)]
-        impl #marker {
+        impl #impl_generics #marker #where_clause {
             pub const PATH: &'static str = #path;
 
-            /// The path, as a lookup of a `T` that can be sent gives it.
-            pub fn path_for<T: Send>(_: &T) -> Option<Result<&'static str, String>> {
+            /// The path, as a lookup of a `Key` that can be sent gives it.
+            pub fn path_for<Key: Send>(_: &Key) -> Option<Result<&'static str, String>> {
                 Some(Ok(#path))
             }
         }
-    }
+    })
 }
 
 /// Strips the `#[audited]` attribute of `method` and returns the dispatch it stands for.
@@ -188,7 +191,7 @@ fn take_dispatch(method: &mut TraitItemFn, cx: &SpecContext) -> syn::Result<Opti
         return Ok(None);
     };
     let call = call_context_ident();
-    let trait_ident = &cx.trait_ident;
+    let spec_path = cx.trait_path();
     let ident = &method.sig.ident;
     let name = ident.unraw().to_string();
     let params: Vec<_> = method
@@ -207,7 +210,7 @@ fn take_dispatch(method: &mut TraitItemFn, cx: &SpecContext) -> syn::Result<Opti
         return Ok(Some(quote! {
             #call.audit(::std::format!("{}{:?}", #name, (#(&#params,)*))).await;
 
-            <Self as #trait_ident>::#ident(self #(, #params)*).await
+            <Self as #spec_path>::#ident(self #(, #params)*).await
         }));
     };
 
@@ -280,7 +283,7 @@ impl<'a> Carried<'a> {
 fn route(sig: &Signature, carried: &Carried<'_>, path: &str, cx: &SpecContext) -> TokenStream {
     let op_route = cx.paths.plugin("TestOpRoute");
     let message = cx.paths.plugin("TestMessage");
-    let trait_ident = &cx.trait_ident;
+    let spec_path = cx.trait_path();
     let name = sig.ident.unraw().to_string();
     let bridge = bridge_ident(&sig.ident);
     let Carried {
@@ -292,7 +295,7 @@ fn route(sig: &Signature, carried: &Carried<'_>, path: &str, cx: &SpecContext) -
     let args: Vec<_> = (0..params.len())
         .map(|index| format_ident!("arg{index}"))
         .collect();
-    let call = quote!(<Self as #trait_ident>::#bridge(spec, cx #(, #args)*).await);
+    let call = quote!(<Self as #spec_path>::#bridge(spec, cx #(, #args)*).await);
     let reply = if *fallible {
         call
     } else {

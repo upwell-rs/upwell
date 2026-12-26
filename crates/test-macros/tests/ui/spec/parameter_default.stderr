@@ -1,0 +1,11 @@
+error: a parameter of a spec trait cannot have a default, since the client has the transport's parameter after it
+ --> tests/ui/spec/parameter_default.rs:5:19
+  |
+5 | trait PageApi<T = u8, const N: usize = 4> {
+  |                   ^^
+
+error: a parameter of a spec trait cannot have a default, since the client has the transport's parameter after it
+ --> tests/ui/spec/parameter_default.rs:5:40
+  |
+5 | trait PageApi<T = u8, const N: usize = 4> {
+  |                                        ^

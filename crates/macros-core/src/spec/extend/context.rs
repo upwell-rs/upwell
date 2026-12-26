@@ -1,6 +1,6 @@
 //! What a protocol is told about the spec trait.
 
-use syn::{Ident, Path, parse_quote};
+use syn::{Generics, Ident, Path, Type, parse_quote};
 
 use crate::paths::Paths;
 use crate::spec::marker_ident;
@@ -23,6 +23,8 @@ pub struct SpecContext {
     pub module: Ident,
     /// The trait's `#[doc]` attributes.
     pub docs: Vec<syn::Attribute>,
+    /// See [`generics`](Self::generics).
+    generics: Generics,
 }
 
 impl SpecContext {
@@ -31,7 +33,7 @@ impl SpecContext {
     /// tests its
     /// [`ParseSpecMethod::parse_spec_method`](super::ParseSpecMethod::parse_spec_method).
     ///
-    /// There are no `#[doc]` attributes.
+    /// There are no `#[doc]` attributes and no generic parameters.
     #[must_use]
     pub fn new(trait_ident: Ident, paths: Paths, protocol: SpecProtocol, module: Ident) -> Self {
         Self {
@@ -40,6 +42,7 @@ impl SpecContext {
             protocol,
             module,
             docs: Vec::new(),
+            generics: Generics::default(),
         }
     }
 
@@ -50,9 +53,45 @@ impl SpecContext {
         self
     }
 
-    /// The path of the marker type of the operation `op`, such as `ledger_api::RecordTx`. It
-    /// resolves in all tokens a protocol hands to the expansion, which are emitted beside the
-    /// trait or inside it.
+    /// Sets the trait's generic parameters, as the items beside the trait repeat them.
+    #[must_use]
+    pub fn with_generics(mut self, generics: Generics) -> Self {
+        self.generics = generics;
+        self
+    }
+
+    /// The generic parameters of the trait with their bounds and the `where` clause, for an item
+    /// beside the trait, such as an impl on a marker. [`Generics::split_for_impl`] gives its parts:
+    ///
+    /// ```ignore
+    /// let marker = cx.marker_ty(op)?;
+    /// let (impl_generics, _, where_clause) = cx.generics().split_for_impl();
+    ///
+    /// quote!(impl #impl_generics Routed for #marker #where_clause {})
+    /// ```
+    ///
+    /// Every type parameter is `Send + 'static`, which the expansion adds to the trait too. A
+    /// bound or a predicate that names `Self` is left out, since there is no `Self` of the trait
+    /// there. They are empty for a trait that is not generic.
+    #[must_use]
+    pub fn generics(&self) -> &Generics {
+        &self.generics
+    }
+
+    /// The trait with its own parameters as arguments, such as `Crud<T>`, or its bare name if it is
+    /// not generic. Tokens inside the trait call an operation or a bridge as `<Self as Crud<T>>::..`.
+    #[must_use]
+    pub fn trait_path(&self) -> Path {
+        let trait_ident = &self.trait_ident;
+        let (_, ty_generics, _) = self.generics.split_for_impl();
+
+        parse_quote!(#trait_ident #ty_generics)
+    }
+
+    /// The marker type of the operation `op`, such as `ledger_api::RecordTx`, or `crud::Create<T>`
+    /// with the parameters of a generic trait as arguments. It resolves in all tokens a protocol
+    /// hands to the expansion, which are emitted beside the trait or inside it. Beside the trait the
+    /// parameters are those of an item with [`generics`](Self::generics).
     ///
     /// The marker is in no scope under its bare name, so that an operation named `send` does not
     /// hide `Send` from the protocol's tokens.
@@ -60,10 +99,15 @@ impl SpecContext {
     /// # Errors
     ///
     /// When the PascalCase form of the name is no identifier, as for `__` or `self_`.
-    pub fn marker_path(&self, op: &Ident) -> syn::Result<Path> {
-        let module = &self.module;
-        let marker = marker_ident(op)?;
+    pub fn marker_ty(&self, op: &Ident) -> syn::Result<Type> {
+        marker_ident(op).map(|marker| self.marker_named(&marker))
+    }
 
-        Ok(parse_quote!(#module::#marker))
+    /// The marker type with the name `marker`, as [`marker_ty`](Self::marker_ty) gives it.
+    pub(in crate::spec) fn marker_named(&self, marker: &Ident) -> Type {
+        let module = &self.module;
+        let (_, ty_generics, _) = self.generics.split_for_impl();
+
+        parse_quote!(#module::#marker #ty_generics)
     }
 }

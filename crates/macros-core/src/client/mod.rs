@@ -18,8 +18,8 @@ mod form;
 mod generate;
 mod method;
 
-pub(crate) use form::HOLDER_PARAM;
-pub use form::{ClientForm, transport_ident};
+pub use form::{ClientForm, spec_client_generics, transport_ident, transport_param};
+pub(crate) use form::{holder_param, with_holder, with_transport};
 pub use generate::{
     client_ident, client_method_bounds, client_method_tokens, generate_client, spec_client_impl,
 };

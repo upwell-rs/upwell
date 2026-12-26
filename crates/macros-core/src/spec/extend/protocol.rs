@@ -38,16 +38,17 @@ pub trait ParseSpecMethod: Default {
     /// [`attrs`](ClientMethod::attrs) hold the operations' docs, `#[cfg]` and `#[deprecated]`
     /// attributes, which an item for one method repeats. The crate roots are in [`SpecContext::paths`].
     ///
-    /// The client is `Client<C, __UpwellHolder = C>` and holds its transport `C` through
-    /// `__UpwellHolder`. Render extra methods with
+    /// The client is `Client<.., C, H = C>`, with the parameters of the trait first, and holds its
+    /// transport `C` through `H`. Render extra methods with
     /// [`spec_client_impl`](crate::client::spec_client_impl), which writes them for every holder,
-    /// so that they are also on the client an extending spec's accessor gives. Items of
-    /// `impl<C> Client<C>` are only on a client that owns its transport.
+    /// so that they are also on the client an extending spec's accessor gives. Items of an impl for
+    /// `Client<.., C>` are only on a client that owns its transport.
     ///
-    /// Items that need another form are written in
-    /// `impl<C, __UpwellHolder: ::core::borrow::Borrow<C>> Client<C, __UpwellHolder>` and reach the
-    /// transport through the client's `SpecClient` impl. Keep the parameter's name: a plain one
-    /// such as `H` hides an operation's type of that name.
+    /// Items that need another form are written in an `impl` with the parameters of
+    /// [`spec_client_generics`](crate::client::spec_client_generics) and reach the transport through
+    /// the client's `SpecClient` impl. There [`transport_param`](crate::client::transport_param)
+    /// names the transport's type. A plain name such as `C` or `H` would hide an operation's type
+    /// or a parameter of the trait.
     fn extra_client_tokens(
         &self,
         cx: &SpecContext,

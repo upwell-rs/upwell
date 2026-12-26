@@ -6,7 +6,7 @@ use syn::{Ident, Type};
 
 use crate::paths::Paths;
 
-use super::form::transport_ident;
+use super::form::{transport_ident, transport_param};
 
 /// Which client capability a method needs. It selects the call the method makes on the transport
 /// `C` and the `where C: ..` bound the method carries, so calling the method over a transport
@@ -70,10 +70,11 @@ pub struct ClientMethod {
     /// as `.map(#expr)` — for a protocol whose response needs a post-step the codec can't express.
     pub response_mapper: Option<TokenStream>,
 
-    /// **Override** — replaces the whole where-clause for this method (`C: ..`) when the standard
-    /// capability bound does not fit. HTTP server-streaming sets `C: HttpStreaming + Encodes<B>`,
-    /// since it calls an HTTP-specific capability rather than the agnostic one. `None` uses the
-    /// capability default (`C: <Cap> + Encodes<..> + Decodes<..>`).
+    /// **Override** — replaces the whole where-clause for this method when the standard capability
+    /// bound does not fit. It names the transport's type with
+    /// [`transport_param`](super::transport_param), written `C` below. HTTP server-streaming sets
+    /// `C: HttpStreaming + Encodes<B>`, since it calls an HTTP-specific capability rather than the
+    /// agnostic one. `None` uses the capability default (`C: <Cap> + Encodes<..> + Decodes<..>`).
     pub override_bounds: Option<TokenStream>,
     /// **Override** — replaces the method's return type. `None` uses the capability default.
     pub override_ret: Option<TokenStream>,
@@ -167,6 +168,7 @@ impl ClientMethod {
     /// capability requires `C: Transport`. The client so surfaces RPC's packed status or HTTP's
     /// `http::StatusCode` without naming either.
     pub(super) fn build(&self, paths: &Paths) -> MethodParts {
+        let c = transport_param();
         let client_error = paths.client("ClientError");
         let transport = paths.client("Transport");
         let stream_arg = paths.client("StreamArg");
@@ -181,7 +183,7 @@ impl ClientMethod {
         let resp_item = self.resp_item.as_ref().unwrap_or(response);
         let req_item = or_unit(self.req_item.as_ref());
         let err = self.error_ty.clone().unwrap_or_else(|| quote!(#raw));
-        let status = quote!(<C as #transport>::Status);
+        let status = quote!(<#c as #transport>::Status);
         let extra_params = params(&self.extra_args);
         let trailing_params = params(&self.trailing_args);
         let RequestParts { param, body_ty, .. } = self.request_parts();
@@ -203,7 +205,7 @@ impl ClientMethod {
                     quote!(&self #extra_params #param #trailing_params),
                     quote!(::core::result::Result<#resp_env, #client_error<#status, #err>>),
                     quote! {
-                        C: #unary<Request<#body_ty> = #req_env, Response<#response> = #resp_env>
+                        #c: #unary<Request<#body_ty> = #req_env, Response<#response> = #resp_env>
                             + #encodes<#body_ty>
                             + #decodes<#response>
                     },
@@ -214,28 +216,28 @@ impl ClientMethod {
                 quote!(&self #extra_params #param #trailing_params),
                 quote! {
                     ::core::result::Result<
-                        <C as #server_streaming>::Responses<#resp_item, #err>,
+                        <#c as #server_streaming>::Responses<#resp_item, #err>,
                         #client_error<#status, #err>,
                     >
                 },
-                quote!(C: #server_streaming + #encodes<#body_ty> + #decodes<#resp_item>),
+                quote!(#c: #server_streaming + #encodes<#body_ty> + #decodes<#resp_item>),
             ),
 
             Capability::ClientStreaming => (
                 stream_args,
                 quote!(::core::result::Result<#response, #client_error<#status, #err>>),
-                quote!(C: #client_streaming + #encodes<#req_item> + #decodes<#response>),
+                quote!(#c: #client_streaming + #encodes<#req_item> + #decodes<#response>),
             ),
 
             Capability::BidiStreaming => (
                 stream_args,
                 quote! {
                     ::core::result::Result<
-                        <C as #bidi_streaming>::Responses<#resp_item, #err>,
+                        <#c as #bidi_streaming>::Responses<#resp_item, #err>,
                         #client_error<#status, #err>,
                     >
                 },
-                quote!(C: #bidi_streaming + #encodes<#req_item> + #decodes<#resp_item>),
+                quote!(#c: #bidi_streaming + #encodes<#req_item> + #decodes<#resp_item>),
             ),
         };
 

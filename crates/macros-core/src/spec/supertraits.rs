@@ -1,7 +1,7 @@
 //! The supertraits of a spec: those every spec has, and those named by `extends(..)`.
 
 use quote::ToTokens as _;
-use syn::{ItemTrait, Path, TypeParamBound, parse_quote};
+use syn::{ItemTrait, Path, PathArguments, TypeParamBound, parse_quote};
 
 #[cfg(test)]
 mod tests;
@@ -51,4 +51,16 @@ pub(super) fn check_extends(extends: &[Path], item: &ItemTrait) -> syn::Result<(
 /// `path` as it is written in source, without the spaces of a token stream.
 pub(crate) fn path_text(path: &Path) -> String {
     path.to_token_stream().to_string().replace(' ', "")
+}
+
+/// `path` as a value or a `use` declaration can name it, without the generic arguments of its last
+/// segment.
+pub(crate) fn without_arguments(path: &Path) -> Path {
+    let mut path = path.clone();
+
+    if let Some(last) = path.segments.last_mut() {
+        last.arguments = PathArguments::None;
+    }
+
+    path
 }

@@ -54,19 +54,6 @@ fn the_errors_of_all_operations_are_reported_together() {
 }
 
 #[test]
-fn a_generic_trait_is_rejected() {
-    assert_eq!(
-        rejection(
-            quote!(),
-            parse_quote!(
-                trait LedgerApi<T> {}
-            )
-        ),
-        "a spec trait cannot be generic"
-    );
-}
-
-#[test]
 fn both_halves_of_a_spec_are_gated_and_its_features_are_checked() {
     let item = parse_quote!(
         trait LedgerApi {
@@ -96,8 +83,8 @@ fn both_halves_of_a_spec_are_gated_and_its_features_are_checked() {
             fn __upwell_call_record
         },
         quote!(#[deny(unexpected_cfgs)]),
-        quote!(#[cfg(feature = "client")] #[allow(deprecated)] #[allow(dead_code)] impl<C> LedgerApiClient<C>),
-        quote!(#[cfg(feature = "client")] #[allow(deprecated)] impl<C> ::upwell::spec::CallableWith<C>),
+        quote!(#[cfg(feature = "client")] #[allow(deprecated)] #[allow(dead_code)] impl<__UpwellTransport> LedgerApiClient<__UpwellTransport>),
+        quote!(#[cfg(feature = "client")] #[allow(deprecated)] impl<__UpwellTransport> ::upwell::spec::CallableWith<__UpwellTransport>),
         quote!(#[doc(hidden)] const __UPWELL_SPEC),
         quote! {
             #[doc(hidden)]

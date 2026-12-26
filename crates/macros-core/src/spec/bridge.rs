@@ -213,7 +213,7 @@ fn clear_parameter_attrs(sig: &mut Signature) {
 fn bridge_body(op: &ClaimedOp, cx: &SpecContext) -> syn::Result<Block> {
     let dispatch = &op.op.dispatch;
     let context = call_context_ident();
-    let trait_ident = &cx.trait_ident;
+    let spec = cx.trait_path();
     let ident = &op.sig.ident;
     let params = &op.lowered.params;
 
@@ -231,6 +231,6 @@ fn bridge_body(op: &ClaimedOp, cx: &SpecContext) -> syn::Result<Block> {
     Ok(parse_quote!({
         let _ = #context;
 
-        <Self as #trait_ident>::#ident(self #(, #params)*)
+        <Self as #spec>::#ident(self #(, #params)*)
     }))
 }

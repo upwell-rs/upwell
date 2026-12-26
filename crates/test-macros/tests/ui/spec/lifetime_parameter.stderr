@@ -1,0 +1,5 @@
+error: a spec trait cannot have lifetime parameters, since the types of its operations are `'static`
+ --> tests/ui/spec/lifetime_parameter.rs:5:15
+  |
+5 | trait NoteApi<'a, T> {
+  |               ^^

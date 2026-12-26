@@ -25,7 +25,8 @@ const GENERIC_OPERATION: &str = "an operation cannot have type or const paramete
 const IMPL_TRAIT_RETURN: &str = "an operation cannot return `impl Trait`";
 
 /// The diagnostic for `Self` in a parameter type or the return type of an operation.
-const SELF_TYPE: &str = "an operation's types are named outside the trait and cannot use `Self`";
+const SELF_TYPE: &str = "an operation's types are named outside the trait and cannot use `Self`; \
+                         use a type parameter of the trait instead";
 
 /// Lowers `method` from `async fn f(..) -> T` to `fn f(..) -> impl Future<Output = T> + Send`,
 /// keeping a default body, and returns the names of its parameters and `T`.

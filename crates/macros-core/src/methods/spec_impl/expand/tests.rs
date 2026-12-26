@@ -310,7 +310,8 @@ fn a_rejected_block_reports_everything_and_keeps_the_signatures_of_the_spec() {
     assert_rejected(
         expanded,
         &[
-            "a spec impl cannot be generic, since it is registered for one type",
+            "a spec impl cannot be generic, since it is registered for one type; write one impl \
+              for each type",
             "a context parameter must come after every parameter of the spec",
             "a spec impl holds only the methods of the spec; move the `#[hook]` method to an \
              inherent impl block",
@@ -329,7 +330,10 @@ fn a_generic_block_is_rejected() {
 
     assert_rejected(
         expanded,
-        &["a spec impl cannot be generic, since it is registered for one type"],
+        &[
+            "a spec impl cannot be generic, since it is registered for one type; write one impl \
+              for each type",
+        ],
         &item,
     );
 }

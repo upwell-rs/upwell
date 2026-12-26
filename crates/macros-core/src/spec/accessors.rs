@@ -1,12 +1,14 @@
 //! The accessors of a spec's client: one per spec named by `extends(..)`, which gives that spec's
 //! client over the same transport.
 
+use std::mem;
+
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::ext::IdentExt as _;
-use syn::{Ident, Path, PathArguments};
+use syn::{GenericArgument, GenericParam, Generics, Ident, Path, PathArguments, parse_quote};
 
-use crate::client::client_ident;
+use crate::client::{client_ident, transport_param, with_transport};
 use crate::paths::Paths;
 
 use super::names::snake_case_ident;
@@ -26,6 +28,8 @@ struct Accessor {
     spec: Ident,
     /// The path of the extended spec's client type, beside the spec.
     client: Path,
+    /// The arguments of the extended spec, which come first among those of its client.
+    arguments: Vec<GenericArgument>,
 }
 
 /// The methods a spec's client has apart from those of its operations: its constructor and an
@@ -83,34 +87,46 @@ impl ClientSurface {
     }
 
     /// The `impl` blocks with the accessors of the client `client_ident`, or `None` without any.
-    /// `paths` gives the `SpecClient` trait they build a client through.
+    /// `generics` are the parameters of the extending spec, and `paths` gives the `SpecClient` trait
+    /// they build a client through.
     ///
     /// One block is for a client that owns its transport and lends it, the other for a client
     /// that borrows it and hands that borrow on, so that what it returns can outlive it.
     pub(super) fn accessor_impls(
         &self,
         client_ident: &Ident,
+        generics: &Generics,
         paths: &Paths,
     ) -> Option<TokenStream> {
         let spec_client = paths.core("spec::SpecClient");
+        let transport = transport_param();
+        let owning = with_transport(generics);
+        let mut borrowing = owning.clone();
         let owned = self
             .accessors
             .iter()
-            .map(|accessor| accessor.method(&spec_client, &quote!(&C), &quote!(&self.0)));
-        let borrowed = self
-            .accessors
-            .iter()
-            .map(|accessor| accessor.method(&spec_client, &quote!(&'t C), &quote!(self.0)));
+            .map(|accessor| accessor.method(&spec_client, &quote!(&#transport), &quote!(&self.0)));
+        let borrowed = self.accessors.iter().map(|accessor| {
+            accessor.method(&spec_client, &quote!(&'t #transport), &quote!(self.0))
+        });
+
+        borrowing.params.insert(0, parse_quote!('t));
+
+        let arguments = generics.params.iter().filter_map(parameter_name);
+        let (owning_impl, owning_args, where_clause) = owning.split_for_impl();
+        let (borrowing_impl, _, _) = borrowing.split_for_impl();
 
         (!self.accessors.is_empty()).then(|| {
             quote! {
                 #[allow(dead_code)]
-                impl<C> #client_ident<C> {
+                impl #owning_impl #client_ident #owning_args #where_clause {
                     #(#owned)*
                 }
 
                 #[allow(dead_code)]
-                impl<'t, C> #client_ident<C, &'t C> {
+                impl #borrowing_impl #client_ident<
+                    #(#arguments,)* #transport, &'t #transport
+                > #where_clause {
                     #(#borrowed)*
                 }
             }
@@ -153,30 +169,28 @@ impl Accessor {
             )
         })?;
         let client_name = client_ident(&last.ident);
-        let spec = std::mem::replace(&mut last.ident, client_name);
-
-        last.arguments = PathArguments::None;
+        let spec = mem::replace(&mut last.ident, client_name);
+        let arguments = mem::replace(&mut last.arguments, PathArguments::None);
 
         Ok(Self {
             ident,
             spec,
             client,
+            arguments: client_arguments(arguments),
         })
     }
 
     /// The method, whose client holds the transport as the type `holder`, given by the expression
-    /// `transport`, and is built through the trait `spec_client`.
-    fn method(
-        &self,
-        spec_client: &Path,
-        holder: &TokenStream,
-        transport: &TokenStream,
-    ) -> TokenStream {
+    /// `held`, and is built through the trait `spec_client`.
+    fn method(&self, spec_client: &Path, holder: &TokenStream, held: &TokenStream) -> TokenStream {
         let Self {
             ident,
             spec,
             client,
+            arguments,
         } = self;
+        let transport = transport_param();
+        let client = quote!(#client<#(#arguments,)* #transport, #holder>);
         let doc = format!(
             " The client of the extended spec `{}`, over the same transport.",
             spec.unraw()
@@ -184,9 +198,37 @@ impl Accessor {
 
         quote! {
             #[doc = #doc]
-            pub fn #ident(&self) -> #client<C, #holder> {
-                <#client<C, #holder> as #spec_client<C>>::over(#transport)
+            pub fn #ident(&self) -> #client {
+                <#client as #spec_client<#transport>>::over(#held)
             }
         }
     }
+}
+
+/// The name of the type or const parameter `param`, which is also the argument that stands for it.
+fn parameter_name(param: &GenericParam) -> Option<&Ident> {
+    match param {
+        GenericParam::Type(param) => Some(&param.ident),
+        GenericParam::Const(param) => Some(&param.ident),
+        GenericParam::Lifetime(_) => None,
+    }
+}
+
+/// The arguments of a path of `extends(..)` that its client has too: all but the constraints on
+/// associated types, such as `Item = u8`.
+fn client_arguments(arguments: PathArguments) -> Vec<GenericArgument> {
+    let PathArguments::AngleBracketed(arguments) = arguments else {
+        return Vec::new();
+    };
+
+    arguments
+        .args
+        .into_iter()
+        .filter(|argument| {
+            matches!(
+                argument,
+                GenericArgument::Type(_) | GenericArgument::Const(_) | GenericArgument::Lifetime(_)
+            )
+        })
+        .collect()
 }

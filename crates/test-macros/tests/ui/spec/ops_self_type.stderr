@@ -1,10 +1,10 @@
-error: an operation's types are named outside the trait and cannot use `Self`
+error: an operation's types are named outside the trait and cannot use `Self`; use a type parameter of the trait instead
  --> tests/ui/spec/ops_self_type.rs:7:41
   |
 7 |     async fn merge(&self, other: u8) -> Self;
   |                                         ^^^^
 
-error: an operation's types are named outside the trait and cannot use `Self`
+error: an operation's types are named outside the trait and cannot use `Self`; use a type parameter of the trait instead
   --> tests/ui/spec/ops_self_type.rs:16:29
    |
 16 |     async fn list(&self) -> Self::Item;

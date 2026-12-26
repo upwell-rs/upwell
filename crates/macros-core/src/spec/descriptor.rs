@@ -9,6 +9,7 @@ use syn::{ItemTrait, LitStr, Path};
 use crate::paths::Paths;
 
 use super::operation::ClaimedOp;
+use super::supertraits::without_arguments;
 use super::{SpecArgs, SpecContext, SpecShape};
 
 #[cfg(test)]
@@ -73,7 +74,8 @@ pub(super) fn shape_path(shape: SpecShape, paths: &Paths) -> Path {
 ///
 /// The crate name and version are read from the environment of the crate that expands the
 /// expression, which is the spec crate. An extended spec is named by the hidden constant that
-/// has its trait's path, so the expression resolves only where the spec trait is written.
+/// has its trait's path, without the arguments of a generic one, so the expression resolves only
+/// where the spec trait is written.
 pub(super) fn descriptor(
     identity: &SpecIdentity,
     ops: &[ClaimedOp],
@@ -88,6 +90,7 @@ pub(super) fn descriptor(
         name,
         extends,
     } = identity;
+    let extends = extends.iter().map(without_arguments);
     let ops = ops.iter().map(|op| {
         let cfgs = &op.cfgs;
         let op_name = op.name();

@@ -1,6 +1,6 @@
 use proc_macro2::Span;
 use quote::ToTokens;
-use syn::{ItemImpl, TraitItemFn, parse_quote};
+use syn::{Generics, ItemImpl, TraitItemFn, parse_quote};
 
 use super::*;
 use crate::extend::NoExt;
@@ -97,23 +97,23 @@ fn a_client_wraps_a_transport_and_is_documented_and_deprecated_as_the_trait() {
         #[cfg(test)]
         #[cfg(feature = "client")]
         #[allow(deprecated)]
-        #[doc = " The client of the spec `LedgerApi`, over the transport `C`."]
+        #[doc = " The client of the spec `LedgerApi`, which calls its operations over a transport."]
         #[doc = ""]
         #[doc = " A ledger."]
         #[deprecated]
         #[allow(dead_code)]
-        pub(crate) struct LedgerApiClient<C, __UpwellHolder = C>(
+        pub(crate) struct LedgerApiClient<__UpwellTransport, __UpwellHolder = __UpwellTransport>(
             __UpwellHolder,
-            ::core::marker::PhantomData<fn() -> C>
+            ::core::marker::PhantomData<(fn() -> __UpwellTransport,)>
         );
 
         #[cfg(test)]
         #[cfg(feature = "client")]
         #[allow(deprecated)]
         #[allow(dead_code)]
-        impl<C> LedgerApiClient<C> {
+        impl<__UpwellTransport> LedgerApiClient<__UpwellTransport> {
             #[doc = " A client that calls the operations over `transport`."]
-            pub fn new(transport: C) -> Self {
+            pub fn new(transport: __UpwellTransport) -> Self {
                 Self(transport, ::core::marker::PhantomData)
             }
         }
@@ -121,8 +121,8 @@ fn a_client_wraps_a_transport_and_is_documented_and_deprecated_as_the_trait() {
         #[cfg(test)]
         #[cfg(feature = "client")]
         #[allow(deprecated)]
-        impl<C, __UpwellHolder: ::core::borrow::Borrow<C>> ::upwell::spec::SpecClient<C>
-            for LedgerApiClient<C, __UpwellHolder>
+        impl<__UpwellTransport, __UpwellHolder: ::core::borrow::Borrow<__UpwellTransport>> ::upwell::spec::SpecClient<__UpwellTransport>
+            for LedgerApiClient<__UpwellTransport, __UpwellHolder>
         {
             type Holder = __UpwellHolder;
 
@@ -130,16 +130,16 @@ fn a_client_wraps_a_transport_and_is_documented_and_deprecated_as_the_trait() {
                 Self(holder, ::core::marker::PhantomData)
             }
 
-            fn transport(&self) -> &C {
-                <__UpwellHolder as ::core::borrow::Borrow<C>>::borrow(&self.0)
+            fn transport(&self) -> &__UpwellTransport {
+                <__UpwellHolder as ::core::borrow::Borrow<__UpwellTransport>>::borrow(&self.0)
             }
         }
 
         #[cfg(test)]
         #[cfg(feature = "client")]
         #[allow(deprecated)]
-        impl<C, __UpwellHolder: ::core::clone::Clone> ::core::clone::Clone
-            for LedgerApiClient<C, __UpwellHolder>
+        impl<__UpwellTransport, __UpwellHolder: ::core::clone::Clone> ::core::clone::Clone
+            for LedgerApiClient<__UpwellTransport, __UpwellHolder>
         {
             fn clone(&self) -> Self {
                 Self(
@@ -163,10 +163,14 @@ fn the_methods_come_from_the_shared_assembly_with_the_operations_attributes() {
         ],
         ..record_client()
     };
-    let method_impl: ItemImpl =
-        spec_client_impl(&parse_quote!(LedgerApiClient), &[method], &Paths::upwell())
-            .and_then(|method_impl| syn::parse2(method_impl).ok())
-            .expect("there is a block of methods");
+    let method_impl: ItemImpl = spec_client_impl(
+        &parse_quote!(LedgerApiClient),
+        &[method],
+        &Generics::default(),
+        &Paths::upwell(),
+    )
+    .and_then(|method_impl| syn::parse2(method_impl).ok())
+    .expect("there is a block of methods");
     let client = ledger_client(&[conditional_record()], quote!()).expect("the client is emitted");
     let expected = text(&quote! {
         #[cfg(feature = "client")]
@@ -188,7 +192,11 @@ fn the_accessors_of_the_extended_specs_are_gated() {
         .to_string();
     let accessors: syn::File = ClientSurface::new(&extends)
         .expect("the path names an accessor")
-        .accessor_impls(&parse_quote!(LedgerApiClient), &Paths::upwell())
+        .accessor_impls(
+            &parse_quote!(LedgerApiClient),
+            &Generics::default(),
+            &Paths::upwell(),
+        )
         .and_then(|accessors| syn::parse2(accessors).ok())
         .expect("there are blocks of accessors");
     let blocks = accessors.items;
@@ -206,7 +214,7 @@ fn a_marker_is_callable_with_what_its_client_method_accepts() {
         #[cfg(feature = "client")]
         #[allow(deprecated)]
         #[cfg(unix)]
-        impl<C> ::upwell::spec::__private::Sealed<C> for ledger_api::Record
+        impl<__UpwellTransport> ::upwell::spec::__private::Sealed<__UpwellTransport> for ledger_api::Record
         where
             #bounds,
         {
@@ -215,7 +223,7 @@ fn a_marker_is_callable_with_what_its_client_method_accepts() {
         #[cfg(feature = "client")]
         #[allow(deprecated)]
         #[cfg(unix)]
-        impl<C> ::upwell::spec::CallableWith<C> for ledger_api::Record
+        impl<__UpwellTransport> ::upwell::spec::CallableWith<__UpwellTransport> for ledger_api::Record
         where
             #bounds,
         {
