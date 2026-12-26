@@ -1,0 +1,35 @@
+error: expected an optional visibility and the name of the client, such as `client = pub UserClient`
+  --> tests/ui/spec_impl/client_arguments.rs:13:17
+   |
+13 | #[test_handlers(client = pub)]
+   |                 ^^^^^^
+
+error: expected an optional visibility and the name of the client, such as `client = pub UserClient`
+  --> tests/ui/spec_impl/client_arguments.rs:23:26
+   |
+23 | #[test_handlers(client = "TextClient")]
+   |                          ^^^^^^^^^^^^
+
+error: expected an optional visibility and the name of the client, such as `client = pub UserClient`
+  --> tests/ui/spec_impl/client_arguments.rs:33:37
+   |
+33 | #[test_handlers(client = pub clients::PathedClient)]
+   |                                     ^
+
+error: duplicate `client` argument
+  --> tests/ui/spec_impl/client_arguments.rs:43:37
+   |
+43 | #[test_handlers(client = OneClient, client = TwoClient)]
+   |                                     ^^^^^^
+
+error: the client of an implementation is named outside the `impl` block and cannot use `Self`; write the type instead
+  --> tests/ui/spec_impl/client_arguments.rs:54:11
+   |
+54 | impl Same<Self> for Own {
+   |           ^^^^
+
+error: `client` names the client of a spec impl, and this block implements no spec
+  --> tests/ui/spec_impl/client_arguments.rs:63:26
+   |
+63 | #[test_handlers(client = InherentClient)]
+   |                          ^^^^^^^^^^^^^^

@@ -9,6 +9,7 @@ use crate::extend::ParseKeyed;
 use crate::paths::Paths;
 
 use super::descriptor::SpecIdentity;
+use super::features::SpecFeature;
 use super::operation::ClaimedOp;
 use super::ops::ModuleNames;
 use super::{ParseSpecMethod, SpecArgs, SpecContext};
@@ -27,6 +28,21 @@ mod tests;
 /// generic method or an associated function, and it has no marker type, bridge, route or client
 /// method.
 ///
+/// The rules of an operation come from the wire, and each breach is an error at the method:
+///
+/// - It is an `async fn` and not `unsafe` or `extern`: a call crosses a connection, which only a
+///   future can wait for, and a client has no contract but the types to uphold.
+/// - It takes `&self`: calls run at the same time and share one implementation.
+/// - It has no type or const parameters, `impl Trait` included, and no `where` clause: a call
+///   carries values and no types, so both sides must know the types beforehand. A parameter of the
+///   trait is fixed by each implementation and may be used instead.
+/// - Its parameters are written `name: Type`, since the generated items name them.
+/// - Its types borrow nothing and are `Send + 'static`: they are decoded from a message on another
+///   machine and move between threads there.
+/// - Its types do not use `Self`: a client has no implementing type.
+/// - Neither it nor a parameter has `cfg_attr`, and no parameter has `cfg`, since the generated items
+///   have to repeat the condition.
+///
 /// Beside the trait come the module named by `ops = ..`, or by the trait's name in snake case,
 /// with a marker type per operation that implements `Operation` and the spec's descriptor
 /// `SPEC`, and a hidden constant with the trait's name through which `extends(..)` of another
@@ -42,8 +58,10 @@ mod tests;
 ///
 /// `<Trait>Client` is an alias of `<Trait>ClientAt<I, C>` for the implementation at the spec's own
 /// address, its id. `I` is the `SpecInstance` that says which implementation is called, so an
-/// implementation with an address of its own has a client through an instance that names it. The
-/// two are beside each other, and a crate that gives an instance a client imports the second.
+/// implementation with an address of its own has a client through an instance that names it.
+/// `client = <vis> Name` at the `impl` block generates both the instance and an alias for it; see
+/// [`ParseSpecImpl`](crate::methods::ParseSpecImpl). A crate that cannot see the block writes them by
+/// hand and imports `<Trait>ClientAt`, which is beside the trait.
 ///
 /// For every spec `path::HealthApi` of `extends(..)`, the client has a method named by the last
 /// segment of the path in snake case, `health_api()`, that gives `path::HealthApiClient` over the
@@ -143,7 +161,11 @@ where
 
     let claimed = claim_methods(&mut args.ext, &mut item, &cx)?;
     let names = ModuleNames::new(&item, &claimed, &cx)?;
-    let feature_check = features::declaration_check(&item.ident, &names.spec_cfgs);
+    let feature_check = features::declaration_check(
+        &item.ident,
+        &[SpecFeature::Server, SpecFeature::Client],
+        &names.spec_cfgs,
+    );
     let checks = carried::checks(&claimed, &names.spec_cfgs, &cx);
     let module_items = ops::items(&item, &names, &identity, &claimed, &cx)?;
     let client_items = client::items(&item, &names, &identity.extends, &claimed, &args.ext, &cx)?;

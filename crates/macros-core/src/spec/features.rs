@@ -14,9 +14,10 @@ use syn::{Attribute, Expr, Ident, LitStr, parse_quote_spanned};
 #[cfg(test)]
 mod tests;
 
-/// A cargo feature every spec crate declares.
+/// A cargo feature every spec crate declares, and every crate that names the client of an
+/// implementation.
 #[derive(Clone, Copy)]
-pub(super) enum SpecFeature {
+pub(crate) enum SpecFeature {
     /// Compiles what an implementation is registered and called through.
     Server,
     /// Compiles the generated client.
@@ -36,7 +37,7 @@ impl SpecFeature {
     ///
     /// `span` is a place in the user's source, such as the trait's name. With the span of the
     /// macro, the compiler would advise about the macro crate instead of the spec crate.
-    pub(super) fn gate(self, span: Span) -> Attribute {
+    pub(crate) fn gate(self, span: Span) -> Attribute {
         let name = LitStr::new(self.name(), span);
 
         parse_quote_spanned!(span=> #[cfg(feature = #name)])
@@ -51,21 +52,24 @@ impl SpecFeature {
     }
 }
 
-/// An item that fails to compile, at the trait's name, for every spec feature the crate does not
-/// declare. It repeats `cfgs`, the trait's `#[cfg]` attributes.
-pub(super) fn declaration_check(trait_ident: &Ident, cfgs: &[Attribute]) -> TokenStream {
-    let span = trait_ident.span();
-    let server = SpecFeature::Server.gate(span);
-    let client = SpecFeature::Client.gate(span);
+/// An item that fails to compile, at the name `ident` in the user's source, for every feature of
+/// `features` the crate does not declare. It repeats `cfgs`, the `#[cfg]` attributes of the spec.
+pub(crate) fn declaration_check(
+    ident: &Ident,
+    features: &[SpecFeature],
+    cfgs: &[Attribute],
+) -> TokenStream {
+    let span = ident.span();
+    let gates = features.iter().map(|feature| feature.gate(span));
 
     quote_spanned! {span=>
         #(#cfgs)*
         #[deny(unexpected_cfgs)]
         const _: () = {
-            #server
-            const _: () = ();
-            #client
-            const _: () = ();
+            #(
+                #gates
+                const _: () = ();
+            )*
         };
     }
 }

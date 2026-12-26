@@ -2,6 +2,7 @@
 
 use proc_macro2::TokenStream;
 use quote::quote;
+use syn::{Attribute, parse_quote};
 
 /// Prefixes `#[cfg(not(target_family = "wasm"))]` to every top-level item in `tokens`, compiling
 /// the whole generated group only on non-wasm targets.
@@ -16,6 +17,11 @@ use quote::quote;
 /// sequence of items. Natively the predicate is always true, so the output is byte-identical to the
 /// input. An empty stream stays empty (no dangling attribute).
 pub fn native_only(tokens: TokenStream) -> TokenStream {
+    gate_items(tokens, &parse_quote!(#[cfg(not(target_family = "wasm"))]))
+}
+
+/// Prefixes the attribute `gate` to every top-level item in `tokens`. An empty stream stays empty.
+pub(crate) fn gate_items(tokens: TokenStream, gate: &Attribute) -> TokenStream {
     if tokens.is_empty() {
         return tokens;
     }
@@ -24,7 +30,7 @@ pub fn native_only(tokens: TokenStream) -> TokenStream {
         syn::parse2(tokens).expect("generated server code is a valid sequence of items");
     let items = file.items.into_iter().map(|item| {
         quote! {
-            #[cfg(not(target_family = "wasm"))]
+            #gate
             #item
         }
     });

@@ -231,9 +231,10 @@ impl Accessor {
     }
 }
 
-/// The arguments of a path of `extends(..)` that its client has too: all but the constraints on
+/// The arguments of the path of a spec, as `extends(..)` or an `impl` header writes it, that the
+/// spec's client has too: all but the constraints on
 /// associated types, such as `Item = u8`.
-fn client_arguments(arguments: PathArguments) -> Vec<GenericArgument> {
+pub(crate) fn client_arguments(arguments: PathArguments) -> Vec<GenericArgument> {
     let PathArguments::AngleBracketed(arguments) = arguments else {
         return Vec::new();
     };

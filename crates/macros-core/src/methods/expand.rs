@@ -32,7 +32,8 @@ struct Claims {
 ///
 /// A trait impl, `#[handlers] impl Spec for T`, goes through [`ParseSpecImpl`] instead: the block
 /// is emitted unchanged but for its methods with context parameters, and the implementation is
-/// registered with the protocol and in the descriptor catalog.
+/// registered with the protocol and in the descriptor catalog. Its client comes beside it, if
+/// `client = ..` names one.
 pub fn expand<Ext>(
     mut args: MethodArgs<Ext>,
     mut item: ItemImpl,
@@ -45,6 +46,13 @@ where
         let spec = spec.clone();
 
         return Ok(spec_impl::expand(args, &spec, item, paths));
+    }
+
+    if let Some(client) = &args.client {
+        return Err(syn::Error::new(
+            client.ident.span(),
+            "`client` names the client of a spec impl, and this block implements no spec",
+        ));
     }
 
     let self_ty = (*item.self_ty).clone();
