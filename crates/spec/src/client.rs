@@ -18,7 +18,7 @@ mod tests;
 ///
 /// That client calls the implementation at the spec's own address. The one of an implementation with
 /// another address is `LedgerApiClientAt<I, C, H = C>` for a [`SpecInstance`](crate::SpecInstance)
-/// `I`.
+/// `I`, which `client = ..` at the `impl` block gives a name of its own.
 ///
 /// `LedgerApiClient::new(transport)` gives a client that owns its transport.
 /// [`over`](Self::over) gives one that shares or borrows it:

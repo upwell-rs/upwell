@@ -22,6 +22,13 @@ mod tests;
 /// protocol, crate name and name. The error comes with code generation, so `cargo check` does not
 /// report it.
 ///
+/// The `impl` block's macro writes the instance and names the client with `client = ..`:
+///
+/// ```ignore
+/// #[handlers(id = "users", client = pub UsersClient)]
+/// impl Crud<User> for Users { .. }
+/// ```
+///
 /// A crate that cannot see the `impl` block names its client through an instance written by hand:
 ///
 /// ```ignore

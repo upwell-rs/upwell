@@ -8,6 +8,10 @@ mod tests;
 
 /// Describes that a type implements a service spec.
 ///
+/// An implementation is of one use of a spec, such as `Crud<User>`, and has the address its `impl`
+/// block gives with the key of its protocol, or the spec's id. A type may have several, for several
+/// specs or for several uses of a generic one, whose [`spec`](Self::spec) is then the same.
+///
 /// The impl-block macro of a protocol catalogues one per `impl Spec for T` block, with `T` as the
 /// subject, so [`catalog::lookup`](crate::catalog::lookup) gives the specs a type implements.
 #[derive(Clone, Copy, Debug)]
@@ -17,8 +21,8 @@ pub struct SpecImplDescriptor {
     pub spec: &'static SpecDescriptor,
     /// The type that implements it.
     pub subject: TypeDescriptor,
-    /// The address the implementation is registered under, which its protocol reads. The framework
-    /// does not interpret it.
+    /// The address the implementation is registered under, which its protocol and its generated
+    /// client read. The framework does not interpret it.
     pub address: &'static str,
     /// Where the `impl` block is written, when the registration recorded it.
     pub source: Option<ItemSource>,
