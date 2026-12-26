@@ -1,4 +1,4 @@
-//! The associated types of an operation's `Operation` impl, from the tokens a protocol handed in.
+//! The associated types of an operation's `Operation` impl, from the types a protocol handed in.
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::{ToTokens, quote_spanned};
@@ -13,19 +13,18 @@ mod tests;
 const BORROWED_TYPE: &str =
     "an operation's input, output and error types cannot borrow: `Operation` types are `'static`";
 
-/// `type <name> = <tokens>;`, with the span of the type, so the compiler's errors about the item,
+/// `type <name> = <ty>;`, with the span of the type, so the compiler's errors about the item,
 /// such as a private type in a public impl, point at the type.
 ///
 /// # Errors
 ///
-/// When `tokens` are not a type, or the type borrows.
-pub(super) fn associated_type(name: &str, tokens: &TokenStream) -> syn::Result<TokenStream> {
-    let mut ty: Type = syn::parse2(tokens.clone())?;
+/// When the type borrows.
+pub(super) fn associated_type(name: &str, ty: &Type) -> syn::Result<TokenStream> {
     let mut finder = BorrowFinder::default();
-    let span = first_ident_span(tokens.clone()).unwrap_or_else(|| ty.span());
+    let span = first_ident_span(ty.to_token_stream()).unwrap_or_else(|| ty.span());
     let name = Ident::new(name, span);
 
-    finder.visit_type_mut(&mut ty);
+    finder.visit_type_mut(&mut ty.clone());
 
     if let Some(error) = finder.error {
         return Err(error);

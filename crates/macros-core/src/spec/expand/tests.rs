@@ -1,26 +1,42 @@
 use quote::ToTokens;
+use syn::parse::ParseStream;
 use syn::{TraitItemFn, parse_quote};
 
 use super::*;
+use crate::attr::parse_value;
 use crate::extend::NoExt;
-use crate::spec::extend::tests::{record_client, rpc_protocol};
-use crate::spec::{SpecOp, SpecShape};
+use crate::spec::extend::tests::{record_client, rpc_protocol, unit_types};
+use crate::spec::{SpecOp, SpecProtocol, SpecShape};
 
 /// A protocol that claims the methods marked `#[op]`, and puts what it was told about the trait
-/// into the route.
+/// into the route. The codec is an argument of its own.
 #[derive(Default)]
 struct Marked {
     asked: usize,
+    codec: Option<syn::Path>,
+    spec: Option<syn::Ident>,
 }
 
 impl ToTokens for Marked {
     fn to_tokens(&self, _tokens: &mut TokenStream) {}
 }
 
-impl ParseKeyed for Marked {}
+impl ParseKeyed for Marked {
+    fn parse_keyed(&mut self, key: &syn::Ident, input: ParseStream) -> syn::Result<bool> {
+        if key != "default_codec" {
+            return Ok(false);
+        }
+
+        self.codec = Some(parse_value(input)?);
+
+        Ok(true)
+    }
+}
 
 impl ParseSpecMethod for Marked {
-    fn spec_context(&self, _item: &ItemTrait, _paths: &Paths) -> syn::Result<SpecProtocol> {
+    fn spec_context(&mut self, item: &ItemTrait, _paths: &Paths) -> syn::Result<SpecProtocol> {
+        self.spec = Some(item.ident.clone());
+
         Ok(rpc_protocol())
     }
 
@@ -31,16 +47,17 @@ impl ParseSpecMethod for Marked {
     ) -> syn::Result<Option<SpecOp>> {
         let before = method.attrs.len();
         let asked = self.asked;
-        let codec = &cx.default_codec;
+        let codec = &self.codec;
         let docs = &cx.docs;
-        let trait_ident = &cx.trait_ident;
+        let spec = &self.spec;
 
         method.attrs.retain(|attr| !attr.path().is_ident("op"));
         self.asked += 1;
 
         Ok((method.attrs.len() < before).then(|| {
-            SpecOp::new(record_client(), SpecShape::Unary)
-                .with_route(quote!(Route(#asked, stringify!(#trait_ident #codec #(#docs)*))))
+            SpecOp::new(SpecShape::Unary, unit_types())
+                .with_client(record_client())
+                .with_route(quote!(Route(#asked, stringify!(#spec #codec #(#docs)*))))
         }))
     }
 }
@@ -56,7 +73,7 @@ impl ToTokens for Reserved {
 impl ParseKeyed for Reserved {}
 
 impl ParseSpecMethod for Reserved {
-    fn spec_context(&self, _item: &ItemTrait, _paths: &Paths) -> syn::Result<SpecProtocol> {
+    fn spec_context(&mut self, _item: &ItemTrait, _paths: &Paths) -> syn::Result<SpecProtocol> {
         let mut protocol = rpc_protocol();
 
         protocol.registration_ident = parse_quote!(SPEC);

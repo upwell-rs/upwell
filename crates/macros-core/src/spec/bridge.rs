@@ -21,8 +21,16 @@ mod tests;
 /// The hidden constant that holds the spec's descriptor.
 pub(crate) const SPEC_CONST: &str = "__UPWELL_SPEC";
 
-/// The name of a call bridge's context parameter, which a protocol's dispatch tokens use.
+/// The name of a call bridge's context parameter, which no parameter of an operation can have.
 pub(super) const CALL_CONTEXT: &str = "cx";
+
+/// The name of the call context in a bridge, with the call-site span. A protocol names it so in
+/// the dispatch it hands to [`SpecOp::with_dispatch`](super::SpecOp::with_dispatch) and in the
+/// [`from_call`](crate::methods::ContextResolution::from_call) of a context parameter.
+#[must_use]
+pub fn call_context_ident() -> Ident {
+    Ident::new(CALL_CONTEXT, Span::call_site())
+}
 
 /// The name of the hidden call bridge of the operation `op`, `__upwell_call_<op>`, with the span
 /// of `op`. A protocol calls the bridge by this name in the route it hands to
@@ -37,7 +45,7 @@ pub fn bridge_ident(op: &Ident) -> Ident {
 /// Its `self` is generated like the body of the bridge: the user's `self` has the hygiene of the
 /// user's tokens, which differs when the method comes from a declarative macro.
 pub(crate) fn bridge_signature(mut sig: Signature, call_context: &Type) -> Signature {
-    let context = format_ident!("{CALL_CONTEXT}");
+    let context = call_context_ident();
 
     sig.ident = bridge_ident(&sig.ident);
 
@@ -184,7 +192,7 @@ fn clear_parameter_attrs(sig: &mut Signature) {
 /// same name.
 fn bridge_body(op: &ClaimedOp, cx: &SpecContext) -> syn::Result<Block> {
     let dispatch = &op.op.dispatch;
-    let context = format_ident!("{CALL_CONTEXT}");
+    let context = call_context_ident();
     let trait_ident = &cx.trait_ident;
     let ident = &op.sig.ident;
     let params = &op.lowered.params;

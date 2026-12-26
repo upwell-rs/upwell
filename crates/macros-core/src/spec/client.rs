@@ -30,8 +30,8 @@ use super::{ParseSpecMethod, SpecContext};
 mod tests;
 
 /// The client items emitted beside the spec trait `item`: the client type `<Trait>Client<C>` with
-/// a method per operation and an accessor per spec of `extends`, the protocol's own client items
-/// and a `CallableWith` impl per marker.
+/// a method per operation the protocol gave one and an accessor per spec of `extends`, the
+/// protocol's own client items and a `CallableWith` impl for the marker of each such operation.
 ///
 /// Every item repeats the trait's `#[cfg]` attributes and is compiled only with the `client`
 /// feature.
@@ -53,7 +53,7 @@ pub(super) fn items<Ext: ParseSpecMethod>(
     let surface = ClientSurface::new(extends)?;
     let methods = ops
         .iter()
-        .map(|op| client_method(op, &surface))
+        .filter_map(|op| client_method(op, &surface).transpose())
         .collect::<syn::Result<Vec<_>>>()?;
     let client = client_type(&ident, item, cx);
     let accessors = surface.accessor_impls(&ident);
@@ -64,11 +64,11 @@ pub(super) fn items<Ext: ParseSpecMethod>(
                 #method_impl
             }
         });
-    let extra = ext.extra_client_tokens(&ident, &methods, &cx.paths);
+    let extra = ext.extra_client_tokens(cx, &ident, &methods);
     let callable = ops
         .iter()
         .zip(&names.markers)
-        .map(|(op, marker)| callable_impl(op, marker, names.module, cx));
+        .filter_map(|(op, marker)| callable_impl(op, marker, cx));
     let gate = SpecFeature::Client.gate(item.ident.span());
 
     gated(
@@ -100,16 +100,18 @@ fn parse_items(input: ParseStream) -> syn::Result<Vec<Item>> {
     Ok(items)
 }
 
-/// The protocol's client method of `op`, with the operation's docs and `#[cfg]` attributes before
-/// the attributes the protocol gave it.
-fn client_method(op: &ClaimedOp, surface: &ClientSurface) -> syn::Result<ClientMethod> {
-    let mut method = op.op.client.clone();
+/// The protocol's client method of `op`, if it has one, with the operation's docs and `#[cfg]`
+/// attributes before the attributes the protocol gave it.
+fn client_method(op: &ClaimedOp, surface: &ClientSurface) -> syn::Result<Option<ClientMethod>> {
+    let Some(mut method) = op.op.client.clone() else {
+        return Ok(None);
+    };
     let inherited = op.docs.iter().chain(&op.cfgs).map(|a| a.to_token_stream());
 
     surface.check_operation(&op.sig.ident, &method.ident)?;
     method.attrs.splice(..0, inherited);
 
-    Ok(method)
+    Ok(Some(method))
 }
 
 /// The client type `ident` over a transport `C`, documented as the trait is, with its constructors
@@ -156,18 +158,21 @@ fn client_type(ident: &Ident, item: &ItemTrait, cx: &SpecContext) -> TokenStream
     }
 }
 
-/// The impl that says which transports can carry `op`: those its client method accepts.
-fn callable_impl(op: &ClaimedOp, marker: &Ident, module: &Ident, cx: &SpecContext) -> TokenStream {
+/// The impl that says which transports can carry `op`: those its client method accepts. There is
+/// none without a client method.
+fn callable_impl(op: &ClaimedOp, marker: &Ident, cx: &SpecContext) -> Option<TokenStream> {
+    let client = op.op.client.as_ref()?;
+    let module = &cx.module;
     let callable_with = cx.paths.core("spec::CallableWith");
-    let bounds = client_method_bounds(&op.op.client, &cx.paths);
+    let bounds = client_method_bounds(client, &cx.paths);
     let cfgs = &op.cfgs;
 
-    quote! {
+    Some(quote! {
         #(#cfgs)*
         impl<C> #callable_with<C> for #module::#marker
         where
             #bounds,
         {
         }
-    }
+    })
 }

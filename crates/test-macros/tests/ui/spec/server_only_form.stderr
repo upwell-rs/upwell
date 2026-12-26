@@ -1,0 +1,11 @@
+error: unexpected token in attribute
+ --> tests/ui/spec/server_only_form.rs:6:18
+  |
+6 |     #[server_only(false)]
+  |                  ^
+
+error: unexpected token in attribute
+  --> tests/ui/spec/server_only_form.rs:13:19
+   |
+13 |     #[server_only = "no"]
+   |                   ^

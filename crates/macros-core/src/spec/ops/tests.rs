@@ -5,15 +5,13 @@ use syn::{Item, ItemMod, Visibility, parse_quote};
 use super::*;
 use crate::extend::NoExt;
 use crate::spec::SpecArgs;
-use crate::spec::extend::tests::{claimed, ledger_context};
-use crate::spec::names::module_ident;
+use crate::spec::extend::tests::{claimed, ledger_context, ledger_types};
 
 /// The items emitted beside `item`, whose operations are `ops`, parsed.
 fn emitted(item: ItemTrait, ops: &[ClaimedOp]) -> syn::Result<syn::File> {
-    let module = module_ident(None, &item.ident)?;
     let identity = SpecIdentity::from_args(&mut SpecArgs::<NoExt>::default(), &item);
     let cx = ledger_context();
-    let names = ModuleNames::new(&item, &module, ops, &cx)?;
+    let names = ModuleNames::new(&item, ops, &cx)?;
     let tokens = items(&item, &names, &identity, ops, &cx)?;
 
     syn::parse2(tokens)
@@ -108,12 +106,14 @@ fn every_operation_has_a_documented_marker() {
         [
             quote!(
                 #[doc = " The `record_tx` operation of `LedgerApi`."]
+                #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
                 #[allow(dead_code)]
                 pub struct RecordTx;
             )
             .to_string(),
             quote!(
                 #[doc = " The `flush` operation of `LedgerApi`."]
+                #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
                 #[allow(dead_code)]
                 pub struct Flush;
             )
@@ -183,10 +183,9 @@ fn a_marker_implements_operation_with_the_protocols_types() {
         parse_quote!(
             async fn record(&self);
         ),
-        |op| {
-            op.with_input(quote!(RecordTx))
-                .with_output(quote!(Recorded))
-                .with_error(quote!(LedgerError))
+        |mut op| {
+            op.types = ledger_types();
+            op
         },
     )];
     let file = emitted(
@@ -204,6 +203,7 @@ fn a_marker_implements_operation_with_the_protocols_types() {
             impl ::upwell::spec::Operation for ledger_api::Record {
                 const NAME: &'static str = "record";
                 const SHAPE: ::upwell::spec::Shape = ::upwell::spec::Shape::Unary;
+                const SPEC: &'static ::upwell::spec::SpecDescriptor = &ledger_api::SPEC;
                 type Input = RecordTx;
                 type Output = Recorded;
                 type Error = LedgerError;
@@ -214,13 +214,17 @@ fn a_marker_implements_operation_with_the_protocols_types() {
 }
 
 #[test]
-fn the_protocols_impls_share_a_block_with_the_marker_and_the_conditions() {
+fn the_protocols_impls_share_a_block_with_the_conditions() {
     let ops = [claimed(
         parse_quote!(
             #[cfg(unix)]
             async fn record(&self);
         ),
-        |op| op.with_op_impls(quote!(impl Record {} impl Marked for Record {})),
+        |op| {
+            op.with_op_impls(
+                quote!(impl ledger_api::Record {} impl Marked for ledger_api::Record {}),
+            )
+        },
     )];
     let file = emitted(
         parse_quote!(
@@ -234,11 +238,8 @@ fn the_protocols_impls_share_a_block_with_the_marker_and_the_conditions() {
         #[cfg(test)]
         #[cfg(unix)]
         const _: () = {
-            #[allow(unused_imports)]
-            use ledger_api::Record;
-
-            impl Record {}
-            impl Marked for Record {}
+            impl ledger_api::Record {}
+            impl Marked for ledger_api::Record {}
         };
     };
     let text = file.to_token_stream().to_string();

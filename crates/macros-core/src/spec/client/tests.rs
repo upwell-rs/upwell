@@ -4,7 +4,7 @@ use syn::{ItemImpl, TraitItemFn, parse_quote};
 
 use super::*;
 use crate::paths::Paths;
-use crate::spec::extend::tests::{claimed, ledger_context, rpc_protocol};
+use crate::spec::extend::tests::{claimed, ledger_context, record_client, rpc_protocol};
 use crate::spec::{SpecOp, SpecProtocol};
 
 /// A protocol that adds the items it holds to the client.
@@ -12,7 +12,7 @@ use crate::spec::{SpecOp, SpecProtocol};
 struct Extra(TokenStream);
 
 impl ParseSpecMethod for Extra {
-    fn spec_context(&self, _item: &ItemTrait, _paths: &Paths) -> syn::Result<SpecProtocol> {
+    fn spec_context(&mut self, _item: &ItemTrait, _paths: &Paths) -> syn::Result<SpecProtocol> {
         Ok(rpc_protocol())
     }
 
@@ -26,9 +26,9 @@ impl ParseSpecMethod for Extra {
 
     fn extra_client_tokens(
         &self,
+        cx: &SpecContext,
         client_ident: &Ident,
         methods: &[ClientMethod],
-        _paths: &Paths,
     ) -> TokenStream {
         let extra = &self.0;
         let attrs = methods.iter().flat_map(|method| &method.attrs);
@@ -37,7 +37,9 @@ impl ParseSpecMethod for Extra {
             return TokenStream::new();
         }
 
-        quote!(#(#attrs)* impl #client_ident<Browser> {} #extra)
+        let marker = cx.paths.core("Browser");
+
+        quote!(#(#attrs)* impl #client_ident<#marker> {} #extra)
     }
 }
 
@@ -50,8 +52,7 @@ fn emitted(
     extra: TokenStream,
     cx: &SpecContext,
 ) -> syn::Result<TokenStream> {
-    let module = parse_quote!(ledger_api);
-    let names = ModuleNames::new(&item, &module, ops, cx)?;
+    let names = ModuleNames::new(&item, ops, cx)?;
 
     items(&item, &names, extends, ops, &Extra(extra), cx)
 }
@@ -134,7 +135,7 @@ fn a_client_wraps_a_transport_and_has_the_docs_of_the_trait() {
 fn the_methods_come_from_the_shared_assembly_with_the_operations_attributes() {
     let method = ClientMethod {
         attrs: vec![quote!(#[doc = " Records."]), quote!(#[cfg(unix)])],
-        ..conditional_record().op.client
+        ..record_client()
     };
     let method_impl: ItemImpl = client_methods(
         &parse_quote!(LedgerApiClient),
@@ -177,7 +178,7 @@ fn the_accessors_of_the_extended_specs_are_gated() {
 #[test]
 fn a_marker_is_callable_with_what_its_client_method_accepts() {
     let op = conditional_record();
-    let bounds = client_method_bounds(&op.op.client, &Paths::upwell());
+    let bounds = client_method_bounds(&record_client(), &Paths::upwell());
     let client = ledger_client(&[op], quote!()).expect("the client is emitted");
     let expected = text(&quote! {
         #[cfg(feature = "client")]
@@ -203,7 +204,7 @@ fn every_item_of_the_protocol_is_gated() {
         #[cfg(feature = "client")]
         #[doc = " Records."]
         #[cfg(unix)]
-        impl LedgerApiClient<Browser> {}
+        impl LedgerApiClient<::upwell::Browser> {}
 
         #[cfg(feature = "client")]
         struct Browser;
@@ -228,9 +229,11 @@ fn an_operation_cannot_take_the_name_of_a_client_method() {
             parse_quote!(
                 async fn #ident(&self);
             ),
-            |mut op| {
-                op.client.ident = ident;
-                op
+            |op| {
+                op.with_client(ClientMethod {
+                    ident,
+                    ..record_client()
+                })
             },
         );
         let error = ledger_client(&[op], quote!()).expect_err("the name is taken");
@@ -240,4 +243,21 @@ fn an_operation_cannot_take_the_name_of_a_client_method() {
             format!("the client of a spec has its own method `{name}`; rename the operation")
         );
     }
+}
+
+#[test]
+fn an_operation_without_a_client_method_adds_nothing_to_the_client() {
+    let op = claimed(
+        parse_quote!(
+            async fn transport(&self);
+        ),
+        |mut op| {
+            op.client = None;
+            op
+        },
+    );
+    let without = ledger_client(&[], quote!()).expect("the client is emitted");
+    let client = ledger_client(&[op], quote!()).expect("the name is free");
+
+    assert_eq!(client, without);
 }

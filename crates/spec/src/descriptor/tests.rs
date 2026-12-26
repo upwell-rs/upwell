@@ -46,3 +46,12 @@ fn new_fills_in_the_defaults() {
     assert!(spec.ops.is_empty());
     assert!(spec.extends.is_empty());
 }
+
+#[test]
+fn a_spec_is_identified_by_its_id_and_version() {
+    let ledger = SpecDescriptor::new("ledger").version("2");
+
+    assert_eq!(ledger, CHILD);
+    assert_ne!(ledger, SpecDescriptor::new("ledger"));
+    assert_ne!(ledger, SpecDescriptor::new("health").version("2"));
+}

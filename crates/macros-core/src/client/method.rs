@@ -20,7 +20,10 @@ pub enum Capability {
 /// A protocol's description ("hint") of one client method. The protocol fills it from its own
 /// signature analysis (which extractors mean a request body, a stream, an error type); the
 /// framework assembles the call signature, body and capability bound and emits the client.
+///
+/// Build it with [`ClientMethod::new`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ClientMethod {
     /// The generated method name.
     pub ident: Ident,

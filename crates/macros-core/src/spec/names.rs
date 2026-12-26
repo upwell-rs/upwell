@@ -23,8 +23,8 @@ pub(super) const DESCRIPTOR_HOLDER: &str = "__UpwellSpec";
 pub(super) const DESCRIPTOR_TRAIT: &str = "__UpwellDescribed";
 
 /// The name of the marker type of the operation `op`: its name in PascalCase, with the span of
-/// `op`. A protocol names the marker so in the tokens it hands to
-/// [`SpecOp::with_op_impls`](super::SpecOp::with_op_impls).
+/// `op`. A protocol names the marker in its tokens by its path,
+/// [`SpecContext::marker_path`](super::SpecContext::marker_path).
 ///
 /// # Errors
 ///

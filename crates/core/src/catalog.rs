@@ -13,7 +13,9 @@ use crate::source::ItemSource;
 use crate::types::{TypeDescriptor, type_id_of};
 
 /// The kind of a catalogued descriptor: the Rust type of the descriptor and a readable name.
+/// Build it with [`DescriptorKind::of`].
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct DescriptorKind {
     /// The name tooling shows for the kind.
     pub name: &'static str,

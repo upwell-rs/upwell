@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::{ToTokens, quote};
-use syn::{ItemTrait, TraitItemFn, parse_quote};
+use syn::{Ident, ItemTrait, TraitItemFn, parse_quote};
 
 use crate::client::Capability;
 pub(in crate::spec) use crate::client::tests::record_client;
@@ -9,7 +9,7 @@ use crate::paths::Paths;
 use crate::spec::lower;
 use crate::spec::operation::ClaimedOp;
 
-use super::{ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape};
+use super::{OpTypes, ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape};
 
 #[test]
 fn every_capability_maps_to_its_shape() {
@@ -47,16 +47,45 @@ pub(in crate::spec) fn rpc_protocol() -> SpecProtocol {
 
 /// The context of the spec trait `LedgerApi` of [`rpc_protocol`].
 pub(in crate::spec) fn ledger_context() -> SpecContext {
-    SpecContext::new(parse_quote!(LedgerApi), Paths::upwell(), rpc_protocol())
+    context_in(parse_quote!(ledger_api))
 }
 
-/// `method`, lowered and claimed as a unary operation described by `describe`.
+/// [`ledger_context`] of a spec whose markers are in `module`.
+fn context_in(module: Ident) -> SpecContext {
+    SpecContext::new(
+        parse_quote!(LedgerApi),
+        Paths::upwell(),
+        rpc_protocol(),
+        module,
+    )
+}
+
+/// The types of an operation that takes and gives nothing and cannot fail.
+pub(in crate::spec) fn unit_types() -> OpTypes {
+    OpTypes::new(
+        parse_quote!(()),
+        parse_quote!(()),
+        parse_quote!(::core::convert::Infallible),
+    )
+}
+
+/// The types of an operation of the ledger that records a transaction and can fail.
+pub(in crate::spec) fn ledger_types() -> OpTypes {
+    OpTypes::new(
+        parse_quote!(RecordTx),
+        parse_quote!(Recorded),
+        parse_quote!(LedgerError),
+    )
+}
+
+/// `method`, lowered and claimed as a unary operation with a client method and unit types, which
+/// `describe` completes.
 pub(in crate::spec) fn claimed(
     mut method: TraitItemFn,
     describe: impl FnOnce(SpecOp) -> SpecOp,
 ) -> ClaimedOp {
     let lowered = lower::lower_method(&mut method).expect("the method is an operation");
-    let op = SpecOp::new(record_client(), SpecShape::Unary);
+    let op = SpecOp::new(SpecShape::Unary, unit_types()).with_client(record_client());
 
     ClaimedOp::new(&method, lowered, describe(op))
 }
@@ -76,14 +105,14 @@ fn a_new_protocol_keeps_what_it_was_given() {
 }
 
 #[test]
-fn a_new_operation_has_unit_types_and_no_bodies() {
-    let op = SpecOp::new(record_client(), SpecShape::Unary);
+fn a_new_operation_has_its_types_and_neither_client_nor_bodies() {
+    let op = SpecOp::new(SpecShape::Message, ledger_types());
 
-    assert_eq!(op.client.path, "Ledger.record");
-    assert_eq!(op.shape, SpecShape::Unary);
-    assert_eq!(text(&op.input), text(&quote!(())));
-    assert_eq!(text(&op.output), text(&quote!(())));
-    assert_eq!(text(&op.error), text(&quote!(::core::convert::Infallible)));
+    assert!(op.client.is_none());
+    assert_eq!(op.shape, SpecShape::Message);
+    assert_eq!(text(&op.types.input), "RecordTx");
+    assert_eq!(text(&op.types.output), "Recorded");
+    assert_eq!(text(&op.types.error), "LedgerError");
     assert!(op.dispatch.is_empty());
     assert!(op.route.is_empty());
     assert!(op.op_impls.is_empty());
@@ -91,54 +120,47 @@ fn a_new_operation_has_unit_types_and_no_bodies() {
 
 #[test]
 fn every_operation_setter_sets_its_field() {
-    let op = SpecOp::new(record_client(), SpecShape::Unary)
-        .with_input(quote!(RecordTx))
-        .with_output(quote!(Recorded))
-        .with_error(quote!(LedgerError))
+    let op = SpecOp::new(SpecShape::Unary, unit_types())
+        .with_client(record_client())
         .with_dispatch(quote!(dispatch))
         .with_route(quote!(route))
         .with_op_impls(quote!(impls));
-    let fields: [&TokenStream; 6] = [
-        &op.input,
-        &op.output,
-        &op.error,
-        &op.dispatch,
-        &op.route,
-        &op.op_impls,
-    ];
+    let fields: [&TokenStream; 3] = [&op.dispatch, &op.route, &op.op_impls];
 
+    assert_eq!(
+        op.client.map(|client| client.path),
+        Some("Ledger.record".into())
+    );
     assert_eq!(
         fields.map(ToString::to_string),
-        [
-            "RecordTx",
-            "Recorded",
-            "LedgerError",
-            "dispatch",
-            "route",
-            "impls"
-        ]
+        ["dispatch", "route", "impls"]
     );
 }
 
 #[test]
-fn context_new_has_no_codec_and_no_docs() {
-    let context = SpecContext::new(parse_quote!(LedgerApi), Paths::upwell(), rpc_protocol());
+fn a_context_keeps_what_it_was_given() {
+    let context = context_in(parse_quote!(ledger_ops));
 
-    assert_eq!(context.trait_ident.to_string(), "LedgerApi");
-    assert!(context.default_codec.is_none());
-    assert!(context.docs.is_empty());
+    assert_eq!(context.trait_ident, "LedgerApi");
+    assert_eq!(context.module, "ledger_ops");
     assert_eq!(context.protocol.name.value(), "rpc");
+    assert!(context.docs.is_empty());
+    assert_eq!(
+        context
+            .with_docs(vec![parse_quote!(#[doc = "x"])])
+            .docs
+            .len(),
+        1
+    );
 }
 
 #[test]
-fn context_setters_keep_their_values() {
-    let context = SpecContext::new(parse_quote!(LedgerApi), Paths::upwell(), rpc_protocol())
-        .with_default_codec(parse_quote!(Json))
-        .with_docs(vec![parse_quote!(#[doc = "x"])]);
+fn a_marker_is_named_by_its_path_in_the_module() {
+    let context = context_in(parse_quote!(r#match));
+    let marker = context
+        .marker_path(&parse_quote!(r#move))
+        .expect("it names a marker");
 
-    assert_eq!(
-        context.default_codec.map(|codec| text(&codec)),
-        Some(text(&quote!(Json)))
-    );
-    assert_eq!(context.docs.len(), 1);
+    assert_eq!(text(&marker), text(&quote!(r#match::Move)));
+    assert!(context.marker_path(&parse_quote!(self_)).is_err());
 }

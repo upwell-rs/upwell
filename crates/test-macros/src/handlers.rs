@@ -11,7 +11,7 @@ use upwell_macros_core::methods::{
     ContextParam, ContextResolution, ParseSpecImpl, SpecImplProtocol,
 };
 use upwell_macros_core::paths::Paths;
-use upwell_macros_core::spec::registration_const_ident;
+use upwell_macros_core::spec::{call_context_ident, registration_const_ident};
 
 /// The test protocol's impl-block extension.
 ///
@@ -75,8 +75,9 @@ fn resolved_param(arg: PatType, injected: Option<&Type>, paths: &Paths) -> Conte
     let inject = paths.plugin("Inject");
     let current = paths.core("context::Current");
     let handle = injected.unwrap_or(&arg.ty);
+    let call = call_context_ident();
     let span = Span::call_site().located_at(handle.span());
-    let from_call = quote_spanned!(span=> cx.context::<#handle>().await);
+    let from_call = quote_spanned!(span=> #call.context::<#handle>().await);
     let from_ambient = quote_spanned!(span=> #current::<#handle>::new().get().await);
     let assertion = di::assert_parameters(&[handle], paths);
     let resolution = if injected.is_some() {

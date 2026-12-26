@@ -11,7 +11,7 @@ use crate::paths::Paths;
 use super::descriptor::SpecIdentity;
 use super::operation::ClaimedOp;
 use super::ops::ModuleNames;
-use super::{ParseSpecMethod, SpecArgs, SpecContext, SpecProtocol};
+use super::{ParseSpecMethod, SpecArgs, SpecContext};
 use super::{bridge, client, features, lower, names, ops, supertraits};
 
 #[cfg(test)]
@@ -29,9 +29,9 @@ mod tests;
 /// `SPEC`, and a hidden constant with the trait's name through which `extends(..)` of another
 /// spec reaches that descriptor.
 ///
-/// The client `<Trait>Client<C>` comes beside the trait too, with a method per operation and a
-/// `CallableWith` impl per marker. `C` is the transport. A second parameter, which defaults to `C`,
-/// is what the client holds it through.
+/// The client `<Trait>Client<C>` comes beside the trait too, with a method per operation that
+/// the protocol gave a client method and a `CallableWith` impl for its marker. `C` is the
+/// transport. A second parameter, which defaults to `C`, is what the client holds it through.
 ///
 /// For every spec `path::HealthApi` of `extends(..)`, the client has a method named by the last
 /// segment of the path in snake case, `health_api()`, that gives `path::HealthApiClient` over the
@@ -72,8 +72,10 @@ where
 {
     let protocol = args.ext.spec_context(&item, paths)?;
     let identity = SpecIdentity::from_args(&mut args, &item);
-    let cx = context(args.default_codec.take(), &item, paths, protocol);
     let module = names::module_ident(args.ops.take(), &item.ident)?;
+    let cx = SpecContext::new(item.ident.clone(), paths.clone(), protocol, module)
+        .with_docs(attrs_named(&item.attrs, "doc"));
+    let module = &cx.module;
     let descriptor = parse_quote!(&#module::SPEC);
 
     bridge::reject_reserved_registration(&cx.protocol)?;
@@ -81,7 +83,7 @@ where
     supertraits::check_extends(&identity.extends, &item)?;
 
     let claimed = claim_methods(&mut args.ext, &mut item, &cx)?;
-    let names = ModuleNames::new(&item, &module, &claimed, &cx)?;
+    let names = ModuleNames::new(&item, &claimed, &cx)?;
     let feature_check = features::declaration_check(&item.ident, &names.spec_cfgs);
     let module_items = ops::items(&item, &names, &identity, &claimed, &cx)?;
     let client_items = client::items(&item, &names, &identity.extends, &claimed, &args.ext, &cx)?;
@@ -90,22 +92,6 @@ where
     bridge::add_items(&mut item, descriptor, claimed, &cx)?;
 
     Ok(quote!(#item #feature_check #module_items #client_items))
-}
-
-/// What the protocol is told about the trait while it parses the methods.
-fn context(
-    default_codec: Option<syn::Path>,
-    item: &ItemTrait,
-    paths: &Paths,
-    protocol: SpecProtocol,
-) -> SpecContext {
-    let docs = attrs_named(&item.attrs, "doc");
-    let cx = SpecContext::new(item.ident.clone(), paths.clone(), protocol).with_docs(docs);
-
-    match default_codec {
-        Some(codec) => cx.with_default_codec(codec),
-        None => cx,
-    }
 }
 
 /// Rejects a generic spec trait: its operations are described by types outside the trait, which

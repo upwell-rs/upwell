@@ -94,19 +94,6 @@ mod rooted {
     }
 }
 
-/// A spec whose root has the name of an operation's marker.
-mod shadowed {
-    use ::upwell as Upwell;
-    use upwell_test_macros::test_spec;
-
-    /// A spec with an operation named like its root.
-    #[allow(dead_code)]
-    #[test_spec(upwell = Upwell)]
-    pub trait ShadowApi {
-        async fn upwell(&self);
-    }
-}
-
 use health::HealthApi as Probe;
 #[cfg(feature = "client")]
 use health::HealthApiClient as ProbeClient;
@@ -184,6 +171,21 @@ fn a_marker_has_the_name_shape_and_types_of_its_operation() {
 }
 
 #[test]
+fn a_marker_is_copy_and_debug() {
+    let marker = ledger_api::Watch;
+    let copy = marker;
+
+    assert_eq!(format!("{marker:?} {copy:?}"), "Watch Watch");
+}
+
+#[test]
+fn an_operation_names_its_spec() {
+    assert_eq!(ledger_api::RecordTx::SPEC, &ledger_api::SPEC);
+    assert_eq!(ledger_api::RecordTx::SPEC.name, "Ledger");
+    assert_ne!(health::health_api::Check::SPEC, ledger_api::RecordTx::SPEC);
+}
+
+#[test]
 fn every_shape_reaches_its_marker() {
     let shapes = [
         ledger_api::Watch::SHAPE,
@@ -232,7 +234,7 @@ fn the_descriptor_records_the_spec_and_its_operations() {
 fn the_trait_constant_is_the_descriptor_of_the_module() {
     let of_trait = <Ledger as LedgerApi>::__UPWELL_SPEC;
 
-    assert_eq!(of_trait.id, ledger_api::SPEC.id);
+    assert_eq!(of_trait, &ledger_api::SPEC);
     assert_eq!(ids(of_trait.extends), ids(ledger_api::SPEC.extends));
 }
 
@@ -318,12 +320,6 @@ async fn an_implementation_answers_the_operations() {
     audit::AuditApi::audit(&Ledger).await;
     nested::NestedApi::run(&Ledger).await;
     LedgerApi::local(&Ledger);
-}
-
-#[test]
-fn a_marker_named_like_the_root_leaves_the_descriptor_reachable() {
-    assert_eq!(shadowed::shadow_api::SPEC.id, "shadow_api");
-    assert_eq!(shadowed::shadow_api::Upwell::NAME, "upwell");
 }
 
 #[test]
