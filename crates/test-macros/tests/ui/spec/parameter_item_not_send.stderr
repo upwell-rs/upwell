@@ -1,0 +1,148 @@
+error[E0277]: `<T as HasId>::Id` is carried by the operation `id` of the spec `IdApi`, so it must be `Send + 'static`
+  --> tests/ui/spec/parameter_item_not_send.rs:11:13
+   |
+10 | #[test_spec]
+   | ------------ in this attribute macro expansion
+11 | trait IdApi<T: HasId + Send + 'static> {
+   |             ^ `<T as HasId>::Id` is not known to be `Send`
+   |
+   = help: the trait `_::__UpwellSendStatic` is not implemented for `<T as HasId>::Id`
+   = note: write `<T as HasId>::Id: Send + 'static` on the trait
+note: required by a bound in `_::__UpwellCarries`
+  --> tests/ui/spec/parameter_item_not_send.rs:10:1
+   |
+10 | #[test_spec]
+   | ^^^^^^^^^^^^ required by this bound in `__UpwellCarries`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `T` is carried by the operation `id` of the spec `LooseApi`, so it must be `Send + 'static`
+  --> tests/ui/spec/parameter_item_not_send.rs:18:16
+   |
+17 | #[test_spec]
+   | ------------ in this attribute macro expansion
+18 | trait LooseApi<T: HasId> {
+   |                ^ `T` is not known to be `Send`
+   |
+   = note: write `T: Send + 'static` on the trait
+note: required by a bound in `_::__UpwellCarries`
+  --> tests/ui/spec/parameter_item_not_send.rs:17:1
+   |
+17 | #[test_spec]
+   | ^^^^^^^^^^^^ required by this bound in `__UpwellCarries`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting type parameter `T` with trait `__UpwellSendStatic`
+   |
+18 | trait LooseApi<T: HasId + _::__UpwellSendStatic> {
+   |                         +++++++++++++++++++++++
+
+error[E0277]: `<T as HasId>::Id` is carried by the operation `id` of the spec `LooseApi`, so it must be `Send + 'static`
+  --> tests/ui/spec/parameter_item_not_send.rs:18:16
+   |
+17 | #[test_spec]
+   | ------------ in this attribute macro expansion
+18 | trait LooseApi<T: HasId> {
+   |                ^ `<T as HasId>::Id` is not known to be `Send`
+   |
+   = help: the trait `_::__UpwellSendStatic` is not implemented for `<T as HasId>::Id`
+   = note: write `<T as HasId>::Id: Send + 'static` on the trait
+note: required by a bound in `_::__UpwellCarries`
+  --> tests/ui/spec/parameter_item_not_send.rs:17:1
+   |
+17 | #[test_spec]
+   | ^^^^^^^^^^^^ required by this bound in `__UpwellCarries`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `<T as HasId>::Id: MaybeSend` is not satisfied
+  --> tests/ui/spec/parameter_item_not_send.rs:10:1
+   |
+10 | #[test_spec]
+   | ^^^^^^^^^^^^ the trait `Send` is not implemented for `<T as HasId>::Id`
+   |
+   = note: required for `<T as HasId>::Id` to implement `MaybeSend`
+note: required by a bound in `unary`
+  --> $WORKSPACE/crates/client/src/capability.rs
+   |
+   | pub trait Unary: Transport {
+...
+   |     fn unary<B, Resp, E>(
+...
+   |         Resp: MaybeSend;
+   |               ^^^^^^^^^ required by this bound in `Unary::unary`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `<T as HasId>::Id: MaybeSend` is not satisfied
+  --> tests/ui/spec/parameter_item_not_send.rs:17:1
+   |
+17 | #[test_spec]
+   | ^^^^^^^^^^^^ the trait `Send` is not implemented for `<T as HasId>::Id`
+   |
+   = note: required for `<T as HasId>::Id` to implement `MaybeSend`
+note: required by a bound in `unary`
+  --> $WORKSPACE/crates/client/src/capability.rs
+   |
+   | pub trait Unary: Transport {
+...
+   |     fn unary<B, Resp, E>(
+...
+   |         Resp: MaybeSend;
+   |               ^^^^^^^^^ required by this bound in `Unary::unary`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `T` cannot be sent between threads safely
+  --> tests/ui/spec/parameter_item_not_send.rs:17:1
+   |
+17 | #[test_spec]
+   | ^^^^^^^^^^^^ `T` cannot be sent between threads safely
+   |
+   = note: required because it appears within the type `(T,)`
+   = note: required for `(T,)` to implement `MaybeSend`
+note: required by a bound in `unary`
+  --> $WORKSPACE/crates/client/src/capability.rs
+   |
+   | pub trait Unary: Transport {
+...
+   |     fn unary<B, Resp, E>(
+...
+   |         B: MaybeSend,
+   |            ^^^^^^^^^ required by this bound in `Unary::unary`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting type parameter `T` with trait `Send`
+   |
+18 | trait LooseApi<T: HasId + std::marker::Send> {
+   |                         +++++++++++++++++++
+
+error[E0277]: `<T as HasId>::Id` cannot be sent between threads safely
+  --> tests/ui/spec/parameter_item_not_send.rs:10:1
+   |
+10 | #[test_spec]
+   | ^^^^^^^^^^^^ `<T as HasId>::Id` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `<T as HasId>::Id`
+note: required by a bound in `TestMessage::answer`
+  --> $WORKSPACE/crates/test-utils/src/protocol/spec/message.rs
+   |
+   | impl TestMessage {
+...
+   |     pub fn answer<O, E>(result: Result<O, E>) -> TestAnswer
+   |     where
+   |         O: Send + 'static,
+   |            ^^^^ required by this bound in `TestMessage::answer`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `<T as HasId>::Id` cannot be sent between threads safely
+  --> tests/ui/spec/parameter_item_not_send.rs:17:1
+   |
+17 | #[test_spec]
+   | ^^^^^^^^^^^^ `<T as HasId>::Id` cannot be sent between threads safely
+   |
+   = help: the trait `Send` is not implemented for `<T as HasId>::Id`
+note: required by a bound in `TestMessage::answer`
+  --> $WORKSPACE/crates/test-utils/src/protocol/spec/message.rs
+   |
+   | impl TestMessage {
+...
+   |     pub fn answer<O, E>(result: Result<O, E>) -> TestAnswer
+   |     where
+   |         O: Send + 'static,
+   |            ^^^^ required by this bound in `TestMessage::answer`
+   = note: this error originates in the attribute macro `test_spec` (in Nightly builds, run with -Z macro-backtrace for more info)

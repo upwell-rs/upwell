@@ -7,7 +7,7 @@ error[E0277]: `T` is carried by the operation `create` of the spec `Crud`, so it
   |            ^ `T` is not known to be `Send`
   |
   = note: write `T: Send + 'static` on the trait
-note: required by a bound in `__UpwellCarries`
+note: required by a bound in `_::__UpwellCarries`
  --> tests/ui/spec/parameter_unbounded.rs:4:1
   |
 4 | #[test_spec]

@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use proc_macro2::{Span, TokenStream};
 use quote::{ToTokens, format_ident, quote, quote_spanned};
 use syn::ext::IdentExt as _;
-use syn::{Attribute, Generics, Ident, Type, parse_quote};
+use syn::{Attribute, Generics, Ident, Type, TypeParam, parse_quote};
 
 use crate::source::respan;
 
@@ -76,13 +76,42 @@ pub(super) fn checks(ops: &[ClaimedOp], spec_cfgs: &[Attribute], cx: &SpecContex
                 .map(move |ty| Carried { op, ty })
         })
         .collect();
-    let checks = cx.generics().type_params().flat_map(|param| {
-        to_check(&carried, &param.ident)
-            .into_iter()
-            .map(|carried| check(carried, &param.ident, spec_cfgs, cx))
-    });
+    let checks = cx
+        .generics()
+        .type_params()
+        .map(|param| param_checks(&carried, &param.ident, spec_cfgs, cx));
 
     quote!(#(#checks)*)
+}
+
+/// The checks of the types of `carried` that name the parameter `param`, each once.
+///
+/// When an operation without a condition carries the parameter itself, that is checked first, and
+/// the other types are checked as if it held, so that one forgotten bound is one error.
+fn param_checks(
+    carried: &[Carried<'_>],
+    param: &Ident,
+    spec_cfgs: &[Attribute],
+    cx: &SpecContext,
+) -> TokenStream {
+    let mut seen = HashSet::new();
+    let generics = others_can_travel(cx.generics(), param);
+    let itself = carried
+        .iter()
+        .find(|carried| carried.is(param) && carried.op.cfgs.is_empty());
+    let assumed = match itself {
+        Some(_) => all_can_travel(generics.clone()),
+        None => generics.clone(),
+    };
+    let first = itself.map(|carried| check(carried, param, &generics, spec_cfgs, cx));
+    let others = carried
+        .iter()
+        .filter(|carried| itself.is_none() || !carried.is(param))
+        .filter(|carried| names(carried.ty.to_token_stream(), param))
+        .filter(|carried| seen.insert(carried.key()))
+        .map(|carried| check(carried, param, &assumed, spec_cfgs, cx));
+
+    quote!(#first #(#others)*)
 }
 
 /// The types that `ty` is made of, without the tuples and arrays, which can travel exactly when
@@ -97,27 +126,8 @@ fn parts(ty: &Type) -> Vec<&Type> {
     }
 }
 
-/// The types of `carried` to check for the parameter `param`: each that names it, once. When an
-/// operation without a condition carries the parameter itself, that alone is checked, so that one
-/// forgotten bound is one error.
-fn to_check<'a>(carried: &'a [Carried<'a>], param: &Ident) -> Vec<&'a Carried<'a>> {
-    let mut seen = HashSet::new();
-    let itself = carried
-        .iter()
-        .find(|carried| carried.is(param) && carried.op.cfgs.is_empty());
-
-    if let Some(itself) = itself {
-        return vec![itself];
-    }
-
-    carried
-        .iter()
-        .filter(|carried| names(carried.ty.to_token_stream(), param))
-        .filter(|carried| seen.insert(carried.key()))
-        .collect()
-}
-
-/// The check that the type `carried` can travel, reported at the parameter `param`.
+/// The check that the type `carried` can travel, reported at the parameter `param`, for the
+/// parameters `generics` of the trait with what the check takes for granted.
 ///
 /// The hidden trait holds for every `Send + 'static` type, and `do_not_recommend` keeps the compiler
 /// from looking through that impl, so it reports the message of the trait and not that of `Send`. Its
@@ -127,6 +137,7 @@ fn to_check<'a>(carried: &'a [Carried<'a>], param: &Ident) -> Vec<&'a Carried<'a
 fn check(
     carried: &Carried<'_>,
     param: &Ident,
+    generics: &Generics,
     spec_cfgs: &[Attribute],
     cx: &SpecContext,
 ) -> TokenStream {
@@ -141,15 +152,17 @@ fn check(
     let note = if carried.is(param) || carried.is_item_of(param) {
         "write `{Self}: Send + 'static` on the trait".to_owned()
     } else {
-        format!("write bounds on the trait that make it so, usually `{param}: Send + 'static`")
+        format!(
+            "write bounds on the trait that make it so, usually `{param}: Send + 'static`, and \
+             `{param}: Sync` too for a value that is shared, as in an `Arc`"
+        )
     };
     let bound = format_ident!("__UpwellSendStatic");
     let holder = format_ident!("__UpwellCarries");
     let value = format_ident!("__UpwellValue");
-    let generics = others_can_travel(cx.generics(), param);
     let (impl_generics, _, where_clause) = generics.split_for_impl();
     let argument = respan(quote!(_: #holder<#ty>), param.span());
-    let signature = signature(&generics, &argument);
+    let signature = signature(generics, &argument);
 
     quote! {
         #(#cfgs)*
@@ -184,13 +197,25 @@ fn others_can_travel(generics: &Generics, param: &Ident) -> Generics {
         if declared.ident == *param {
             declared.ident.set_span(Span::call_site());
         } else {
-            declared.colon_token.get_or_insert_default();
-            declared.bounds.push(parse_quote!(::core::marker::Send));
-            declared.bounds.push(parse_quote!('static));
+            can_travel(declared);
         }
     }
 
     generics
+}
+
+/// `generics` where every type parameter is `Send + 'static`.
+fn all_can_travel(mut generics: Generics) -> Generics {
+    generics.type_params_mut().for_each(can_travel);
+
+    generics
+}
+
+/// Gives the parameter `param` the bounds `Send + 'static`.
+fn can_travel(param: &mut TypeParam) {
+    param.colon_token.get_or_insert_default();
+    param.bounds.push(parse_quote!(::core::marker::Send));
+    param.bounds.push(parse_quote!('static));
 }
 
 /// The parameters of the check, `argument`, in parentheses that stand where the parameters of the
