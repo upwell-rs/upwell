@@ -4,9 +4,7 @@ use std::path::Path;
 use std::process::Command;
 
 use tempfile::TempDir;
-use upwell_contract::{
-    MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, Marker, MarkerTypes, Operation, Output, Service,
-};
+use upwell_contract::{MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, Marker, MarkerTypes, TypePath};
 
 /// Types in private modules, with public re-exports, in a crate named `http`.
 const TYPES: &str = "
@@ -108,27 +106,10 @@ fn the_compiler_names_types_by_their_public_path() {
 
     let output = std::fs::read_to_string(directory.path().join("app.mir")).expect("the output");
     let types = MarkerTypes::read(&output, "app").expect("readable types");
-    let service = Service {
-        protocol: "http".to_owned(),
-        name: "Orders".to_owned(),
-        attributes: Default::default(),
-        operations: (0..CASES.len())
-            .map(|index| Operation {
-                name: index.to_string(),
-                attributes: Default::default(),
-                inputs: Vec::new(),
-                output: Output {
-                    ty: marker(index),
-                    stream: false,
-                },
-                errors: Vec::new(),
-            })
-            .collect(),
-    }
-    .resolve(&types)
-    .expect("every marker was compiled");
 
-    for (operation, (written, expected)) in service.operations.iter().zip(CASES) {
-        assert_eq!(operation.output.ty.as_str(), *expected, "for `{written}`");
+    for (index, (written, expected)) in CASES.iter().enumerate() {
+        let ty = types.get("orders", &marker(index));
+
+        assert_eq!(ty.map(TypePath::as_str), Ok(*expected), "for `{written}`");
     }
 }

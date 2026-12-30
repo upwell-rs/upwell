@@ -1,13 +1,13 @@
 # upwell-contract
 
-> The file that describes an app's operations, so that a client can be generated without the app.
+> The file that describes a service, so that a client can be generated without the app.
 
 Part of the [Upwell](../../README.md) framework.
 
 ## Role
 
-A contract lists the services of an app: their operations, the types a caller sends and receives,
-and the errors each protocol knows about. Every type has the path a client can import it by, such as
+A contract describes one service, such as an HTTP controller: its operations, the types a caller
+sends and receives, and its errors. Every type has the path a client can import it by, such as
 `::shop_types::Order`. If a client cannot reach a type, using it is an ordinary Rust error there.
 
 The paths come from the compiler, so nothing reads Rust source or repeats the rules of imports,
@@ -17,19 +17,65 @@ record. The crate documentation describes the steps.
 
 ## Usage
 
-Applications do not use it directly. Tools read a file with `Contract::from_json`.
+Applications do not use it directly. A protocol defines its own part of the file as Rust types:
+
+```rust
+use serde::{Deserialize, Serialize};
+use upwell_contract::{Contract, Protocol};
+
+/// The HTTP protocol.
+#[derive(Clone, Debug, PartialEq)]
+struct Http;
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+struct Controller {
+    path: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+struct Route {
+    method: String,
+    path: String,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Source {
+    Path,
+    Query,
+    Json,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+struct Status(u16);
+
+impl Protocol for Http {
+    type Service = Controller;
+    type Operation = Route;
+    type Input = Source;
+    type Output = Status;
+    type Error = Status;
+
+    const NAME: &'static str = "http";
+    const VERSION: semver::Version = semver::Version::new(1, 0, 0);
+}
+
+fn read(json: &str) -> Result<Contract<Http>, upwell_contract::ContractError> {
+    Contract::from_json(json)
+}
+```
 
 ## Internal role
 
-Protocols own the meaning of `attributes`, input sources and error codes. The contract carries them
-without reading them.
+The crate reads and writes the shared part of a contract. `RawContract` handles the file of any
+protocol: it fills in the type paths and copies the protocol's own part unchanged.
 
 Printing the paths needs two unstable compiler options, so the extra compiler run sets
 `RUSTC_BOOTSTRAP=1` on a stable toolchain, as `cargo expand` does. The app's own build does not.
 
-The schema has its own version, independent of the package version: the minor rises for additions
-older readers can ignore and the major for breaking changes. A reader accepts its own major version
-only.
+The shared part and each protocol's part have their own versions, independent of the package
+version. The minor rises for additions older readers can ignore and the major for breaking changes.
+A reader accepts its own major versions only.
 
 ## Limits
 

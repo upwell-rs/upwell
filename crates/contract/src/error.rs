@@ -22,6 +22,33 @@ pub enum ContractError {
         required: VersionReq,
     },
 
+    /// The file belongs to another protocol.
+    #[error("the contract is for `{actual}`, not `{expected}`")]
+    OtherProtocol {
+        /// Protocol of the file.
+        actual: String,
+        /// Protocol that was asked for.
+        expected: &'static str,
+    },
+
+    /// The protocol's own part was written for another major version.
+    #[error("the contract has version {actual} of `{protocol}`, but {required} is needed")]
+    IncompatibleProtocol {
+        /// Protocol of the file.
+        protocol: String,
+        /// Version of its part.
+        actual: Version,
+        /// Versions that can be read.
+        required: VersionReq,
+    },
+
+    /// A name cannot be used as a file name.
+    #[error("`{name}` cannot name a contract; use ASCII letters, digits, `_` and `-`")]
+    InvalidName {
+        /// Name of the protocol or service.
+        name: String,
+    },
+
     /// Two operations of one service share a name.
     #[error("the {protocol} service `{service}` has two operations named `{operation}`")]
     DuplicateOperation {
@@ -32,6 +59,10 @@ pub enum ContractError {
         /// The repeated operation.
         operation: String,
     },
+
+    /// A type of the record has no path.
+    #[error(transparent)]
+    Type(#[from] ResolveError),
 }
 
 /// A record whose types cannot be read from the compiler's output.

@@ -1,0 +1,83 @@
+use super::*;
+use crate::test_protocol::{Http, contract};
+use crate::{Contract, ResolveError};
+
+fn raw(name: &str, operations: &[&str]) -> RawContract {
+    let json = contract(name, operations).to_json().expect("serializable");
+
+    RawContract::from_json(&json).expect("valid")
+}
+
+#[test]
+fn an_unknown_protocol_is_copied_unchanged() {
+    let json = contract("Orders", &["read", "write"])
+        .to_json()
+        .expect("serializable");
+    let raw = RawContract::from_json(&json).expect("valid");
+
+    assert_eq!((raw.protocol(), raw.name()), ("http", "Orders"));
+    assert_eq!(raw.to_json().expect("serializable"), json);
+}
+
+#[test]
+fn markers_become_the_printed_types() {
+    let marker = Marker::new(["Orders", "read", "output"]);
+    let output = format!("fn orders::{marker}() -> (extern \"C\" fn(shop::Order), [(); 0]) {{\n");
+    let types = MarkerTypes::read(&output, "app").expect("readable types");
+    let record = contract("Orders", &["read"])
+        .to_json()
+        .expect("serializable")
+        .replace("::shop::Order", marker.as_str());
+
+    let raw = RawContract::resolve(&record, "orders", &types).expect("the marker has a type");
+    let json = raw.to_json().expect("serializable");
+    let contract = Contract::<Http>::from_json(&json).expect("readable");
+
+    assert_eq!(
+        contract.operations[0].output.ty.as_str(),
+        "extern \"C\" fn(::shop::Order)"
+    );
+    assert!(matches!(
+        RawContract::resolve(&record, "admin", &types),
+        Err(ContractError::Type(ResolveError::MissingMarker { .. }))
+    ));
+}
+
+#[test]
+fn handler_blocks_of_one_service_are_joined() {
+    let mut orders = raw("Orders", &["read"]);
+    let rest = orders.join(raw("Orders", &["write"])).expect("valid");
+
+    assert!(rest.is_none());
+    assert_eq!(
+        orders.to_json().expect("serializable"),
+        raw("Orders", &["read", "write"])
+            .to_json()
+            .expect("serializable")
+    );
+
+    let rest = orders.join(raw("Users", &["read"])).expect("valid");
+
+    assert_eq!(rest.expect("another service").name(), "Users");
+}
+
+#[test]
+fn an_operation_name_is_unique_in_its_service() {
+    let error = raw("Orders", &["read"])
+        .join(raw("Orders", &["read"]))
+        .expect_err("the name repeats");
+
+    assert!(matches!(error, ContractError::DuplicateOperation { .. }));
+}
+
+#[test]
+fn a_name_must_be_a_file_name() {
+    for name in ["", "../Orders", "Orders<T>"] {
+        let json = contract(name, &[]).to_json().expect("serializable");
+
+        assert!(matches!(
+            RawContract::from_json(&json),
+            Err(ContractError::InvalidName { .. })
+        ));
+    }
+}
