@@ -17,7 +17,11 @@ describes the steps.
 
 ## Usage
 
-Applications do not use it directly. `cargo upwell contract` writes the files. A protocol defines its own part of the file as Rust types:
+An app puts `upwell::finish!()` in the crate that has the handlers. Every build of that crate then
+writes `upwell/<protocol>/<service>.json` in its `OUT_DIR`. No command is needed. The macro's
+documentation describes the folder of a client in another crate.
+
+A protocol defines its own part of the file as Rust types:
 
 ```rust
 use serde::{Deserialize, Serialize};
@@ -70,8 +74,10 @@ fn read(json: &str) -> Result<Contract<Http>, upwell_contract::ContractError> {
 The crate reads and writes the shared part of a contract. `RawContract` handles the file of any
 protocol: it fills in the type paths and copies the protocol's own part unchanged.
 
-Printing the paths needs two unstable compiler options, so the extra compiler run sets
-`RUSTC_BOOTSTRAP=1` on a stable toolchain, as `cargo expand` does. The app's own build does not.
+`write_contracts` runs inside the build, from `finish!`. A macro sees types only as they are
+written, so it runs the compiler a second time with the arguments that Cargo gave the first run.
+Printing the paths needs two unstable compiler options, so that run sets `RUSTC_BOOTSTRAP=1` on a
+stable toolchain, as `cargo expand` does. The app's own build does not.
 
 The shared part and each protocol's part have their own versions, independent of the package
 version. The minor rises for additions older readers can ignore and the major for breaking changes.
@@ -86,6 +92,4 @@ A reader accepts its own major versions only.
 
 ## Feature flags
 
-| Feature | Effect |
-|---|---|
-| `document` (default) | The contract file and everything that reads it. Without it, only the function that generated code calls is left, with no dependencies. |
+None.

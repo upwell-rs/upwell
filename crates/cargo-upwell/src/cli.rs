@@ -84,31 +84,6 @@ enum Command {
     Graph(GraphArgs),
     /// Explains one exact resource identity or unique name.
     Explain(ExplainArgs),
-    /// Writes the contract files that clients are generated from.
-    ///
-    /// Compiles the selected application without running it, and writes one file for each service,
-    /// such as `http/Orders.json`. It lists the operations with the types and errors a client
-    /// needs. Commit the files, and use `--check` in CI to find out when they no longer match the
-    /// application.
-    ///
-    /// On a stable toolchain this compiles the workspace crates with `RUSTC_BOOTSTRAP=1`, in a
-    /// target directory of its own.
-    Contract(ContractArgs),
-}
-
-/// Arguments for the contract files.
-#[derive(Clone, Debug, Args)]
-struct ContractArgs {
-    #[command(flatten)]
-    target: TargetArgs,
-    /// Directory of the files. Defaults to `upwell/contract` in the application's package.
-    ///
-    /// Contracts in it of services that are gone are removed.
-    #[arg(short, long, value_hint = ValueHint::DirPath)]
-    output: Option<PathBuf>,
-    /// Fail if the files do not match the application, instead of writing them.
-    #[arg(long)]
-    check: bool,
 }
 
 /// Shell completion management.
@@ -388,12 +363,6 @@ pub(crate) enum CommandRequest {
         color: TerminalPolicy,
         pager: TerminalPolicy,
     },
-    /// Write or check the contract files.
-    Contract {
-        discovery: DiscoveryRequest,
-        output: Option<PathBuf>,
-        check: bool,
-    },
 }
 
 impl Cli {
@@ -482,11 +451,6 @@ impl Cli {
                 }),
                 color: arguments.terminal.color,
                 pager: arguments.terminal.pager,
-            },
-            Command::Contract(arguments) => CommandRequest::Contract {
-                discovery: discovery_request(arguments.target),
-                output: arguments.output,
-                check: arguments.check,
             },
         }
     }

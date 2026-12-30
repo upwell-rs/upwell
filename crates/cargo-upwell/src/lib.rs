@@ -5,9 +5,7 @@
 
 mod build;
 mod command;
-mod compiler_wrapper;
 pub mod completion;
-mod contract;
 mod discovery;
 pub mod graph;
 mod init;
@@ -24,8 +22,6 @@ pub use command::{
     CommandCheck, CommandCheckStatus, CommandExitCode, CommandKind, CommandOutcome, CommandReport,
     SelectedTargetReport, probe_request_exit_code, run_command, run_command_with_options,
 };
-pub use compiler_wrapper::run_compiler_wrapper;
-pub use contract::{ContractBuildError, ContractRequest, ContractResult, build_contracts};
 pub use discovery::{CargoExecutable, DiscoveryError, DiscoveryRequest, discover};
 use fs2::FileExt as _;
 pub use graph::{
@@ -124,7 +120,24 @@ pub fn run_probe_with_options(
     cancellation: &CancellationToken,
     options: ProbeOptions,
 ) -> Result<ToolingProbe, ProbeRequestError> {
-    let (workspace, target, _lock) = discover_locked(request, cancellation)?;
+    let mut discovered = discover(request, cancellation)?;
+    let (workspace, target, _lock) = loop {
+        let lock = InvocationLock::acquire(&discovered.0.target_directory, cancellation)?;
+
+        if !lock.was_contended() {
+            break (discovered.0, discovered.1, lock);
+        }
+
+        let refreshed = discover(request, cancellation)?;
+
+        if refreshed.0.target_directory == discovered.0.target_directory {
+            break (refreshed.0, refreshed.1, lock);
+        }
+
+        drop(lock);
+        discovered = refreshed;
+    };
+
     let build = build_target(
         &BuildRequest {
             cargo: request.cargo.clone(),
@@ -166,31 +179,6 @@ pub fn run_probe_with_options(
     };
 
     Ok(probe)
-}
-
-/// Selects the target and keeps other tooling invocations out of its target directory.
-fn discover_locked(
-    request: &DiscoveryRequest,
-    cancellation: &CancellationToken,
-) -> Result<(WorkspaceCatalog, SelectedTarget, InvocationLock), ProbeRequestError> {
-    let (mut workspace, mut target) = discover(request, cancellation)?;
-
-    loop {
-        let lock = InvocationLock::acquire(&workspace.target_directory, cancellation)?;
-
-        if !lock.was_contended() {
-            return Ok((workspace, target, lock));
-        }
-
-        let refreshed = discover(request, cancellation)?;
-        let is_same_directory = refreshed.0.target_directory == workspace.target_directory;
-
-        (workspace, target) = refreshed;
-
-        if is_same_directory {
-            return Ok((workspace, target, lock));
-        }
-    }
 }
 
 struct InvocationLock {

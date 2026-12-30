@@ -13,19 +13,11 @@ categories.workspace = true
 [lints]
 workspace = true
 
-[features]
-default = ["document"]
-document = ["dep:semver", "dep:serde", "dep:serde_json", "dep:thiserror"]
-
 [dependencies]
-semver = { workspace = true, features = ["serde"], optional = true }
-serde = { workspace = true, optional = true }
-serde_json = { workspace = true, features = ["raw_value"], optional = true }
-thiserror = { workspace = true, optional = true }
+semver = { workspace = true, features = ["serde"] }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-
-[[test]]
-name = "compiler"
-required-features = ["document"]

@@ -22,8 +22,8 @@ fn an_unknown_protocol_is_copied_unchanged() {
 #[test]
 fn markers_become_the_printed_types() {
     let marker = Marker::new(["Orders", "read", "output"]);
-    let output = format!("fn orders::{marker}() -> (extern \"C\" fn(shop::Order), [(); 0]) {{\n");
-    let types = MarkerTypes::read(&output, "app").expect("readable types");
+    let output = format!("fn orders::{marker}(_1: extern \"C\" fn(shop::Order)) -> [(); 0] {{\n");
+    let types = MarkerTypes::read(&output, "app");
     let record = contract("Orders", &["read"])
         .to_json()
         .expect("serializable")
@@ -102,7 +102,7 @@ fn an_operation_name_is_unique_in_its_service() {
 }
 
 #[test]
-fn the_order_of_attributes_does_not_split_a_service() {
+fn attributes_are_compared_by_value() {
     let with_attributes = |attributes: &str| {
         let json = format!(
             r#"{{"schema":"{CONTRACT_SCHEMA_VERSION}","protocol":{{"name":"mail","version":"1.0.0"}},"name":"Orders","attributes":{attributes},"operations":[]}}"#
@@ -110,11 +110,26 @@ fn the_order_of_attributes_does_not_split_a_service() {
 
         RawContract::from_json(&json).expect("valid")
     };
-    let rest = with_attributes(r#"{"a":1,"b":2}"#)
-        .join(with_attributes(r#"{ "b": 2, "a": 1 }"#))
-        .expect("valid");
+    let cases = [
+        (r#"{"a":1,"b":[2]}"#, r#"{ "b": [ 2 ], "a": 1 }"#, true),
+        (r#"{"a":1}"#, r#"{"a":2}"#, false),
+        (r#"{"a":1}"#, r#"{"b":1}"#, false),
+        (r#"{"a":1}"#, r#"{"a":1,"b":1}"#, false),
+        ("[1]", "[1,2]", false),
+        (
+            r#"[{"id":18446744073709551616}]"#,
+            r#"[{"id":18446744073709551617}]"#,
+            false,
+        ),
+    ];
 
-    assert!(rest.is_none());
+    for (first, second, is_same) in cases {
+        let rest = with_attributes(first)
+            .join(with_attributes(second))
+            .expect("valid");
+
+        assert_eq!(rest.is_none(), is_same, "{first} and {second}");
+    }
 }
 
 #[test]

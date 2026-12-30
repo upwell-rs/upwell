@@ -85,7 +85,7 @@ test-extended:
         --filterset 'all() - ({{ critical_filter }})'
 
 test-ui:
-    cargo nextest run -p upwell -p upwell-test-macros --all-features --locked --test ui
+    cargo nextest run -p upwell -p upwell-test-macros -p upwell-macros --all-features --locked --test ui --test finish
 
 test-doc:
     cargo test --doc --workspace --all-features --locked

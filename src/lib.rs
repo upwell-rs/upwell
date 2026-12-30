@@ -206,11 +206,6 @@ pub mod tooling {
 #[cfg(not(target_family = "wasm"))]
 #[doc(hidden)]
 pub mod __private {
-    /// Called by the code that describes types for the contract file.
-    pub mod contract {
-        pub use upwell_contract::local_paths;
-    }
-
     #[cfg(feature = "cli")]
     pub mod clap_scope {
         //! Holds only the `clap` name for generated code to glob-import.
@@ -258,7 +253,9 @@ pub use upwell_client::{
 // Procedural macros: the core macros (including the protocol-agnostic `app!`) are
 // always available; a protocol's own macros live in its crate.
 // ---------------------------------------------------------------------------
-pub use upwell_macros::{app, component, config, context, entry, injectable, methods, scope, when};
+pub use upwell_macros::{
+    app, component, config, context, entry, finish, injectable, methods, scope, when,
+};
 
 /// Re-exported so macro-generated code can reference the `#[distributed_slice]` attribute
 /// through the facade crate without user crates depending on `linkme` directly. The generated
@@ -337,7 +334,9 @@ pub mod builtins {
 pub mod prelude {
     // The macros are built for the host and usable from any target (their generated server code is
     // gated out on wasm); the framework *types* are the native-stack surface, compiled out on wasm.
-    pub use crate::{app, component, config, context, entry, injectable, methods, scope, when};
+    pub use crate::{
+        app, component, config, context, entry, finish, injectable, methods, scope, when,
+    };
 
     #[cfg(not(target_family = "wasm"))]
     pub use crate::{

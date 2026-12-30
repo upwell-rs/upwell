@@ -3,15 +3,15 @@
 use std::path::Path;
 use std::process::Command;
 
+use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use semver::Version;
-use syn::{Type, parse_quote};
+use syn::{Attribute, Ident, ImplItemFn, ReturnType, Type, parse_quote};
 use tempfile::TempDir;
 use upwell_contract::{
-    Contract, ErrorBody, ErrorCase, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, Operation, Output,
-    Protocol, read_contracts,
+    Contract, ErrorBody, ErrorCase, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_SUPPORT,
+    Operation, Output, Protocol, read_contracts,
 };
-use upwell_macros_core::Paths;
 use upwell_macros_core::contract::ContractRecord;
 
 /// A protocol whose services have a path.
@@ -29,14 +29,31 @@ impl Protocol for Http {
     const VERSION: Version = Version::new(1, 0, 0);
 }
 
-/// Two modules have a block for a type with the same name, and one type has two blocks.
+/// Two modules have a block for a type with the same name, and one type has two blocks. The app is
+/// compiled without a `cfg` that one method asks for.
 fn app() -> String {
-    let orders = block("Orders", "read", &parse_quote!(Vec<Self>));
-    let more_orders = block("Orders", "write", &parse_quote!(&str));
-    let admin = block("AdminOrders", "read", &parse_quote!(Option<Self>));
+    let support: TokenStream = MARKER_SUPPORT.parse().expect("the module is valid Rust");
+    let orders = block(
+        "Orders",
+        &[
+            method("read", &parse_quote!(Vec<Self>)),
+            method("bulk", &parse_quote!(Missing)),
+        ],
+    );
+    let more_orders = block("Orders", &[method("write", &parse_quote!(Cow<str>))]);
+    let admin = block(
+        "AdminOrders",
+        &[method("read", &parse_quote!(Option<Self>))],
+    );
+    let watch = block(
+        "Watch",
+        &[method("read", &parse_quote!(impl Iterator<Item = u8>))],
+    );
 
     quote! {
+        #support
         pub mod shop {
+            use std::borrow::Cow;
             pub struct Orders;
             impl crate::Failure for Orders { type Body = u16; }
             #orders
@@ -47,46 +64,59 @@ fn app() -> String {
             impl crate::Failure for Orders { type Body = Orders; }
             #admin
         }
+        pub mod watch {
+            pub struct Orders;
+            impl crate::Failure for Orders { type Body = Orders; }
+            #watch
+        }
         pub trait Failure { type Body; }
     }
     .to_string()
 }
 
-fn block(name: &str, operation: &str, output: &Type) -> proc_macro2::TokenStream {
-    let paths = Paths::upwell();
+fn method(name: &str, output: &Type) -> ImplItemFn {
+    let name = Ident::new(name, Span::call_site());
+    let condition: Option<Attribute> = (name == "bulk").then(|| parse_quote!(#[cfg(bulk)]));
+
+    parse_quote!(#condition fn #name(&self) -> #output { loop {} })
+}
+
+fn block(name: &str, methods: &[ImplItemFn]) -> TokenStream {
     let self_ty = parse_quote!(Orders);
     let path = "/\"orders\"".to_owned();
-    let mut record = ContractRecord::<Http>::new(&paths, &self_ty, name, path);
-    let output = record.marker(operation, "output", output);
-    let body = parse_quote!(<Self as crate::Failure>::Body);
-    let body = record.marker(operation, "error", &body);
-    let mut described = Operation::new(operation, (), Output::new(output, ()));
+    let mut record = ContractRecord::<Http>::new(&self_ty, name, path);
 
-    described.errors = vec![ErrorCase::new(ErrorBody::Type(body), ())];
-    record.operation(described);
+    for method in methods {
+        let name = method.sig.ident.to_string();
+        let ReturnType::Type(_, output) = &method.sig.output else {
+            panic!("the method returns a type");
+        };
+        let mut described = record.method(&name, &method.attrs);
+        let output = described.marker("output", output);
+        let body = described.marker("error", &parse_quote!(<Self as crate::Failure>::Body));
+        let mut operation = Operation::new(name, (), Output::new(output, ()));
 
-    record.into_tokens().expect("the record is serializable")
+        operation.errors = vec![ErrorCase::new(ErrorBody::Type(body), ())];
+        described
+            .operation(operation)
+            .expect("the record is serializable");
+    }
+
+    record.into_tokens()
 }
 
-/// The part of the `upwell` facade that generated code calls.
-fn facade() -> String {
-    let scan = include_str!("../../contract/src/scan.rs").replace("//!", "//");
-
-    format!("pub mod __private {{ pub mod contract {{ {scan} }} }}")
-}
-
-fn rustc(directory: &Path, crate_name: &str, source: &str, arguments: &[&str]) {
+/// Compiles the app as the second run of `finish!` does.
+fn rustc(directory: &Path, source: &str) {
     let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let file = format!("{crate_name}.rs");
     let (variable, value) = MARKER_COMPILER_ENV;
 
-    std::fs::write(directory.join(&file), source).expect("the source is writable");
+    std::fs::write(directory.join("app.rs"), source).expect("the source is writable");
 
     let output = Command::new(compiler)
         .current_dir(directory)
         .env(variable, value)
-        .args([file.as_str(), "--edition=2024", "--crate-type=lib"])
-        .args(arguments)
+        .args(["app.rs", "--edition=2024", "--crate-type=lib", "-oapp.mir"])
+        .args(MARKER_COMPILER_ARGS)
         .output()
         .expect("the compiler runs");
 
@@ -97,48 +127,70 @@ fn rustc(directory: &Path, crate_name: &str, source: &str, arguments: &[&str]) {
     );
 }
 
-fn types(service: &Contract<Http>) -> (&str, &str) {
+/// The service, the operation, and the types of its output and error.
+fn types(service: &Contract<Http>) -> [&str; 4] {
     let operation = &service.operations[0];
     let ErrorBody::Type(body) = &operation.errors[0].body else {
         panic!("the error has a typed body");
     };
 
-    (operation.output.ty.as_str(), body.as_str())
+    [
+        &service.name,
+        &operation.name,
+        operation.output.ty.as_str(),
+        body.as_str(),
+    ]
 }
 
 #[test]
 fn generated_records_name_the_types_of_their_block() {
     let directory = TempDir::new().expect("a temporary directory");
-    let mut arguments = vec!["--extern", "upwell=libupwell.rlib", "-oapp.mir"];
+    let mut services: Vec<Contract<Http>> = Vec::new();
+    let mut problems = Vec::new();
 
-    arguments.extend(MARKER_COMPILER_ARGS);
-    rustc(directory.path(), "upwell", &facade(), &[]);
-    rustc(directory.path(), "app", &app(), &arguments);
+    rustc(directory.path(), &app());
 
     let output = std::fs::read_to_string(directory.path().join("app.mir")).expect("the output");
-    let mut services: Vec<Contract<Http>> = read_contracts(&output, "app")
-        .expect("readable records")
-        .iter()
-        .map(|contract| contract.to_json().expect("serializable"))
-        .map(|json| Contract::from_json(&json).expect("the protocol's own types"))
-        .collect();
 
-    services.sort_by(|left, right| {
-        (&left.name, &left.operations[0].name).cmp(&(&right.name, &right.operations[0].name))
-    });
+    for contract in read_contracts(&output, "app") {
+        match contract {
+            Ok(contract) => {
+                let json = contract.to_json().expect("serializable");
 
-    let types: Vec<_> = services.iter().map(types).collect();
+                services.push(Contract::from_json(&json).expect("the protocol's own types"));
+            }
+            Err(problem) => problems.push(problem.to_string()),
+        }
+    }
+
+    services.sort_by(|left, right| types(left).cmp(&types(right)));
+
+    let described: Vec<_> = services.iter().map(types).collect();
 
     assert_eq!(
-        types,
+        described,
         [
-            (
+            [
+                "AdminOrders",
+                "read",
                 "::std::option::Option<::app::admin::Orders>",
                 "::app::admin::Orders"
-            ),
-            ("::std::vec::Vec<::app::shop::Orders>", "u16"),
-            ("&str", "u16"),
+            ],
+            [
+                "Orders",
+                "read",
+                "::std::vec::Vec<::app::shop::Orders>",
+                "u16"
+            ],
+            ["Orders", "write", "::std::borrow::Cow<'_, str>", "u16"],
         ]
     );
     assert_eq!(services[0].attributes, "/\"orders\"");
+    assert_eq!(
+        problems,
+        [
+            "the service `Watch` has no contract: `impl Iterator<Item = u8>` has no name \
+             that a client could use"
+        ]
+    );
 }

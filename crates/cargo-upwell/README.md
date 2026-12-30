@@ -19,7 +19,6 @@ document:
 | `inspect`, `export` | Displays or emits the prepared tooling document |
 | `graph` | Renders resources and relationships, filtered by family and direction |
 | `explain` | Explains one resource: relationships, provider selection, diagnostics and CLI ownership |
-| `contract` | Writes the contract files that clients are generated from, or checks them in CI |
 | `init`, `templates` | Scaffolds projects from the built-in or user template catalog |
 | `completions` | Shell registration and workspace-aware completion caches |
 
@@ -51,22 +50,6 @@ affected component with its planned action, the strategy the runtime would apply
 update, transition handler, replacement or reconstruction) and the dependency reason paths that
 cause it. Like runtime transition reports, previews carry paths, type names and stable IDs, never
 config values. `VALUE` is `true`/`false`, a number, a `"quoted string"`, or bare text.
-
-### Contract files
-
-`cargo upwell contract` writes one file for each service of the application, such as
-`upwell/contract/http/Orders.json` in its package. The file lists the operations of the service, with
-the types and errors a client needs. Files of services that are gone are removed. Commit the
-directory, and run `cargo upwell contract --check` in CI to find out when it no longer matches the
-application.
-
-The command compiles the application but does not run it. It takes the feature and target options of
-the other commands, and Cargo passes them to the compiler as in any build. The compiler options that
-print the types are unstable, so the workspace crates are compiled with `RUSTC_BOOTSTRAP=1`. This
-happens in `target/upwell/contract` and does not affect other builds.
-
-Only workspace crates can add services, and two services of one protocol need different names. An existing `RUSTC_WRAPPER` or `RUSTC_WORKSPACE_WRAPPER`
-is not used for this build.
 
 ## Upgrading to 1.0
 
