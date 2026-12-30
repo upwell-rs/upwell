@@ -8,7 +8,7 @@ use semver::{Version, VersionReq};
 /// Contract schema version written by this package.
 pub const CONTRACT_SCHEMA_VERSION: Version = Version::new(1, 0, 0);
 
-pub(crate) fn schema_requirement() -> VersionReq {
-    VersionReq::parse(&format!("^{}", CONTRACT_SCHEMA_VERSION.major))
-        .expect("the contract schema requirement is valid")
+/// The versions that a reader of `current` accepts.
+pub(crate) fn same_major(current: &Version) -> VersionReq {
+    VersionReq::parse(&format!("^{}", current.major)).expect("a major version is a requirement")
 }

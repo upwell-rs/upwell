@@ -1,52 +1,40 @@
-//! Records of services in the compiler's output.
+//! Records of handler macros in the compiler's output.
 
 use crate::compiler::split_function;
 use crate::marker::function_name;
-use crate::{ContractError, Marker, MarkerTypes, Service};
+use crate::{ContractError, MarkerTypes, RawContract};
 
 const RECORD_PREFIX: &str = "__upwell_service_";
 
 /// Names the generated function that returns a record, after the parts that make it unique in its
-/// crate. See [`Marker::new`].
+/// crate. See [`Marker::new`](crate::Marker::new).
 pub fn record_function<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
     function_name(RECORD_PREFIX, parts)
 }
 
-/// Reads every service in the output of a build of `crate_name` with
+/// Reads every record in the output of a build of `crate_name` with
 /// [`MARKER_COMPILER_ARGS`](crate::MARKER_COMPILER_ARGS).
-pub fn read_services(output: &str, crate_name: &str) -> Result<Vec<Service>, ContractError> {
+pub fn read_contracts(output: &str, crate_name: &str) -> Result<Vec<RawContract>, ContractError> {
     let types = MarkerTypes::read(output, crate_name)?;
     let mut lines = output.lines();
-    let mut services = Vec::new();
+    let mut contracts = Vec::new();
 
     while let Some(line) = lines.next() {
         let Some((module, function)) = record_path(line) else {
             continue;
         };
-        let json = lines
+        let record = lines
             .by_ref()
             .take_while(|line| *line != "}")
             .find_map(returned_text)
             .ok_or_else(|| ContractError::MissingRecord {
                 function: function.to_owned(),
             })?;
-        let record: Service<Marker> =
-            serde_json::from_str(&json).map_err(|source| ContractError::Record {
-                function: function.to_owned(),
-                source,
-            })?;
 
-        services.push(record.resolve(module, &types)?);
+        contracts.push(RawContract::resolve(&record, module, &types)?);
     }
 
-    Ok(services)
-}
-
-impl Service<Marker> {
-    /// The text that the record function returns.
-    pub fn to_record(&self) -> Result<String, ContractError> {
-        Ok(serde_json::to_string(self)?)
-    }
+    Ok(contracts)
 }
 
 /// The module and function name in a line such as `fn orders::__upwell_service_x() -> &str {`.

@@ -4,14 +4,30 @@ use std::path::Path;
 use std::process::Command;
 
 use quote::quote;
+use semver::Version;
 use syn::{Type, parse_quote};
 use tempfile::TempDir;
 use upwell_contract::{
-    ErrorBody, ErrorCase, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, Operation, Output, Service,
-    read_services,
+    Contract, ErrorBody, ErrorCase, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, Operation, Output,
+    Protocol, read_contracts,
 };
 use upwell_macros_core::Paths;
 use upwell_macros_core::contract::ContractRecord;
+
+/// A protocol whose services have a path.
+#[derive(Clone, Debug, PartialEq)]
+struct Http;
+
+impl Protocol for Http {
+    type Service = String;
+    type Operation = ();
+    type Input = ();
+    type Output = ();
+    type Error = ();
+
+    const NAME: &'static str = "http";
+    const VERSION: Version = Version::new(1, 0, 0);
+}
 
 /// Two modules have a block for a type with the same name, and one type has two blocks.
 fn app() -> String {
@@ -39,23 +55,24 @@ fn app() -> String {
 fn block(name: &str, operation: &str, output: &Type) -> proc_macro2::TokenStream {
     let paths = Paths::upwell();
     let self_ty = parse_quote!(Orders);
-    let mut record = ContractRecord::new(&paths, &self_ty, "http", name);
+    let path = "/\"orders\"".to_owned();
+    let mut record = ContractRecord::<Http>::new(&paths, &self_ty, name, path);
     let output = record.marker(operation, "output", output);
     let body = parse_quote!(<Self as crate::Failure>::Body);
     let body = record.marker(operation, "error", &body);
 
-    record.attribute("path", "/\"orders\"".into());
     record.operation(Operation {
         name: operation.to_owned(),
-        attributes: Default::default(),
+        attributes: (),
         inputs: Vec::new(),
         output: Output {
             ty: output,
             stream: false,
+            attributes: (),
         },
         errors: vec![ErrorCase {
-            code: None,
             body: ErrorBody::Type(body),
+            attributes: (),
         }],
     });
 
@@ -91,7 +108,7 @@ fn rustc(directory: &Path, crate_name: &str, source: &str, arguments: &[&str]) {
     );
 }
 
-fn types(service: &Service) -> (&str, &str) {
+fn types(service: &Contract<Http>) -> (&str, &str) {
     let operation = &service.operations[0];
     let ErrorBody::Type(body) = &operation.errors[0].body else {
         panic!("the error has a typed body");
@@ -110,7 +127,12 @@ fn generated_records_name_the_types_of_their_block() {
     rustc(directory.path(), "app", &app(), &arguments);
 
     let output = std::fs::read_to_string(directory.path().join("app.mir")).expect("the output");
-    let mut services = read_services(&output, "app").expect("readable records");
+    let mut services: Vec<Contract<Http>> = read_contracts(&output, "app")
+        .expect("readable records")
+        .iter()
+        .map(|contract| contract.to_json().expect("serializable"))
+        .map(|json| Contract::from_json(&json).expect("the protocol's own types"))
+        .collect();
 
     services.sort_by(|left, right| {
         (&left.name, &left.operations[0].name).cmp(&(&right.name, &right.operations[0].name))
@@ -129,5 +151,5 @@ fn generated_records_name_the_types_of_their_block() {
             ("&str", "u16"),
         ]
     );
-    assert_eq!(services[0].attributes["path"], "/\"orders\"");
+    assert_eq!(services[0].attributes, "/\"orders\"");
 }

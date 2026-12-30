@@ -1,9 +1,24 @@
 use super::*;
 
+/// A protocol without attributes.
+#[derive(Clone, Debug, PartialEq)]
+struct Plain;
+
+impl Protocol for Plain {
+    type Service = ();
+    type Operation = ();
+    type Input = ();
+    type Output = ();
+    type Error = ();
+
+    const NAME: &'static str = "plain";
+    const VERSION: semver::Version = semver::Version::new(1, 0, 0);
+}
+
 fn outside_method(ty: Type) -> String {
     let paths = Paths::upwell();
     let self_ty = parse_quote!(shop::Orders);
-    let ty = ContractRecord::new(&paths, &self_ty, "http", "Orders").outside_method(&ty);
+    let ty = ContractRecord::<Plain>::new(&paths, &self_ty, "Orders", ()).outside_method(&ty);
 
     quote!(#ty).to_string()
 }

@@ -3499,6 +3499,7 @@ dependencies = [
  "heck",
  "proc-macro2",
  "quote",
+ "semver",
  "syn 2.0.119",
  "tempfile",
  "upwell-build",

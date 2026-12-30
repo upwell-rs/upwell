@@ -25,7 +25,7 @@ pub use command::{
     SelectedTargetReport, probe_request_exit_code, run_command, run_command_with_options,
 };
 pub use compiler_wrapper::run_compiler_wrapper;
-pub use contract::{ContractBuildError, ContractRequest, ContractResult, build_contract};
+pub use contract::{ContractBuildError, ContractRequest, ContractResult, build_contracts};
 pub use discovery::{CargoExecutable, DiscoveryError, DiscoveryRequest, discover};
 use fs2::FileExt as _;
 pub use graph::{

@@ -1,39 +1,9 @@
 use super::*;
-use crate::{ContractError, TypePath};
-
-fn service(protocol: &str, name: &str, operations: &[&str]) -> Service {
-    Service {
-        protocol: protocol.to_owned(),
-        name: name.to_owned(),
-        attributes: Default::default(),
-        operations: operations
-            .iter()
-            .map(|name| Operation {
-                name: (*name).to_owned(),
-                attributes: Default::default(),
-                inputs: Vec::new(),
-                output: Output {
-                    ty: TypePath::new("::shop::Order"),
-                    stream: false,
-                },
-                errors: vec![
-                    ErrorCase {
-                        code: Some("404".to_owned()),
-                        body: ErrorBody::Type(TypePath::new("::shop::Problem")),
-                    },
-                    ErrorCase {
-                        code: None,
-                        body: ErrorBody::Dynamic,
-                    },
-                ],
-            })
-            .collect(),
-    }
-}
+use crate::test_protocol::{Http, Source, contract};
 
 #[test]
 fn a_contract_reads_back_what_it_wrote() {
-    let contract = Contract::new([service("http", "Orders", &["read"])]).expect("valid");
+    let contract = contract("Orders", &["read"]);
     let json = contract.to_json().expect("serializable");
 
     assert_eq!(Contract::from_json(&json).expect("readable"), contract);
@@ -41,27 +11,42 @@ fn a_contract_reads_back_what_it_wrote() {
         json,
         r#"{
   "schema": "1.0.0",
-  "services": [
+  "protocol": {
+    "name": "http",
+    "version": "2.1.0"
+  },
+  "name": "Orders",
+  "attributes": {
+    "path": "/orders"
+  },
+  "operations": [
     {
-      "protocol": "http",
-      "name": "Orders",
-      "operations": [
+      "name": "read",
+      "attributes": {
+        "method": "GET",
+        "path": "/{id}"
+      },
+      "inputs": [
         {
-          "name": "read",
-          "output": {
-            "type": "::shop::Order"
+          "name": "id",
+          "type": "u64",
+          "attributes": "path"
+        }
+      ],
+      "output": {
+        "type": "::shop::Order",
+        "attributes": null
+      },
+      "errors": [
+        {
+          "body": {
+            "type": "::shop::Problem"
           },
-          "errors": [
-            {
-              "code": "404",
-              "body": {
-                "type": "::shop::Problem"
-              }
-            },
-            {
-              "body": "dynamic"
-            }
-          ]
+          "attributes": 404
+        },
+        {
+          "body": "dynamic",
+          "attributes": 500
         }
       ]
     }
@@ -72,58 +57,48 @@ fn a_contract_reads_back_what_it_wrote() {
 }
 
 #[test]
-fn services_have_a_stable_order() {
-    let one = [
-        service("rpc", "Ledger", &[]),
-        service("http", "Users", &[]),
-        service("http", "Orders", &[]),
-    ];
-    let mut other = one.clone();
-    other.reverse();
+fn a_protocol_reads_its_own_types() {
+    let json = contract("Orders", &["read"])
+        .to_json()
+        .expect("serializable");
+    let unknown_source = json.replace(r#""attributes": "path""#, r#""attributes": "cookie""#);
+    let contract = Contract::<Http>::from_json(&json).expect("readable");
 
-    assert_eq!(
-        Contract::new(one).expect("valid"),
-        Contract::new(other).expect("valid")
-    );
+    assert_eq!(contract.operations[0].inputs[0].attributes, Source::Path);
+    assert!(matches!(
+        Contract::<Http>::from_json(&unknown_source),
+        Err(ContractError::Json(_))
+    ));
 }
 
 #[test]
-fn an_operation_name_is_unique_in_its_service() {
-    let error = Contract::new([service("http", "Orders", &["read", "read"])])
-        .expect_err("the name repeats");
+fn versions_are_checked_before_the_fields_are_read() {
+    let read = Contract::<Http>::from_json;
 
-    assert!(matches!(error, ContractError::DuplicateOperation { .. }));
-}
-
-#[test]
-fn another_major_version_is_refused_before_its_fields_are_read() {
-    let error = Contract::from_json(r#"{"schema": "2.0.0", "groups": {}}"#)
-        .expect_err("the major version differs");
-
-    assert!(matches!(error, ContractError::IncompatibleSchema { .. }));
+    assert!(matches!(
+        read(r#"{"schema": "2.0.0", "groups": {}}"#),
+        Err(ContractError::IncompatibleSchema { .. })
+    ));
+    assert!(matches!(
+        read(r#"{"schema": "1.0.0", "protocol": {"name": "rpc", "version": "2.0.0"}}"#),
+        Err(ContractError::OtherProtocol { .. })
+    ));
+    assert!(matches!(
+        read(r#"{"schema": "1.0.0", "protocol": {"name": "http", "version": "3.0.0"}}"#),
+        Err(ContractError::IncompatibleProtocol { .. })
+    ));
 }
 
 #[test]
 fn a_later_minor_version_is_readable() {
-    let json = r#"{"schema": "1.4.0", "services": [], "added": true}"#;
+    let json = contract("Orders", &["read"])
+        .to_json()
+        .expect("serializable")
+        .replace(
+            r#""schema": "1.0.0","#,
+            r#""schema": "1.4.0", "added": true,"#,
+        )
+        .replace(r#""version": "2.1.0""#, r#""version": "2.7.0""#);
 
-    assert!(Contract::from_json(json).is_ok());
-}
-
-#[test]
-fn handler_blocks_of_one_service_are_joined() {
-    let contract = Contract::new([
-        service("http", "Orders", &["read"]),
-        service("rpc", "Orders", &["read"]),
-        service("http", "Orders", &["write"]),
-    ])
-    .expect("valid");
-
-    assert_eq!(
-        contract.services,
-        [
-            service("http", "Orders", &["read", "write"]),
-            service("rpc", "Orders", &["read"]),
-        ]
-    );
+    assert!(Contract::<Http>::from_json(&json).is_ok());
 }

@@ -1,6 +1,7 @@
-//! Records that describe a handler block for the contract file.
+//! Records that describe a handler block for the contract of its service.
 //!
-//! A protocol macro checks [`enabled`], describes its operations in a [`ContractRecord`], and adds
+//! A protocol macro checks [`enabled`], describes its operations in a
+//! [`ContractRecord`], and adds
 //! the result to its output. `cargo upwell contract` reads it from the compiler's output, as
 //! [`upwell_contract`] explains. In every other build the macro adds nothing.
 
@@ -9,45 +10,37 @@ use quote::quote;
 use syn::visit_mut::{self, VisitMut};
 use syn::{Ident, Lifetime, QSelf, Type, TypePath, TypeReference, parse_quote};
 use upwell_contract::{
-    CONTRACT_ENV, ContractError, JsonValue, Marker, Operation, Service, record_function,
+    CONTRACT_ENV, Contract, ContractError, Marker, Operation, Protocol, record_function,
 };
 
 use crate::paths::Paths;
 
-/// Whether this build is for the contract file.
+/// Whether this build is for the contract files.
 pub fn enabled() -> bool {
     std::env::var_os(CONTRACT_ENV).is_some()
 }
 
-/// The description of one handler block.
-pub struct ContractRecord<'a> {
+/// The description of one handler block, for the protocol `P`.
+pub struct ContractRecord<'a, P: Protocol> {
     paths: &'a Paths,
     self_ty: &'a Type,
     self_name: String,
-    service: Service<Marker>,
+    contract: Contract<P, Marker>,
     markers: TokenStream,
 }
 
-impl<'a> ContractRecord<'a> {
-    /// Describes the block `impl self_ty` as the service `name` of `protocol`.
-    pub fn new(paths: &'a Paths, self_ty: &'a Type, protocol: &str, name: &str) -> Self {
+impl<'a, P: Protocol> ContractRecord<'a, P> {
+    /// Describes the block `impl self_ty` as the service `name`.
+    ///
+    /// Every block of one service has the same `attributes`.
+    pub fn new(paths: &'a Paths, self_ty: &'a Type, name: &str, attributes: P::Service) -> Self {
         Self {
             paths,
             self_ty,
             self_name: quote!(#self_ty).to_string(),
-            service: Service {
-                protocol: protocol.to_owned(),
-                name: name.to_owned(),
-                attributes: Default::default(),
-                operations: Vec::new(),
-            },
+            contract: Contract::new(name, attributes, Vec::new()),
             markers: TokenStream::new(),
         }
-    }
-
-    /// Adds data that belongs to the protocol, such as the base path of a controller.
-    pub fn attribute(&mut self, name: &str, value: JsonValue) {
-        self.service.attributes.insert(name.to_owned(), value);
     }
 
     /// Describes a type of the method `operation`, exactly as the method writes it.
@@ -75,20 +68,20 @@ impl<'a> ContractRecord<'a> {
     }
 
     /// Adds an operation, whose types are markers from [`marker`](Self::marker).
-    pub fn operation(&mut self, operation: Operation<Marker>) {
-        self.service.operations.push(operation);
+    pub fn operation(&mut self, operation: Operation<P, Marker>) {
+        self.contract.operations.push(operation);
     }
 
     /// Generates the functions that carry the description. They belong beside the `impl` block.
     pub fn into_tokens(self) -> Result<TokenStream, ContractError> {
         let operations = self
-            .service
+            .contract
             .operations
             .iter()
             .map(|operation| operation.name.as_str());
         let name = record_function(std::iter::once(self.self_name.as_str()).chain(operations));
         let function = Ident::new(&name, Span::call_site());
-        let record = self.service.to_record()?;
+        let record = self.contract.to_json()?;
         let markers = self.markers;
 
         Ok(quote! {

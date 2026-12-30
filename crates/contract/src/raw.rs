@@ -1,0 +1,167 @@
+//! The contract of a service of any protocol.
+
+use std::collections::BTreeSet;
+
+use semver::Version;
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+
+use crate::version::same_major;
+use crate::{CONTRACT_SCHEMA_VERSION, ContractError, Marker, MarkerTypes, ProtocolId};
+
+/// What a reader checks first, because another major version may not have the fields of this one.
+#[derive(Deserialize)]
+pub(crate) struct Header {
+    pub(crate) protocol: ProtocolId,
+}
+
+impl Header {
+    pub(crate) fn read(json: &str) -> Result<Self, ContractError> {
+        /// The only field that every version has.
+        #[derive(Deserialize)]
+        struct Schema {
+            schema: Version,
+        }
+
+        let Schema { schema } = serde_json::from_str(json)?;
+        let required = same_major(&CONTRACT_SCHEMA_VERSION);
+
+        if !required.matches(&schema) {
+            return Err(ContractError::IncompatibleSchema {
+                actual: schema,
+                required,
+            });
+        }
+
+        Ok(serde_json::from_str(json)?)
+    }
+}
+
+/// A contract whose protocol-owned part is kept as it was written.
+///
+/// Tools use it to handle the contracts of protocols they do not know.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct RawContract {
+    schema: Version,
+    protocol: ProtocolId,
+    name: String,
+    attributes: Box<RawValue>,
+    operations: Vec<Box<RawValue>>,
+}
+
+impl RawContract {
+    /// Reads a contract, or the record that a handler macro wrote.
+    pub fn from_json(json: &str) -> Result<Self, ContractError> {
+        Header::read(json)?;
+
+        let contract: Self = serde_json::from_str(json)?;
+
+        contract.validate()?;
+
+        Ok(contract)
+    }
+
+    /// Reads a record and replaces every marker with the type the compiler printed for it in
+    /// `module`.
+    pub fn resolve(record: &str, module: &str, types: &MarkerTypes) -> Result<Self, ContractError> {
+        let mut json = String::with_capacity(record.len());
+
+        for (index, part) in record.split('"').enumerate() {
+            if index > 0 {
+                json.push('"');
+            }
+
+            match Marker::from_function(part) {
+                Some(marker) => {
+                    let quoted = serde_json::to_string(types.get(module, &marker)?)?;
+
+                    json.push_str(&quoted[1..quoted.len() - 1]);
+                }
+                None => json.push_str(part),
+            }
+        }
+
+        Self::from_json(&json)
+    }
+
+    /// Name of the protocol.
+    pub fn protocol(&self) -> &str {
+        &self.protocol.name
+    }
+
+    /// Name of the service.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Adds the operations of another contract, if both describe parts of one service.
+    ///
+    /// An app can declare a service in several handler blocks. They agree on everything but their
+    /// operations. The other contract is returned if it does not.
+    pub fn join(&mut self, other: Self) -> Result<Option<Self>, ContractError> {
+        let is_same_service = self.schema == other.schema
+            && self.protocol == other.protocol
+            && self.name == other.name
+            && self.attributes.get() == other.attributes.get();
+
+        if !is_same_service {
+            return Ok(Some(other));
+        }
+
+        self.operations.extend(other.operations);
+        self.validate()?;
+
+        Ok(None)
+    }
+
+    /// Writes the contract file.
+    pub fn to_json(&self) -> Result<String, ContractError> {
+        let mut json = serde_json::to_string_pretty(self)?;
+
+        json.push('\n');
+
+        Ok(json)
+    }
+
+    fn validate(&self) -> Result<(), ContractError> {
+        /// The part of an operation that must be unique.
+        #[derive(Deserialize)]
+        struct Named {
+            name: String,
+        }
+
+        let mut names = BTreeSet::new();
+
+        for name in [&self.protocol.name, &self.name] {
+            if !is_file_name(name) {
+                return Err(ContractError::InvalidName { name: name.clone() });
+            }
+        }
+
+        for operation in &self.operations {
+            let Named { name } = serde_json::from_str(operation.get())?;
+
+            if names.contains(&name) {
+                return Err(ContractError::DuplicateOperation {
+                    protocol: self.protocol.name.clone(),
+                    service: self.name.clone(),
+                    operation: name,
+                });
+            }
+
+            names.insert(name);
+        }
+
+        Ok(())
+    }
+}
+
+fn is_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+}
+
+#[cfg(test)]
+mod tests;
