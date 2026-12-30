@@ -125,7 +125,7 @@ fn the_compiler_names_types_by_their_public_path() {
             })
             .collect(),
     }
-    .resolve(&types)
+    .resolve("orders", &types)
     .expect("every marker was compiled");
 
     for (operation, (written, expected)) in service.operations.iter().zip(CASES) {

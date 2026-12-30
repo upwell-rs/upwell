@@ -33,8 +33,10 @@ syn = { workspace = true, features = ["visit-mut"] }
 quote = { workspace = true }
 proc-macro2 = { workspace = true }
 heck = { workspace = true }
+upwell-contract = { workspace = true, features = ["document"] }
 
 [dev-dependencies]
+tempfile = { workspace = true }
 proc-macro2 = { workspace = true, features = ["span-locations"] }
 
 [build-dependencies]

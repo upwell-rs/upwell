@@ -107,11 +107,25 @@ pub enum ErrorBody<T = TypePath> {
 
 impl Contract {
     /// Collects the services of an app in a stable order.
+    ///
+    /// Services that differ only in their operations are parts of one service, such as the handler
+    /// blocks of one controller.
     pub fn new(services: impl IntoIterator<Item = Service>) -> Result<Self, ContractError> {
         let mut services: Vec<_> = services.into_iter().collect();
 
         services.sort_by(|left, right| {
             (&left.protocol, &left.name).cmp(&(&right.protocol, &right.name))
+        });
+
+        services.dedup_by(|part, service| {
+            let is_same = (&part.protocol, &part.name, &part.attributes)
+                == (&service.protocol, &service.name, &service.attributes);
+
+            if is_same {
+                service.operations.append(&mut part.operations);
+            }
+
+            is_same
         });
 
         let contract = Self {
@@ -178,12 +192,12 @@ impl Contract {
 }
 
 impl Service<Marker> {
-    /// Replaces every marker with the type the compiler printed for it.
-    pub fn resolve(self, types: &MarkerTypes) -> Result<Service, ResolveError> {
+    /// Replaces every marker with the type the compiler printed for it in `module`.
+    pub fn resolve(self, module: &str, types: &MarkerTypes) -> Result<Service, ResolveError> {
         let operations = self
             .operations
             .into_iter()
-            .map(|operation| operation.resolve(types))
+            .map(|operation| operation.resolve(module, types))
             .collect::<Result<_, _>>()?;
 
         Ok(Service {
@@ -196,13 +210,13 @@ impl Service<Marker> {
 }
 
 impl Operation<Marker> {
-    fn resolve(self, types: &MarkerTypes) -> Result<Operation, ResolveError> {
+    fn resolve(self, module: &str, types: &MarkerTypes) -> Result<Operation, ResolveError> {
         let inputs = self
             .inputs
             .into_iter()
             .map(|input| {
                 Ok(Input {
-                    ty: types.get(&input.ty)?.clone(),
+                    ty: types.get(module, &input.ty)?.clone(),
                     name: input.name,
                     source: input.source,
                     stream: input.stream,
@@ -215,7 +229,7 @@ impl Operation<Marker> {
             .map(|error| {
                 Ok(ErrorCase {
                     code: error.code,
-                    body: error.body.resolve(types)?,
+                    body: error.body.resolve(module, types)?,
                 })
             })
             .collect::<Result<_, _>>()?;
@@ -225,7 +239,7 @@ impl Operation<Marker> {
             attributes: self.attributes,
             inputs,
             output: Output {
-                ty: types.get(&self.output.ty)?.clone(),
+                ty: types.get(module, &self.output.ty)?.clone(),
                 stream: self.output.stream,
             },
             errors,
@@ -234,10 +248,10 @@ impl Operation<Marker> {
 }
 
 impl ErrorBody<Marker> {
-    fn resolve(self, types: &MarkerTypes) -> Result<ErrorBody, ResolveError> {
+    fn resolve(self, module: &str, types: &MarkerTypes) -> Result<ErrorBody, ResolveError> {
         Ok(match self {
             Self::Empty => ErrorBody::Empty,
-            Self::Type(marker) => ErrorBody::Type(types.get(&marker)?.clone()),
+            Self::Type(marker) => ErrorBody::Type(types.get(module, &marker)?.clone()),
             Self::Dynamic => ErrorBody::Dynamic,
         })
     }

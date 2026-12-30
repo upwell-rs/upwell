@@ -29,7 +29,7 @@ directories = { workspace = true }
 dialoguer = { workspace = true }
 fs2 = { workspace = true }
 globset = { workspace = true }
-upwell-contract = { workspace = true }
+upwell-contract = { workspace = true, features = ["document"] }
 upwell-tooling-schema = { workspace = true }
 semver = { workspace = true, features = ["serde"] }
 serde = { workspace = true }

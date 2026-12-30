@@ -19,29 +19,46 @@
 //!    [`Service::to_record`]. It describes the service with markers in place of types.
 //! 3. The app is compiled with [`MARKER_COMPILER_ARGS`]. The compiler prints each record, and the
 //!    signature of each marker function with the public path of every type in it.
-//! 4. [`read_services`] puts the two together.
+//! 4. [`read_services`] puts the two together. A record finds its markers in its own module.
 //!
 //! A type that a client cannot reach still gets its path. Using it is then an ordinary Rust error
 //! in the client. The same goes for a dependency that the app renames with `extern crate a as b`,
 //! which the compiler prints as `b`. A dependency renamed in `Cargo.toml` keeps its real name.
 
-mod compiler;
-mod document;
-mod error;
-mod marker;
-mod path;
-mod record;
 mod scan;
+
+#[cfg(feature = "document")]
+mod compiler;
+#[cfg(feature = "document")]
+mod document;
+#[cfg(feature = "document")]
+mod error;
+#[cfg(feature = "document")]
+mod marker;
+#[cfg(feature = "document")]
+mod path;
+#[cfg(feature = "document")]
+mod record;
+#[cfg(feature = "document")]
 mod version;
 
-pub use compiler::{CONTRACT_ENV, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MarkerTypes};
-pub use document::{Contract, ErrorBody, ErrorCase, Input, Operation, Output, Service};
-pub use error::{ContractError, ResolveError};
-pub use marker::Marker;
-pub use path::TypePath;
-pub use record::{read_services, record_function};
 pub use scan::local_paths;
+
+#[cfg(feature = "document")]
+pub use compiler::{CONTRACT_ENV, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MarkerTypes};
+#[cfg(feature = "document")]
+pub use document::{Contract, ErrorBody, ErrorCase, Input, Operation, Output, Service};
+#[cfg(feature = "document")]
+pub use error::{ContractError, ResolveError};
+#[cfg(feature = "document")]
+pub use marker::Marker;
+#[cfg(feature = "document")]
+pub use path::TypePath;
+#[cfg(feature = "document")]
+pub use record::{read_services, record_function};
+#[cfg(feature = "document")]
 pub use version::CONTRACT_SCHEMA_VERSION;
 
 /// JSON value of a protocol's own attributes.
+#[cfg(feature = "document")]
 pub use serde_json::Value as JsonValue;

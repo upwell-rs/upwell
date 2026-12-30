@@ -109,3 +109,21 @@ fn a_later_minor_version_is_readable() {
 
     assert!(Contract::from_json(json).is_ok());
 }
+
+#[test]
+fn handler_blocks_of_one_service_are_joined() {
+    let contract = Contract::new([
+        service("http", "Orders", &["read"]),
+        service("rpc", "Orders", &["read"]),
+        service("http", "Orders", &["write"]),
+    ])
+    .expect("valid");
+
+    assert_eq!(
+        contract.services,
+        [
+            service("http", "Orders", &["read", "write"]),
+            service("rpc", "Orders", &["read"]),
+        ]
+    );
+}

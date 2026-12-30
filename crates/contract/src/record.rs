@@ -1,5 +1,6 @@
 //! Records of services in the compiler's output.
 
+use crate::compiler::split_function;
 use crate::marker::function_name;
 use crate::{ContractError, Marker, MarkerTypes, Service};
 
@@ -19,7 +20,7 @@ pub fn read_services(output: &str, crate_name: &str) -> Result<Vec<Service>, Con
     let mut services = Vec::new();
 
     while let Some(line) = lines.next() {
-        let Some(function) = record_name(line) else {
+        let Some((module, function)) = record_path(line) else {
             continue;
         };
         let json = lines
@@ -35,7 +36,7 @@ pub fn read_services(output: &str, crate_name: &str) -> Result<Vec<Service>, Con
                 source,
             })?;
 
-        services.push(record.resolve(&types)?);
+        services.push(record.resolve(module, &types)?);
     }
 
     Ok(services)
@@ -48,12 +49,12 @@ impl Service<Marker> {
     }
 }
 
-/// The function name in a line such as `fn orders::__upwell_service_x() -> &str {`.
-fn record_name(line: &str) -> Option<&str> {
+/// The module and function name in a line such as `fn orders::__upwell_service_x() -> &str {`.
+fn record_path(line: &str) -> Option<(&str, &str)> {
     let path = line.strip_prefix("fn ")?.strip_suffix("() -> &str {")?;
-    let name = path.rsplit("::").next()?;
+    let (module, name) = split_function(path);
 
-    name.starts_with(RECORD_PREFIX).then_some(name)
+    name.starts_with(RECORD_PREFIX).then_some((module, name))
 }
 
 /// The string in a line such as `_0 = const "{\"name\":\"Orders\"}";`.

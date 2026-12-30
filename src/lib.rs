@@ -206,6 +206,11 @@ pub mod tooling {
 #[cfg(not(target_family = "wasm"))]
 #[doc(hidden)]
 pub mod __private {
+    /// Called by the code that describes types for the contract file.
+    pub mod contract {
+        pub use upwell_contract::local_paths;
+    }
+
     #[cfg(feature = "cli")]
     pub mod clap_scope {
         //! Holds only the `clap` name for generated code to glob-import.

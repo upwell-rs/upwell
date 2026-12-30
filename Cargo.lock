@@ -3295,6 +3295,7 @@ dependencies = [
  "upwell-app",
  "upwell-client",
  "upwell-config",
+ "upwell-contract",
  "upwell-core",
  "upwell-di",
  "upwell-dirs",
@@ -3499,7 +3500,9 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+ "tempfile",
  "upwell-build",
+ "upwell-contract",
 ]
 
 [[package]]

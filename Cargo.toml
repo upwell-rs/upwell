@@ -23,7 +23,7 @@ categories = ["network-programming", "asynchronous"]
 # Workspace member crates. The `version` is required for publishing: crates.io
 # strips the `path` and resolves the dependency by version instead.
 upwell-config = { path = "crates/config", version = "0.20.0" }
-upwell-contract = { path = "crates/contract", version = "0.20.0" }
+upwell-contract = { path = "crates/contract", version = "0.20.0", default-features = false }
 upwell-core = { path = "crates/core", version = "0.20.0" }
 upwell-di = { path = "crates/di", version = "0.20.0" }
 upwell-dirs = { path = "crates/dirs", version = "0.20.0" }
@@ -162,6 +162,7 @@ hybrid-registry = ["upwell-macros/hybrid-registry", "upwell-di/hybrid-registry"]
 # of target).
 [dependencies]
 upwell-client = { workspace = true }
+upwell-contract = { workspace = true }
 upwell-spec = { workspace = true }
 # The facade depends only on the *core* macros crate; each protocol crate owns its own macros.
 upwell-macros = { workspace = true }

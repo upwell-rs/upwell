@@ -41,4 +41,6 @@ only.
 
 ## Feature flags
 
-None.
+| Feature | Effect |
+|---|---|
+| `document` (default) | The contract file and everything that reads it. Without it, only the function that generated code calls is left, with no dependencies. |
