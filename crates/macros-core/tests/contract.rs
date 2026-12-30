@@ -60,21 +60,10 @@ fn block(name: &str, operation: &str, output: &Type) -> proc_macro2::TokenStream
     let output = record.marker(operation, "output", output);
     let body = parse_quote!(<Self as crate::Failure>::Body);
     let body = record.marker(operation, "error", &body);
+    let mut described = Operation::new(operation, (), Output::new(output, ()));
 
-    record.operation(Operation {
-        name: operation.to_owned(),
-        attributes: (),
-        inputs: Vec::new(),
-        output: Output {
-            ty: output,
-            stream: false,
-            attributes: (),
-        },
-        errors: vec![ErrorCase {
-            body: ErrorBody::Type(body),
-            attributes: (),
-        }],
-    });
+    described.errors = vec![ErrorCase::new(ErrorBody::Type(body), ())];
+    record.operation(described);
 
     record.into_tokens().expect("the record is serializable")
 }
