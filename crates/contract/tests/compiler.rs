@@ -8,8 +8,9 @@ use upwell_contract::{MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, Marker, MarkerT
 
 /// Types in private modules, with public re-exports, in a crate named `http`.
 const TYPES: &str = "
-    mod model { pub struct Order; pub struct Page<T>(pub T); pub struct Inner; }
-    pub use model::{Order, Page, Inner as Receipt};
+    mod model { pub struct Order; pub struct Page<T>(pub T); pub struct Inner;
+        pub struct Flag<const F: char>; }
+    pub use model::{Flag, Order, Page, Inner as Receipt};
     pub type OrderId = u64;
 ";
 
@@ -18,12 +19,13 @@ const TYPES: &str = "
 const APP: &str = "
     mod scan { SCAN }
     mod http { pub struct Local; }
+    mod str { pub struct Slice; }
     mod shared { pub use ::http::Order as Bought; pub type Many<T> = Vec<Option<T>>; }
     mod orders {
         use crate::shared::*;
         #[cfg(any())] use std::fmt::Debug as Receipt;
         #[cfg(not(any()))] use ::http::Receipt;
-        use ::http::{OrderId, Page};
+        use ::http::{Flag, OrderId, Page};
         pub struct Hidden;
         pub trait Failure { type Body; }
         impl Failure for Hidden { type Body = ::http::Order; }
@@ -54,6 +56,18 @@ const CASES: &[(&str, &str)] = &[
     (
         "Page<(crate::http::Local, Receipt)>",
         "::http::Page<(::app::http::Local, ::http::Receipt)>",
+    ),
+    (
+        "(crate::str::Slice, String)",
+        "(::app::str::Slice, ::std::string::String)",
+    ),
+    (
+        "extern \"C-unwind\" fn(Hidden)",
+        "extern \"C-unwind\" fn(::app::orders::Hidden)",
+    ),
+    (
+        "(Flag<'{'>, Flag<'\\''>, Flag<'é'>, Flag<'a'>, Hidden)",
+        "(::http::Flag<'{'>, ::http::Flag<'\\''>, ::http::Flag<'é'>, ::http::Flag<'a'>, ::app::orders::Hidden)",
     ),
 ];
 

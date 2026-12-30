@@ -24,6 +24,19 @@ fn every_path_becomes_absolute() {
         ("fn(shop::A) -> u8", "fn(::shop::A) -> u8"),
         ("shop::Flag<true, 3>", "::shop::Flag<true, 3>"),
         ("shop::r#type::A", "::shop::r#type::A"),
+        ("(str::A, str)", "(::str::A, str)"),
+        (
+            "extern \"C-unwind\" fn(shop::A)",
+            "extern \"C-unwind\" fn(::shop::A)",
+        ),
+        (
+            "(shop::Flag<'{'>, shop::Flag<'@'>, &'a shop::A)",
+            "(::shop::Flag<'{'>, ::shop::Flag<'@'>, &'a ::shop::A)",
+        ),
+        (
+            r"(shop::Flag<'\''>, shop::Flag<'\u{301}'>, shop::Flag<'é'>)",
+            r"(::shop::Flag<'\''>, ::shop::Flag<'\u{301}'>, ::shop::Flag<'é'>)",
+        ),
     ] {
         assert_eq!(absolute(printed).as_deref(), Ok(expected));
     }
