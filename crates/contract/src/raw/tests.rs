@@ -44,6 +44,31 @@ fn markers_become_the_printed_types() {
 }
 
 #[test]
+fn a_marker_name_inside_a_text_is_kept() {
+    for text in [
+        "text \"__upwell_type_x\"",
+        "\"__upwell_type_x",
+        "__upwell_type_x\"",
+        "see __upwell_type_x",
+    ] {
+        let json = contract("Orders", &["read"])
+            .to_json()
+            .expect("serializable")
+            .replace(
+                "\"/orders\"",
+                &serde_json::to_string(text).expect("a string"),
+            );
+        let raw = RawContract::resolve(&json, "orders", &MarkerTypes::default());
+
+        assert_eq!(
+            raw.and_then(|raw| raw.to_json()).expect("no marker"),
+            json,
+            "for `{text}`"
+        );
+    }
+}
+
+#[test]
 fn handler_blocks_of_one_service_are_joined() {
     let mut orders = raw("Orders", &["read"]);
     let rest = orders.join(raw("Orders", &["write"])).expect("valid");
