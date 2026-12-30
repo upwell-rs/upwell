@@ -7,7 +7,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
 use syn::{Ident, LitStr, Token};
-use upwell_contract::{CONTRACT_ENV, WriteError, write_contracts};
+use upwell_contract::{CONTRACT_ENV, write_contracts};
 
 use crate::{NoExt, unknown_key_error};
 
@@ -49,9 +49,8 @@ pub(crate) fn expand(finish: &Finish) -> TokenStream {
 
     let contracts = match write_contracts(finish.contract.as_deref()) {
         Ok(contracts) => contracts,
-        Err(WriteError::Compiler { .. }) => return TokenStream::new(),
         Err(error) => {
-            eprintln!("warning: the contracts of this crate were not written: {error}");
+            eprintln!("warning: the contracts of this crate were not updated: {error}");
 
             return TokenStream::new();
         }

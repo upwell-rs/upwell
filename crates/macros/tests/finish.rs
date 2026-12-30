@@ -256,12 +256,20 @@ fn a_build_writes_the_contracts() {
 
     assert!(shop.contract().ends_with("mail/Invoices.json"));
 
-    shop.write("app/src/lib.rs", "pub fn broken() -> Missing { loop {} }");
+    shop.write(
+        "app/src/lib.rs",
+        "upwell_macros::finish!(); pub fn broken() -> Missing { loop {} }",
+    );
 
     let failed = shop.cargo(&["build"]);
     let errors = String::from_utf8_lossy(&failed.stderr);
 
     assert!(errors.contains("cannot find type `Missing`"), "{errors}");
+    assert!(
+        errors.contains("contracts of this crate were not updated"),
+        "{errors}"
+    );
+    assert!(shop.contract().ends_with("mail/Invoices.json"));
 }
 
 #[test]

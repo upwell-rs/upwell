@@ -935,8 +935,9 @@ pub fn when(attr: TokenStream, item: TokenStream) -> TokenStream {
 ///
 /// The macro runs the compiler a second time to see what every macro, import and `cfg` in the crate
 /// becomes. That run sets `RUSTC_BOOTSTRAP=1`, which the app's own build does not. The macro never
-/// fails a build: a service that cannot be described is reported on the terminal, and if the
-/// second run fails, `compiler/errors.txt` beside the contracts tells why.
+/// fails a build. It reports a service that cannot be described on the terminal. If the second run
+/// fails, for example because the crate does not compile, the old files stay and the terminal shows
+/// where the compiler's errors are.
 ///
 /// Use it in one target of a package. A library and a binary share their `OUT_DIR`.
 #[proc_macro]

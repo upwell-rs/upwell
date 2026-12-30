@@ -134,7 +134,7 @@ pub enum ResolveError {
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum WriteError {
-    /// The compiler rejected the crate. Its normal build reports the same errors.
+    /// The compiler rejected the crate, usually for a reason that its normal build reports too.
     #[error("the crate does not compile; see `{}`", log.display())]
     Compiler {
         /// What the compiler reported.
