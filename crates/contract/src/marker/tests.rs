@@ -1,4 +1,4 @@
-use super::Marker;
+use super::*;
 
 #[test]
 fn a_marker_is_an_identifier() {

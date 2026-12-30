@@ -1,4 +1,4 @@
-use super::{Contract, ErrorBody, ErrorCase, Operation, Output, Service};
+use super::*;
 use crate::{ContractError, TypePath};
 
 fn service(protocol: &str, name: &str, operations: &[&str]) -> Service {

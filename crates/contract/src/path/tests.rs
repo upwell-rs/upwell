@@ -1,4 +1,4 @@
-use super::TypePath;
+use super::*;
 use crate::ResolveError;
 
 fn absolute(ty: &str) -> Result<String, ResolveError> {
