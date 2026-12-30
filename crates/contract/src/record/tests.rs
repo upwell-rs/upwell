@@ -1,77 +1,68 @@
 use super::*;
-use crate::{Operation, Output};
+use crate::test_protocol::contract;
+use crate::{Marker, ResolveError};
 
-fn record() -> (Marker, Service<Marker>) {
-    let marker = Marker::new(["Orders", "read"]);
-    let service = Service {
-        protocol: "http".to_owned(),
-        name: "Orders".to_owned(),
-        attributes: [("path".to_owned(), "/\"å\"\n".into())].into(),
-        operations: vec![Operation {
-            name: "read".to_owned(),
-            attributes: Default::default(),
-            inputs: Vec::new(),
-            output: Output {
-                ty: marker.clone(),
-                stream: true,
-            },
-            errors: Vec::new(),
-        }],
-    };
-
-    (marker, service)
-}
-
-fn printed(text: &str) -> String {
+fn printed(module: &str, text: &str) -> String {
     let function = record_function(["Orders"]);
 
     format!(
-        "fn orders::{function}() -> &str {{\n    let mut _0: &str;\n\n    bb0: {{\n        \
+        "fn {module}::{function}() -> &str {{\n    let mut _0: &str;\n\n    bb0: {{\n        \
          _0 = const {text:?};\n        return;\n    }}\n}}\n"
     )
 }
 
+fn record(name: &str, marker: &Marker) -> String {
+    contract(name, &["read"])
+        .to_json()
+        .expect("serializable")
+        .replace("::shop::Order", marker.as_str())
+}
+
 #[test]
-fn a_record_gets_the_types_of_its_markers() {
-    let (marker, service) = record();
+fn a_record_gets_the_types_of_its_own_module() {
+    let marker = Marker::new(["Orders", "read"]);
     let output = format!(
-        "{}\nfn orders::{marker}() -> (shop::Order, [(); 0]) {{\n}}\n",
-        printed(&service.to_record().expect("serializable"))
+        "{}fn a::{marker}() -> (shop::Order, [(); 0]) {{\n}}\n\
+         {}fn b::{marker}() -> (Order, [(); 1]) {{\n}}\n",
+        printed("a", &record("Orders", &marker)),
+        printed("b", &record("Admin", &marker)),
     );
 
-    let services = read_services(&output, "app").expect("the record is readable");
+    let contracts = read_contracts(&output, "app").expect("the records are readable");
+    let json = contracts
+        .iter()
+        .map(|contract| contract.to_json().expect("serializable"));
 
-    assert_eq!(services.len(), 1);
-    assert_eq!(services[0].attributes, service.attributes);
     assert_eq!(
-        services[0].operations[0].output.ty.as_str(),
-        "::shop::Order"
+        json.collect::<Vec<_>>(),
+        [
+            record("Orders", &marker).replace(marker.as_str(), "::shop::Order"),
+            record("Admin", &marker).replace(marker.as_str(), "::app::Order"),
+        ]
     );
-    assert!(services[0].operations[0].output.stream);
 }
 
 #[test]
 fn a_record_without_its_marker_is_an_error() {
-    let (_, service) = record();
-    let output = printed(&service.to_record().expect("serializable"));
+    let output = printed("a", &record("Orders", &Marker::new(["Orders"])));
 
     assert!(matches!(
-        read_services(&output, "app"),
-        Err(ContractError::Type(_))
+        read_contracts(&output, "app"),
+        Err(ContractError::Type(ResolveError::MissingMarker { .. }))
     ));
 }
 
 #[test]
 fn an_unknown_record_is_an_error() {
-    assert!(matches!(
-        read_services(&printed("{}"), "app"),
-        Err(ContractError::Record { .. })
-    ));
-
     let function = record_function(["Orders"]);
+    let empty = format!("fn {function}() -> &str {{\n}}\n");
 
     assert!(matches!(
-        read_services(&format!("fn {function}() -> &str {{\n}}\n"), "app"),
+        read_contracts(&printed("a", "{}"), "app"),
+        Err(ContractError::Json(_))
+    ));
+    assert!(matches!(
+        read_contracts(&empty, "app"),
         Err(ContractError::MissingRecord { .. })
     ));
 }

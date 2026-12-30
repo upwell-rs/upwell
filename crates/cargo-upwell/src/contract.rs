@@ -1,10 +1,12 @@
-//! Building the contract of an application from the compiler's output.
+//! Building the contracts of an application from the compiler's output.
 
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::path::{Path, PathBuf};
 
 use cargo_metadata::Artifact;
 use thiserror::Error;
-use upwell_contract::{CONTRACT_ENV, Contract, ContractError, Service, read_services};
+use upwell_contract::{CONTRACT_ENV, ContractError, RawContract, read_contracts};
 
 use crate::build::run_cargo;
 use crate::{
@@ -12,7 +14,7 @@ use crate::{
     discover_locked,
 };
 
-/// Inputs for building one application's contract.
+/// Inputs for building one application's contracts.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ContractRequest {
     /// Selects the application.
@@ -23,16 +25,16 @@ pub struct ContractRequest {
     pub show_cargo_output: bool,
 }
 
-/// The contract of the selected application.
+/// The contracts of the selected application.
 #[derive(Debug)]
 pub struct ContractResult {
     /// Selected package and binary identity.
     pub target: SelectedTarget,
-    /// The application's operations.
-    pub contract: Contract,
+    /// One contract for each service, ordered by protocol and name.
+    pub contracts: Vec<RawContract>,
 }
 
-/// Failure while building a contract.
+/// Failure while building contracts.
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ContractBuildError {
@@ -58,7 +60,16 @@ pub enum ContractBuildError {
         source: ContractError,
     },
 
-    /// The services do not form a valid contract.
+    /// Two services of one protocol have the same name, and so the same file.
+    #[error("the application has two {protocol} services named `{service}`")]
+    DuplicateService {
+        /// Protocol of the services.
+        protocol: String,
+        /// Name that they share.
+        service: String,
+    },
+
+    /// Parts of one service do not fit together.
     #[error(transparent)]
     Contract(#[from] ContractError),
 
@@ -67,12 +78,12 @@ pub enum ContractBuildError {
     NoServices,
 }
 
-/// Compiles the selected application and collects the services of its workspace crates.
+/// Compiles the selected application and describes the services of its workspace crates.
 ///
 /// The application is never run. Cargo supplies the features, `cfg` flags and environment of a
 /// normal build, and reuses the result while nothing changes. A compiler wrapper such as sccache
 /// would not recognize this one, so it is turned off.
-pub fn build_contract(
+pub fn build_contracts(
     request: &ContractRequest,
     cancellation: &CancellationToken,
 ) -> Result<ContractResult, ContractBuildError> {
@@ -100,42 +111,60 @@ pub fn build_contract(
         command,
         request.show_cargo_output,
         cancellation,
-        |artifact| outputs.extend(CrateOutput::of(&artifact)),
+        |artifact| add_output(&mut outputs, &artifact),
     )
     .map_err(|source| ProbeRequestError::Build {
         target: Box::new(target.clone()),
         source: Box::new(source),
     })?;
 
-    let services = collect_services(&outputs)?;
+    let contracts = collect_contracts(&outputs)?;
 
-    if services.is_empty() {
+    if contracts.is_empty() {
         return Err(ContractBuildError::NoServices);
     }
 
-    Ok(ContractResult {
-        target,
-        contract: Contract::new(services)?,
-    })
+    Ok(ContractResult { target, contracts })
 }
 
-/// Reads every service once. Cargo builds a crate twice when a build script or macro uses it too.
-fn collect_services(outputs: &[CrateOutput]) -> Result<Vec<Service>, ContractBuildError> {
-    let mut services: Vec<Service> = Vec::new();
+/// Keeps the last output of each crate. Cargo builds a crate a second time when a build script or
+/// macro uses it too, and that build comes first.
+fn add_output(outputs: &mut Vec<CrateOutput>, artifact: &Artifact) {
+    if let Some(output) = CrateOutput::of(artifact) {
+        outputs.retain(|other| other.source != output.source);
+        outputs.push(output);
+    }
+}
+
+/// Reads the contracts of every crate and joins the parts of each service.
+fn collect_contracts(outputs: &[CrateOutput]) -> Result<Vec<RawContract>, ContractBuildError> {
+    let mut contracts: BTreeMap<(String, String), RawContract> = BTreeMap::new();
 
     for output in outputs {
-        for service in output.services()? {
-            if !services.contains(&service) {
-                services.push(service);
+        for contract in output.contracts()? {
+            let key = (contract.protocol().to_owned(), contract.name().to_owned());
+
+            match contracts.entry(key) {
+                Entry::Vacant(entry) => {
+                    entry.insert(contract);
+                }
+                Entry::Occupied(mut entry) => {
+                    if entry.get_mut().join(contract)?.is_some() {
+                        let (protocol, service) = entry.key().clone();
+
+                        return Err(ContractBuildError::DuplicateService { protocol, service });
+                    }
+                }
             }
         }
     }
 
-    Ok(services)
+    Ok(contracts.into_values().collect())
 }
 
 /// The compiler's output for one workspace crate.
 struct CrateOutput {
+    source: PathBuf,
     crate_name: String,
     path: PathBuf,
 }
@@ -150,19 +179,20 @@ impl CrateOutput {
             .find_map(|file| output_path(file.as_std_path()))?;
 
         path.is_file().then(|| Self {
+            source: artifact.target.src_path.clone().into_std_path_buf(),
             crate_name: artifact.target.name.replace('-', "_"),
             path,
         })
     }
 
-    fn services(&self) -> Result<Vec<Service>, ContractBuildError> {
+    fn contracts(&self) -> Result<Vec<RawContract>, ContractBuildError> {
         let output =
             std::fs::read_to_string(&self.path).map_err(|source| ContractBuildError::Output {
                 path: self.path.clone(),
                 source,
             })?;
 
-        read_services(&output, &self.crate_name).map_err(|source| ContractBuildError::Crate {
+        read_contracts(&output, &self.crate_name).map_err(|source| ContractBuildError::Crate {
             crate_name: self.crate_name.clone(),
             source,
         })
