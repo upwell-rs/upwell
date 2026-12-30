@@ -16,6 +16,8 @@ const WORKSPACE: &str = r#"
     [workspace]
     members = ["app", "mail", "types"]
     resolver = "3"
+    [profile.dev]
+    debug = false
 "#;
 const APP_MANIFEST: &str = r#"
     [package]
