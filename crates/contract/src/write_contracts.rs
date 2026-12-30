@@ -3,10 +3,12 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::process;
 use std::time::{Duration, SystemTime};
 
-use crate::compiler_call::CompilerCall;
+use crate::compiler_call::CompilerTask;
 use crate::contract_files::ContractFiles;
 use crate::{ContractError, RawContract, WriteError, read_contracts};
 
@@ -14,7 +16,7 @@ use crate::{ContractError, RawContract, WriteError, read_contracts};
 #[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct WrittenContracts {
-    /// The files, one for each service.
+    /// The files that the crate must include, one for each service.
     pub files: Vec<PathBuf>,
     /// Why other services have no file.
     pub problems: Vec<ContractError>,
@@ -31,10 +33,13 @@ pub struct WrittenContracts {
 /// deleted. `folder` gets the same files, unless the crate comes from a registry or a Git
 /// repository. It is relative to the package.
 ///
-/// Nothing is written in an editor, in documentation or in a test build.
+/// Nothing is written in an editor, in documentation or in a test build. A build cache such as
+/// sccache always compiles the crate, because the cached result of a build has no contracts.
 pub fn write_contracts(folder: Option<&Path>) -> Result<WrittenContracts, WriteError> {
-    let Some(call) = CompilerCall::current() else {
-        return Ok(WrittenContracts::default());
+    let call = match CompilerTask::current() {
+        CompilerTask::Build(call) => call,
+        CompilerTask::ListFiles => return prevent_cached_build(),
+        CompilerTask::Other => return Ok(WrittenContracts::default()),
     };
     let directory = call.contract_directory();
     let output = call.print_markers(&directory.join("compiler"))?;
@@ -48,6 +53,19 @@ pub fn write_contracts(folder: Option<&Path>) -> Result<WrittenContracts, WriteE
     }
 
     Ok(WrittenContracts { files, problems })
+}
+
+/// Gives the crate a file that is never the same, so that a build cache finds no earlier build.
+fn prevent_cached_build() -> Result<WrittenContracts, WriteError> {
+    let path = env::temp_dir().join("upwell-uncached-build");
+    let text = format!("{:?} {}", SystemTime::now(), process::id());
+
+    fs::write(&path, text).map_err(|source| WriteError::file(&path, source))?;
+
+    Ok(WrittenContracts {
+        files: vec![path],
+        problems: Vec::new(),
+    })
 }
 
 /// A time before the build started. Cargo builds a crate again if a file that it read is newer than

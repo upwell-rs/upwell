@@ -1,7 +1,14 @@
 use super::*;
 
+fn task(arguments: &[&str]) -> CompilerTask {
+    CompilerTask::new(arguments.iter().map(ToString::to_string).collect())
+}
+
 fn call(arguments: &[&str]) -> Option<CompilerCall> {
-    CompilerCall::new(arguments.iter().map(ToString::to_string).collect())
+    match task(arguments) {
+        CompilerTask::Build(call) => Some(call),
+        CompilerTask::ListFiles | CompilerTask::Other => None,
+    }
 }
 
 #[test]
@@ -58,6 +65,10 @@ fn only_builds_of_a_crate_are_described() {
     assert_eq!(call(&[&build[..], &["--test"]].concat()), None);
     assert_eq!(call(&["--crate-name=shop"]), None);
     assert_eq!(call(&["--out-dir=deps"]), None);
+    assert_eq!(
+        task(&["--crate-name", "shop", "--emit", "dep-info", "-o", "deps.d"]),
+        CompilerTask::ListFiles
+    );
 }
 
 #[test]

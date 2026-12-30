@@ -18,6 +18,47 @@ const VALUE_OPTIONS: [&str; 7] = [
     "-C",
 ];
 
+/// What the compiler that runs the current macro is asked to do.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum CompilerTask {
+    /// Cargo builds a crate that a client could use.
+    Build(CompilerCall),
+    /// A build cache such as sccache lists the files of a crate, to look for an earlier build.
+    ListFiles,
+    /// Anything else, such as an editor, documentation or a test build.
+    Other,
+}
+
+impl CompilerTask {
+    pub(crate) fn current() -> Self {
+        let arguments: Option<Vec<_>> = env::args_os()
+            .skip(1)
+            .map(|argument| argument.into_string().ok())
+            .collect();
+
+        arguments
+            .and_then(expand_files)
+            .map_or(Self::Other, Self::new)
+    }
+
+    fn new(arguments: Vec<String>) -> Self {
+        let is_test = arguments.iter().any(|argument| argument == "--test");
+        let arguments = Argument::split(arguments);
+        let output = value(&arguments, "--out-dir").map(PathBuf::from);
+        let emit = value(&arguments, "--emit");
+
+        match (value(&arguments, "--crate-name"), output) {
+            (Some(crate_name), Some(output)) if !is_test => Self::Build(CompilerCall {
+                crate_name: crate_name.to_owned(),
+                output,
+                arguments,
+            }),
+            (Some(_), None) if emit == Some("dep-info") => Self::ListFiles,
+            _ => Self::Other,
+        }
+    }
+}
+
 /// The arguments that Cargo gave the compiler for one crate.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct CompilerCall {
@@ -27,30 +68,6 @@ pub(crate) struct CompilerCall {
 }
 
 impl CompilerCall {
-    /// The call that runs the current macro. There is none in an editor, in documentation and in a
-    /// test build, which describe no crate that a client could use.
-    pub(crate) fn current() -> Option<Self> {
-        let arguments = env::args_os()
-            .skip(1)
-            .map(|argument| argument.into_string().ok())
-            .collect::<Option<Vec<_>>>()?;
-
-        Self::new(expand_files(arguments)?)
-    }
-
-    fn new(arguments: Vec<String>) -> Option<Self> {
-        let is_test = arguments.iter().any(|argument| argument == "--test");
-        let arguments = Argument::split(arguments);
-        let crate_name = value(&arguments, "--crate-name")?.to_owned();
-        let output = PathBuf::from(value(&arguments, "--out-dir")?);
-
-        (!is_test).then_some(Self {
-            arguments,
-            crate_name,
-            output,
-        })
-    }
-
     pub(crate) fn crate_name(&self) -> &str {
         &self.crate_name
     }
