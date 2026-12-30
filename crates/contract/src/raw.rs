@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::version::same_major;
@@ -63,6 +64,10 @@ impl RawContract {
 
     /// Reads a record and replaces every marker with the type the compiler printed for it in
     /// `module`.
+    ///
+    /// A marker can stand for a whole string anywhere in the record. That includes the protocol's
+    /// own part, so a protocol can name a type there. Names that start with `__upwell_type_` are
+    /// reserved for markers.
     pub fn resolve(record: &str, module: &str, types: &MarkerTypes) -> Result<Self, ContractError> {
         let mut json = String::with_capacity(record.len());
 
@@ -97,19 +102,26 @@ impl RawContract {
     /// Adds the operations of another contract, if both describe parts of one service.
     ///
     /// An app can declare a service in several handler blocks. They agree on everything but their
-    /// operations. The other contract is returned if it does not.
+    /// operations. The other contract is returned if it does not. After an error, this contract is
+    /// as it was.
     pub fn join(&mut self, other: Self) -> Result<Option<Self>, ContractError> {
+        let own_operations = self.operations.len();
         let is_same_service = self.schema == other.schema
             && self.protocol == other.protocol
             && self.name == other.name
-            && self.attributes.get() == other.attributes.get();
+            && is_same_json(&self.attributes, &other.attributes)?;
 
         if !is_same_service {
             return Ok(Some(other));
         }
 
         self.operations.extend(other.operations);
-        self.validate()?;
+
+        if let Err(error) = self.validate() {
+            self.operations.truncate(own_operations);
+
+            return Err(error);
+        }
 
         Ok(None)
     }
@@ -154,6 +166,14 @@ impl RawContract {
 
         Ok(())
     }
+}
+
+/// Compares the values, because a protocol's map can be written in any order.
+fn is_same_json(first: &RawValue, second: &RawValue) -> Result<bool, ContractError> {
+    let first: Value = serde_json::from_str(first.get())?;
+    let second: Value = serde_json::from_str(second.get())?;
+
+    Ok(first == second)
 }
 
 fn is_file_name(name: &str) -> bool {

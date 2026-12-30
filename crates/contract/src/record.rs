@@ -8,6 +8,7 @@ const RECORD_PREFIX: &str = "__upwell_service_";
 
 /// Names the generated function that returns a record, after the parts that make it unique in its
 /// crate. See [`Marker::new`](crate::Marker::new).
+#[must_use]
 pub fn record_function<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
     function_name(RECORD_PREFIX, parts)
 }

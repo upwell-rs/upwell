@@ -1,6 +1,6 @@
 //! Names of the generated functions that carry a type to the compiler's output.
 
-use std::fmt::{self, Display, Write};
+use std::fmt::{self, Display};
 
 use serde::{Deserialize, Serialize};
 
@@ -16,11 +16,13 @@ impl Marker {
     /// position of the handler block, the service, the operation and the place of the type.
     ///
     /// The name is a valid Rust identifier, and different parts give different names.
+    #[must_use]
     pub fn new<'a>(parts: impl IntoIterator<Item = &'a str>) -> Self {
         Self(function_name(TYPE_PREFIX, parts))
     }
 
     /// The function name.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -33,6 +35,8 @@ impl Marker {
 
 /// Joins `parts` into an identifier. Different parts give different names.
 pub(crate) fn function_name<'a>(prefix: &str, parts: impl IntoIterator<Item = &'a str>) -> String {
+    use std::fmt::Write;
+
     let mut name = String::from(prefix);
 
     for part in parts {

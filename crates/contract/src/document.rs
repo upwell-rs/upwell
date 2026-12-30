@@ -13,6 +13,7 @@ use crate::{CONTRACT_SCHEMA_VERSION, ContractError, Protocol, ProtocolId, TypePa
 /// and a [`Marker`](crate::Marker) in the record that a handler macro writes.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(bound(serialize = "T: Serialize", deserialize = "T: Deserialize<'de>"))]
+#[non_exhaustive]
 pub struct Contract<P: Protocol, T = TypePath> {
     /// Version of the shared part of the file.
     pub schema: Version,
@@ -29,6 +30,7 @@ pub struct Contract<P: Protocol, T = TypePath> {
 /// One callable operation.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(bound(serialize = "T: Serialize", deserialize = "T: Deserialize<'de>"))]
+#[non_exhaustive]
 pub struct Operation<P: Protocol, T = TypePath> {
     /// Name of the operation.
     pub name: String,
@@ -48,6 +50,7 @@ pub struct Operation<P: Protocol, T = TypePath> {
 /// One value a caller sends.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(bound(serialize = "T: Serialize", deserialize = "T: Deserialize<'de>"))]
+#[non_exhaustive]
 pub struct Input<P: Protocol, T = TypePath> {
     /// Name of the parameter.
     pub name: String,
@@ -64,6 +67,7 @@ pub struct Input<P: Protocol, T = TypePath> {
 /// What a successful call returns.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(bound(serialize = "T: Serialize", deserialize = "T: Deserialize<'de>"))]
+#[non_exhaustive]
 pub struct Output<P: Protocol, T = TypePath> {
     /// Type of the value.
     #[serde(rename = "type")]
@@ -78,6 +82,7 @@ pub struct Output<P: Protocol, T = TypePath> {
 /// One kind of failure.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(bound(serialize = "T: Serialize", deserialize = "T: Deserialize<'de>"))]
+#[non_exhaustive]
 pub struct ErrorCase<P: Protocol, T = TypePath> {
     /// What the caller receives with it.
     pub body: ErrorBody<T>,
@@ -100,6 +105,7 @@ pub enum ErrorBody<T = TypePath> {
 
 impl<P: Protocol, T> Contract<P, T> {
     /// Describes a service in the current version of the format.
+    #[must_use]
     pub fn new(
         name: impl Into<String>,
         attributes: P::Service,
@@ -107,14 +113,58 @@ impl<P: Protocol, T> Contract<P, T> {
     ) -> Self {
         Self {
             schema: CONTRACT_SCHEMA_VERSION,
-            protocol: ProtocolId {
-                name: P::NAME.to_owned(),
-                version: P::VERSION,
-            },
+            protocol: ProtocolId::of::<P>(),
             name: name.into(),
             attributes,
             operations,
         }
+    }
+}
+
+impl<P: Protocol, T> Operation<P, T> {
+    /// Describes an operation without inputs or errors. Both fields can be set afterwards.
+    #[must_use]
+    pub fn new(name: impl Into<String>, attributes: P::Operation, output: Output<P, T>) -> Self {
+        Self {
+            name: name.into(),
+            attributes,
+            inputs: Vec::new(),
+            output,
+            errors: Vec::new(),
+        }
+    }
+}
+
+impl<P: Protocol, T> Input<P, T> {
+    /// Describes a single value. Set `stream` for a stream of values.
+    #[must_use]
+    pub fn new(name: impl Into<String>, ty: T, attributes: P::Input) -> Self {
+        Self {
+            name: name.into(),
+            ty,
+            stream: false,
+            attributes,
+        }
+    }
+}
+
+impl<P: Protocol, T> Output<P, T> {
+    /// Describes a single value. Set `stream` for a stream of values.
+    #[must_use]
+    pub fn new(ty: T, attributes: P::Output) -> Self {
+        Self {
+            ty,
+            stream: false,
+            attributes,
+        }
+    }
+}
+
+impl<P: Protocol, T> ErrorCase<P, T> {
+    /// Describes one kind of failure.
+    #[must_use]
+    pub fn new(body: ErrorBody<T>, attributes: P::Error) -> Self {
+        Self { body, attributes }
     }
 }
 

@@ -123,25 +123,12 @@ impl Shop {
 
 fn library(generated: &str) -> String {
     let marker = |place: &str| Marker::new(["orders", place]);
-    let read = Operation {
-        name: "read".to_owned(),
-        attributes: "/orders/{id}".to_owned(),
-        inputs: vec![Input {
-            name: "id".to_owned(),
-            ty: marker("input"),
-            stream: false,
-            attributes: (),
-        }],
-        output: OperationOutput {
-            ty: marker("output"),
-            stream: false,
-            attributes: (),
-        },
-        errors: vec![ErrorCase {
-            body: ErrorBody::Type(marker("body")),
-            attributes: 404,
-        }],
-    };
+    let output = OperationOutput::new(marker("output"), ());
+    let mut read = Operation::new("read", "/orders/{id}".to_owned(), output);
+
+    read.inputs = vec![Input::new("id", marker("input"), ())];
+    read.errors = vec![ErrorCase::new(ErrorBody::Type(marker("body")), 404)];
+
     let record = Contract::<Mail, _>::new("Orders", (), vec![read])
         .to_json()
         .expect("the record is serializable");

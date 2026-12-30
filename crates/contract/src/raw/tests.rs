@@ -63,11 +63,33 @@ fn handler_blocks_of_one_service_are_joined() {
 
 #[test]
 fn an_operation_name_is_unique_in_its_service() {
-    let error = raw("Orders", &["read"])
-        .join(raw("Orders", &["read"]))
+    let mut orders = raw("Orders", &["read"]);
+    let error = orders
+        .join(raw("Orders", &["write", "read"]))
         .expect_err("the name repeats");
 
     assert!(matches!(error, ContractError::DuplicateOperation { .. }));
+    assert_eq!(
+        orders.to_json().expect("serializable"),
+        raw("Orders", &["read"]).to_json().expect("serializable"),
+        "a failed join leaves the contract as it was"
+    );
+}
+
+#[test]
+fn the_order_of_attributes_does_not_split_a_service() {
+    let with_attributes = |attributes: &str| {
+        let json = format!(
+            r#"{{"schema":"{CONTRACT_SCHEMA_VERSION}","protocol":{{"name":"mail","version":"1.0.0"}},"name":"Orders","attributes":{attributes},"operations":[]}}"#
+        );
+
+        RawContract::from_json(&json).expect("valid")
+    };
+    let rest = with_attributes(r#"{"a":1,"b":2}"#)
+        .join(with_attributes(r#"{ "b": 2, "a": 1 }"#))
+        .expect("valid");
+
+    assert!(rest.is_none());
 }
 
 #[test]

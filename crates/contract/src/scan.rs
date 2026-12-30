@@ -49,44 +49,87 @@ pub(crate) const fn next_path(ty: &[u8], from: usize) -> Option<(usize, usize)> 
     let mut start = from;
 
     while start < ty.len() {
-        if !is_word(ty[start]) {
-            start += 1;
-            continue;
-        }
-
+        let literal = literal_end(ty, start);
         let end = word_end(ty, start);
 
-        if starts_path(ty, start, end) {
+        if literal > start {
+            start = literal;
+        } else if end == start {
+            start += 1;
+        } else if starts_path(ty, start, end) {
             return Some((start, end));
+        } else {
+            start = end;
         }
-
-        start = end;
     }
 
     None
 }
 
-/// Whether the word is the first segment of a path. It is not one after `::`, `'` or `"`, as a
-/// number or keyword, or as the name in `Item = T`.
-const fn starts_path(ty: &[u8], start: usize, end: usize) -> bool {
-    if ty[start].is_ascii_digit() || (start > 0 && matches!(ty[start - 1], b':' | b'\'' | b'"')) {
+/// The end of the character or string literal that opens at `start`, or `start` if none does.
+pub(crate) const fn literal_end(ty: &[u8], start: usize) -> usize {
+    let quote = ty[start];
+    let mut end = start + 1;
+
+    if quote != b'"' && !opens_character(ty, start) {
+        return start;
+    }
+
+    while end < ty.len() && ty[end] != quote {
+        end += if ty[end] == b'\\' { 2 } else { 1 };
+    }
+
+    if end < ty.len() { end + 1 } else { ty.len() }
+}
+
+/// Whether a character literal opens at `start`. The quote of a lifetime does not open one.
+const fn opens_character(ty: &[u8], start: usize) -> bool {
+    let first = start + 1;
+    let mut end = start + 2;
+
+    if ty[start] != b'\'' || first >= ty.len() {
         return false;
     }
 
-    let is_binding = end + 1 < ty.len() && ty[end] == b' ' && ty[end + 1] == b'=';
+    while end < ty.len() && ty[end] & 0b1100_0000 == 0b1000_0000 {
+        end += 1;
+    }
+
+    ty[first] == b'\\' || (end < ty.len() && ty[end] == b'\'')
+}
+
+/// Whether the word is the first segment of a path. It is not one after `::` or `'`, as a number
+/// or keyword, or as the name in `Item = T`. A module can have the name of a primitive type, so a
+/// word before `::` is always one.
+const fn starts_path(ty: &[u8], start: usize, end: usize) -> bool {
+    let is_continued = start > 0 && matches!(ty[start - 1], b':' | b'\'');
+    let is_module = followed_by(ty, end, *b"::");
+    let is_binding = followed_by(ty, end, *b" =");
+
+    !ty[start].is_ascii_digit()
+        && !is_continued
+        && (is_module || !(is_binding || is_reserved(ty, start, end)))
+}
+
+const fn followed_by(ty: &[u8], end: usize, next: [u8; 2]) -> bool {
+    end + 1 < ty.len() && ty[end] == next[0] && ty[end + 1] == next[1]
+}
+
+/// Whether the word is one of [`WORDS`].
+const fn is_reserved(ty: &[u8], start: usize, end: usize) -> bool {
     let mut index = 0;
 
     while index < WORDS.len() {
         let word = WORDS[index].as_bytes();
 
         if same(ty, start, end, word, word.len()) {
-            return false;
+            return true;
         }
 
         index += 1;
     }
 
-    !is_binding
+    false
 }
 
 const fn word_end(text: &[u8], mut position: usize) -> usize {
@@ -104,11 +147,11 @@ const fn is_word(byte: u8) -> bool {
 
 /// Whether `text[start..end]` equals the first `length` bytes of `other`.
 const fn same(text: &[u8], start: usize, end: usize, other: &[u8], length: usize) -> bool {
+    let mut offset = 0;
+
     if end - start != length {
         return false;
     }
-
-    let mut offset = 0;
 
     while offset < length {
         if text[start + offset] != other[offset] {

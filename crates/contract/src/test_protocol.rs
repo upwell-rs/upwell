@@ -36,33 +36,22 @@ impl Protocol for Http {
 }
 
 pub(crate) fn contract(name: &str, operations: &[&str]) -> Contract<Http> {
-    let operations = operations.iter().map(|name| Operation {
-        name: (*name).to_owned(),
-        attributes: Route {
+    let operations = operations.iter().map(|name| {
+        let route = Route {
             method: "GET".to_owned(),
             path: "/{id}".to_owned(),
-        },
-        inputs: vec![Input {
-            name: "id".to_owned(),
-            ty: TypePath::new("u64"),
-            stream: false,
-            attributes: Source::Path,
-        }],
-        output: Output {
-            ty: TypePath::new("::shop::Order"),
-            stream: false,
-            attributes: (),
-        },
-        errors: vec![
-            ErrorCase {
-                body: ErrorBody::Type(TypePath::new("::shop::Problem")),
-                attributes: 404,
-            },
-            ErrorCase {
-                body: ErrorBody::Dynamic,
-                attributes: 500,
-            },
-        ],
+        };
+        let output = Output::new(TypePath::new("::shop::Order"), ());
+        let problem = ErrorBody::Type(TypePath::new("::shop::Problem"));
+        let mut operation = Operation::new(*name, route, output);
+
+        operation.inputs = vec![Input::new("id", TypePath::new("u64"), Source::Path)];
+        operation.errors = vec![
+            ErrorCase::new(problem, 404),
+            ErrorCase::new(ErrorBody::Dynamic, 500),
+        ];
+
+        operation
     });
 
     Contract::new(
