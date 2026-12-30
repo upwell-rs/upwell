@@ -29,9 +29,10 @@ pub struct MarkerTypes(BTreeMap<(String, Marker), TypePath>);
 impl MarkerTypes {
     /// Reads the output of a build of `crate_name` with [`MARKER_COMPILER_ARGS`].
     pub fn read(output: &str, crate_name: &str) -> Result<Self, ResolveError> {
+        let signatures = output.lines().filter_map(Signature::parse);
         let mut types = BTreeMap::new();
 
-        for signature in output.lines().filter_map(Signature::parse) {
+        for signature in signatures {
             let ty = TypePath::from_compiler(signature.ty, crate_name, signature.local)?;
 
             match types.entry((signature.module.to_owned(), signature.marker)) {
@@ -79,7 +80,6 @@ impl<'a> Signature<'a> {
     fn parse(line: &'a str) -> Option<Self> {
         let (path, output) = line.strip_prefix("fn ")?.split_once("() -> (")?;
         let (ty, local) = output.strip_suffix("]) {")?.rsplit_once(", [(); ")?;
-
         let (module, name) = split_function(path);
 
         Some(Self {

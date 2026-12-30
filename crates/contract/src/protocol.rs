@@ -37,9 +37,21 @@ impl<T: Clone + Debug + PartialEq + Serialize + DeserializeOwned> Attributes for
 
 /// The protocol that a contract was written for.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[non_exhaustive]
 pub struct ProtocolId {
     /// Name of the protocol.
     pub name: String,
     /// Version of its part of the file.
     pub version: Version,
+}
+
+impl ProtocolId {
+    /// The name and current version of the protocol `P`.
+    #[must_use]
+    pub fn of<P: Protocol>() -> Self {
+        Self {
+            name: P::NAME.to_owned(),
+            version: P::VERSION,
+        }
+    }
 }
