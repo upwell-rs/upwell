@@ -11,11 +11,11 @@
 //! or macros:
 //!
 //! 1. When [`CONTRACT_ENV`] is set, a handler macro generates one empty function per type, named by
-//!    a [`Marker`]. It returns the type exactly as the handler writes it, together with an array
-//!    whose length tells which paths are the app's own:
+//!    a [`Marker`]. It takes the type exactly as the handler writes it, and returns an array whose
+//!    length tells which paths in the type are the app's own:
 //!
 //!    ```ignore
-//!    fn __upwell_type_x() -> (Order, [(); local_paths(type_name::<Order>(), module_path!())]) {
+//!    fn __upwell_type_x(_: Order) -> [(); crate::__upwell_contract::Paths::<Order>::LOCAL] {
 //!        loop {}
 //!    }
 //!    ```
@@ -23,8 +23,9 @@
 //! 2. The macro also generates a function, named by [`record_function`], that returns the text of a
 //!    `Contract<P, Marker>`. The record and its markers are in the same module.
 //! 3. `upwell::finish!()` calls [`write_contracts`] during every build of the crate. It runs the
-//!    compiler a second time, with [`MARKER_COMPILER_ARGS`]. The compiler prints each record, and
-//!    the signature of each marker function with the public path of every type in it.
+//!    compiler a second time, with [`MARKER_COMPILER_ARGS`]. In that run `finish!` expands to
+//!    [`MARKER_SUPPORT`]. The compiler prints each record, and the signature of each marker
+//!    function with the public path of every type in it.
 //! 4. [`read_contracts`] puts the paths in place of the markers, whatever the protocol.
 //!
 //! A type that a client cannot reach still gets its path. Using it is then an ordinary Rust error
@@ -47,7 +48,9 @@ mod test_protocol;
 mod version;
 mod write_contracts;
 
-pub use compiler::{CONTRACT_ENV, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MarkerTypes};
+pub use compiler::{
+    CONTRACT_ENV, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_SUPPORT, MarkerTypes,
+};
 pub use document::{Contract, ErrorBody, ErrorCase, Input, Operation, Output};
 pub use error::{ContractError, ResolveError, WriteError};
 pub use marker::Marker;

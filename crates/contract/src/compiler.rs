@@ -11,8 +11,8 @@ pub const CONTRACT_ENV: &str = "UPWELL_CONTRACT";
 /// Compiler arguments that print the marker functions, in addition to the arguments of the build.
 ///
 /// `--emit=mir` prints a type by a public path, following re-exports. The second argument stops the
-/// compiler from shortening that to a bare name, and the third lets a marker use
-/// [`core::any::type_name`] in its signature. Those two are unstable, so they also need
+/// compiler from shortening that to a bare name, and the third lets
+/// [`MARKER_SUPPORT`] use [`core::any::type_name`]. Those two are unstable, so they also need
 /// [`MARKER_COMPILER_ENV`] on a stable toolchain. The last argument hides warnings, which the app's
 /// normal build shows.
 pub const MARKER_COMPILER_ARGS: [&str; 4] = [
@@ -24,6 +24,20 @@ pub const MARKER_COMPILER_ARGS: [&str; 4] = [
 
 /// Environment variable and value that let a stable compiler accept [`MARKER_COMPILER_ARGS`].
 pub const MARKER_COMPILER_ENV: (&str, &str) = ("RUSTC_BOOTSTRAP", "1");
+
+/// Source of the module that marker functions use, for the root of the crate they are in.
+///
+/// `crate::__upwell_contract::Paths::<T>::LOCAL` tells which paths in the type `T` are the crate's
+/// own. The compiler computes it once for each type, which matters in a crate with many handlers.
+pub const MARKER_SUPPORT: &str = concat!(
+    "#[doc(hidden)] pub(crate) mod __upwell_contract {\n",
+    include_str!("scan.rs"),
+    "pub(crate) struct Paths<T: ?Sized>(::core::marker::PhantomData<T>);
+    impl<T: ?Sized> Paths<T> {
+        pub(crate) const LOCAL: usize =
+            local_paths(::core::any::type_name::<T>(), ::core::module_path!());
+    } }"
+);
 
 /// The types of all marker functions in one crate, by the module of the function.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -78,7 +92,7 @@ pub(crate) fn split_function(path: &str) -> (&str, &str) {
     path.rsplit_once("::").unwrap_or(("", path))
 }
 
-/// A line such as `fn orders::__upwell_type_x() -> (shop::Order, [(); 0]) {`.
+/// A line such as `fn orders::__upwell_type_x(_1: shop::Order) -> [(); 0] {`.
 struct Signature<'a> {
     module: &'a str,
     marker: Marker,
@@ -88,8 +102,8 @@ struct Signature<'a> {
 
 impl<'a> Signature<'a> {
     fn parse(line: &'a str) -> Option<Self> {
-        let (path, output) = line.strip_prefix("fn ")?.split_once("() -> (")?;
-        let (ty, local) = output.strip_suffix("]) {")?.rsplit_once(", [(); ")?;
+        let (path, rest) = line.strip_prefix("fn ")?.split_once("(_1: ")?;
+        let (ty, local) = rest.strip_suffix("] {")?.rsplit_once(") -> [(); ")?;
         let (module, name) = split_function(path);
 
         Some(Self {

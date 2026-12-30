@@ -60,16 +60,15 @@ const TYPES: &str = "
 const LIBRARY: &str = r#"
     #![deny(warnings)]
     upwell_macros::finish!(FOLDER);
-    mod scan;
     pub mod orders {
         #[cfg(not(feature = "receipts"))] pub use api::Order as Answer;
         #[cfg(feature = "receipts")] pub use api::Receipt as Answer;
         macro_rules! generated { () => { mail::described! {
-            fn INPUT() -> (u64, [(); 0]) { loop {} }
-            fn OUTPUT() -> (Vec<Answer>, [(); crate::scan::local_paths(
-                ::core::any::type_name::<Vec<Answer>>(), ::core::module_path!(),
-            )]) { loop {} }
-            fn BODY() -> (api::Problem, [(); 0]) { loop {} }
+            fn INPUT(_: u64) -> [(); 0] { loop {} }
+            fn OUTPUT(_: Vec<Answer>) -> [();
+                crate::__upwell_contract::Paths::<Vec<Answer>>::LOCAL
+            ] { loop {} }
+            fn BODY(_: api::Problem) -> [(); 0] { loop {} }
             fn RECORD() -> &'static str { TEXT }
         } } }
         generated!();
@@ -99,8 +98,6 @@ impl Shop {
     fn new() -> Self {
         let shop = Self(TempDir::new().expect("a temporary directory"));
         let macros = PathBuf::from(variable("CARGO_MANIFEST_DIR"));
-        let scan = fs::read_to_string(macros.join("../contract/src/scan.rs"));
-        let scan = scan.expect("the generated code's helper");
         let lock = fs::read_to_string(macros.join("../../Cargo.lock")).expect("the versions");
 
         shop.write("Cargo.toml", WORKSPACE);
@@ -109,7 +106,6 @@ impl Shop {
             "app/Cargo.toml",
             &APP_MANIFEST.replace("MACROS", &macros.display().to_string()),
         );
-        shop.write("app/src/scan.rs", &format!("#![allow(dead_code)]\n{scan}"));
         shop.write("app/src/lib.rs", &library("Orders", ""));
         shop.write("mail/Cargo.toml", MAIL_MANIFEST);
         shop.write("mail/src/lib.rs", MAIL);

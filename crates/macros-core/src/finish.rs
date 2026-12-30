@@ -7,7 +7,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
 use syn::{Ident, LitStr, Token};
-use upwell_contract::{CONTRACT_ENV, write_contracts};
+use upwell_contract::{CONTRACT_ENV, MARKER_SUPPORT, write_contracts};
 
 use crate::{NoExt, unknown_key_error};
 
@@ -42,9 +42,11 @@ impl Parse for Finish {
 
 /// Writes the contracts and makes the build depend on the files, so that Cargo restores one that is
 /// deleted.
+///
+/// Writing them compiles the crate again. That run gets the module that marker functions use.
 pub(crate) fn expand(finish: &Finish) -> TokenStream {
     if env::var_os(CONTRACT_ENV).is_some() {
-        return TokenStream::new();
+        return MARKER_SUPPORT.parse().expect("the module is valid Rust");
     }
 
     let contracts = match write_contracts(finish.contract.as_deref()) {

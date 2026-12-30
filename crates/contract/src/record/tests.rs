@@ -22,8 +22,8 @@ fn record(name: &str, marker: &Marker) -> String {
 fn a_record_gets_the_types_of_its_own_module() {
     let marker = Marker::new(["Orders", "read"]);
     let output = format!(
-        "{}fn a::{marker}() -> (shop::Order, [(); 0]) {{\n}}\n\
-         {}fn b::{marker}() -> (Order, [(); 1]) {{\n}}\n",
+        "{}fn a::{marker}(_1: shop::Order) -> [(); 0] {{\n}}\n\
+         {}fn b::{marker}(_1: Order) -> [(); 1] {{\n}}\n",
         printed("a", &record("Orders", &marker)),
         printed("b", &record("Admin", &marker)),
     );
@@ -47,7 +47,7 @@ fn a_record_gets_the_types_of_its_own_module() {
 fn a_service_that_cannot_be_described_does_not_affect_others() {
     let marker = Marker::new(["Orders", "read"]);
     let output = format!(
-        "{}fn a::{marker}() -> (impl Sized, [(); 0]) {{\n}}\n{}{}fn c::{marker}() -> (u8, [(); 0]) {{\n}}\n",
+        "{}fn a::{marker}(_1: impl Sized) -> [(); 0] {{\n}}\n{}{}fn c::{marker}(_1: u8) -> [(); 0] {{\n}}\n",
         printed("a", &record("Orders", &marker)),
         printed("b", &record("Admin", &marker)),
         printed("c", &record("Users", &marker)),
