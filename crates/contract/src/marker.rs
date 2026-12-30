@@ -1,0 +1,56 @@
+//! Names of the generated functions that carry a type to the compiler's output.
+
+use std::fmt::{self, Display, Write};
+
+use serde::{Deserialize, Serialize};
+
+const PREFIX: &str = "__upwell_type_";
+
+/// The name of a generated function whose return type is one type of an operation.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(transparent)]
+pub struct Marker(String);
+
+impl Marker {
+    /// Names a marker after the parts that make it unique in its crate, such as the source
+    /// position of the handler block, the service, the operation and the place of the type.
+    ///
+    /// The name is a valid Rust identifier, and different parts give different names.
+    pub fn new<'a>(parts: impl IntoIterator<Item = &'a str>) -> Self {
+        let mut name = String::from(PREFIX);
+
+        for part in parts {
+            for character in part.chars() {
+                if character.is_ascii_alphanumeric() {
+                    name.push(character);
+                } else {
+                    write!(name, "_{:x}_", u32::from(character))
+                        .expect("writing to a string does not fail");
+                }
+            }
+
+            name.push_str("__");
+        }
+
+        Self(name)
+    }
+
+    /// The function name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// The marker that a function name stands for, if it is one.
+    pub(crate) fn from_function(name: &str) -> Option<Self> {
+        name.starts_with(PREFIX).then(|| Self(name.to_owned()))
+    }
+}
+
+impl Display for Marker {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+#[cfg(test)]
+mod tests;
