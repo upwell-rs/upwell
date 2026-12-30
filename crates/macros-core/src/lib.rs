@@ -40,6 +40,7 @@ mod component;
 mod config;
 mod context;
 mod errors;
+mod finish;
 mod injectable;
 mod when;
 
@@ -60,6 +61,11 @@ use syn::{DeriveInput, ItemFn, ItemImpl, ItemStruct, ItemTrait};
 /// `app!` expansion entry point for a named protocol-agnostic application definition.
 pub fn app(input: TokenStream) -> TokenStream {
     run::<app::NamedApp, _>(input, |input| Ok(app::expand(input)))
+}
+
+/// `finish!` expansion entry point.
+pub fn finish(input: TokenStream) -> TokenStream {
+    run::<finish::Finish, _>(input, |finish| Ok(finish::expand(&finish)))
 }
 
 /// Parses `item` as `T` and runs `expand`, turning a parse or expansion error into a

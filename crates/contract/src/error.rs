@@ -1,5 +1,8 @@
 //! Failures while reading or resolving a contract.
 
+use std::io;
+use std::path::{Path, PathBuf};
+
 use semver::{Version, VersionReq};
 use thiserror::Error;
 
@@ -60,6 +63,24 @@ pub enum ContractError {
         operation: String,
     },
 
+    /// Two services of one protocol have the same name, and so the same file.
+    #[error("the crate has two {protocol} services named `{service}`")]
+    DuplicateService {
+        /// Protocol of the services.
+        protocol: String,
+        /// Name that they share.
+        service: String,
+    },
+
+    /// One service cannot be described.
+    #[error("the service `{service}` has no contract: {source}")]
+    Service {
+        /// Name of the service.
+        service: String,
+        /// What is wrong with it.
+        source: Box<ContractError>,
+    },
+
     /// The compiler printed a record in a form that this version does not know.
     #[error("the compiler's output for `{function}` holds no record")]
     MissingRecord {
@@ -107,4 +128,34 @@ pub enum ResolveError {
         /// The type as the compiler prints it.
         ty: String,
     },
+}
+
+/// The contracts of a crate could not be written.
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum WriteError {
+    /// The compiler rejected the crate. Its normal build reports the same errors.
+    #[error("the crate does not compile; see `{}`", log.display())]
+    Compiler {
+        /// What the compiler reported.
+        log: PathBuf,
+    },
+
+    /// A file or program could not be used.
+    #[error("cannot use `{}`: {source}", path.display())]
+    File {
+        /// The file, directory or program.
+        path: PathBuf,
+        /// What went wrong.
+        source: io::Error,
+    },
+}
+
+impl WriteError {
+    pub(crate) fn file(path: &Path, source: io::Error) -> Self {
+        Self::File {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
 }

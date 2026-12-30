@@ -22,8 +22,9 @@
 //!
 //! 2. The macro also generates a function, named by [`record_function`], that returns the text of a
 //!    `Contract<P, Marker>`. The record and its markers are in the same module.
-//! 3. The app is compiled with [`MARKER_COMPILER_ARGS`]. The compiler prints each record, and the
-//!    signature of each marker function with the public path of every type in it.
+//! 3. `upwell::finish!()` calls [`write_contracts`] during every build of the crate. It runs the
+//!    compiler a second time, with [`MARKER_COMPILER_ARGS`]. The compiler prints each record, and
+//!    the signature of each marker function with the public path of every type in it.
 //! 4. [`read_contracts`] puts the paths in place of the markers, whatever the protocol.
 //!
 //! A type that a client cannot reach still gets its path. Using it is then an ordinary Rust error
@@ -31,6 +32,8 @@
 //! which the compiler prints as `b`. A dependency renamed in `Cargo.toml` keeps its real name.
 
 mod compiler;
+mod compiler_call;
+mod contract_files;
 mod document;
 mod error;
 mod marker;
@@ -42,10 +45,11 @@ mod scan;
 #[cfg(test)]
 mod test_protocol;
 mod version;
+mod write_contracts;
 
 pub use compiler::{CONTRACT_ENV, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MarkerTypes};
 pub use document::{Contract, ErrorBody, ErrorCase, Input, Operation, Output};
-pub use error::{ContractError, ResolveError};
+pub use error::{ContractError, ResolveError, WriteError};
 pub use marker::Marker;
 pub use path::TypePath;
 pub use protocol::{Attributes, Protocol, ProtocolId};
@@ -53,6 +57,7 @@ pub use raw::RawContract;
 pub use record::{read_contracts, record_function};
 pub use scan::local_paths;
 pub use version::CONTRACT_SCHEMA_VERSION;
+pub use write_contracts::{WrittenContracts, write_contracts};
 
 /// Compiles the example in the README.
 #[cfg(doctest)]

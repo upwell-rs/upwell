@@ -119,7 +119,7 @@ fn the_compiler_names_types_by_their_public_path() {
     );
 
     let output = std::fs::read_to_string(directory.path().join("app.mir")).expect("the output");
-    let types = MarkerTypes::read(&output, "app").expect("readable types");
+    let types = MarkerTypes::read(&output, "app");
 
     for (index, (written, expected)) in CASES.iter().enumerate() {
         let ty = types.get("orders", &marker(index));

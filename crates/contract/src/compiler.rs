@@ -5,7 +5,7 @@ use std::collections::btree_map::Entry;
 
 use crate::{Marker, ResolveError, TypePath};
 
-/// Environment variable that is set while the app is built for its contract.
+/// Environment variable that is set while the compiler runs for the contracts of a crate.
 pub const CONTRACT_ENV: &str = "UPWELL_CONTRACT";
 
 /// Compiler arguments that print the marker functions, in addition to the arguments of the build.
@@ -27,42 +27,49 @@ pub const MARKER_COMPILER_ENV: (&str, &str) = ("RUSTC_BOOTSTRAP", "1");
 
 /// The types of all marker functions in one crate, by the module of the function.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct MarkerTypes(BTreeMap<(String, Marker), TypePath>);
+pub struct MarkerTypes(BTreeMap<(String, Marker), Result<TypePath, ResolveError>>);
 
 impl MarkerTypes {
     /// Reads the output of a build of `crate_name` with [`MARKER_COMPILER_ARGS`].
-    pub fn read(output: &str, crate_name: &str) -> Result<Self, ResolveError> {
+    #[must_use]
+    pub fn read(output: &str, crate_name: &str) -> Self {
         let signatures = output.lines().filter_map(Signature::parse);
         let mut types = BTreeMap::new();
 
         for signature in signatures {
-            let ty = TypePath::from_compiler(signature.ty, crate_name, signature.local)?;
+            let ty = TypePath::from_compiler(signature.ty, crate_name, signature.local);
 
             match types.entry((signature.module.to_owned(), signature.marker)) {
                 Entry::Vacant(entry) => {
                     entry.insert(ty);
                 }
-                Entry::Occupied(entry) if *entry.get() != ty => {
-                    return Err(ResolveError::AmbiguousMarker {
-                        marker: entry.key().1.clone(),
-                        first: entry.get().to_string(),
-                        second: ty.to_string(),
-                    });
+                Entry::Occupied(entry) => {
+                    if let (Ok(first), Ok(second)) = (entry.get(), &ty)
+                        && first != second
+                    {
+                        let ambiguous = ResolveError::AmbiguousMarker {
+                            marker: entry.key().1.clone(),
+                            first: first.to_string(),
+                            second: second.to_string(),
+                        };
+
+                        *entry.into_mut() = Err(ambiguous);
+                    }
                 }
-                Entry::Occupied(_) => {}
             }
         }
 
-        Ok(Self(types))
+        Self(types)
     }
 
     /// The type of one marker function in `module`, such as `orders::admin`.
     pub fn get(&self, module: &str, marker: &Marker) -> Result<&TypePath, ResolveError> {
-        self.0
-            .get(&(module.to_owned(), marker.clone()))
-            .ok_or_else(|| ResolveError::MissingMarker {
+        match self.0.get(&(module.to_owned(), marker.clone())) {
+            Some(ty) => ty.as_ref().map_err(Clone::clone),
+            None => Err(ResolveError::MissingMarker {
                 marker: marker.clone(),
-            })
+            }),
+        }
     }
 }
 

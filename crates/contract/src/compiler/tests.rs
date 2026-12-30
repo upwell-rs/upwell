@@ -10,7 +10,7 @@ fn only_marker_functions_are_read() {
          fn orders::{marker}() -> (orders::Page<shop::Order>, [(); 1]) {{\n    let mut _0: u8;\n}}\n"
     );
 
-    let types = MarkerTypes::read(&output, "app").expect("the output is readable");
+    let types = MarkerTypes::read(&output, "app");
 
     assert_eq!(
         types.get("orders", &marker).map(|ty| ty.as_str()),
@@ -35,9 +35,9 @@ fn a_marker_with_two_types_is_an_error() {
         format!("fn a::{marker}() -> (u8, [(); 0]) {{\nfn a::{marker}() -> (u16, [(); 0]) {{\n");
 
     assert_eq!(
-        MarkerTypes::read(&output, "app"),
+        MarkerTypes::read(&output, "app").get("a", &marker),
         Err(ResolveError::AmbiguousMarker {
-            marker,
+            marker: marker.clone(),
             first: "u8".to_owned(),
             second: "u16".to_owned(),
         })
@@ -49,7 +49,7 @@ fn modules_have_their_own_markers() {
     let marker = Marker::new(["Orders", "read"]);
     let output =
         format!("fn {marker}() -> (u8, [(); 0]) {{\nfn b::{marker}() -> (u16, [(); 0]) {{\n");
-    let types = MarkerTypes::read(&output, "app").expect("readable types");
+    let types = MarkerTypes::read(&output, "app");
 
     assert_eq!(types.get("", &marker), Ok(&TypePath::new("u8")));
     assert_eq!(types.get("b", &marker), Ok(&TypePath::new("u16")));

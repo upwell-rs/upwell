@@ -903,3 +903,43 @@ pub fn injectable(attr: TokenStream, item: TokenStream) -> TokenStream {
 pub fn when(attr: TokenStream, item: TokenStream) -> TokenStream {
     upwell_macros_core::when(attr.into(), item.into()).into()
 }
+
+/// Writes the contracts of this crate's services during every build.
+///
+/// A contract is a JSON file that describes one service, such as an HTTP controller, so that a
+/// client can be generated without the app. Put the macro once, anywhere in the root module of the
+/// crate that has the handlers:
+///
+/// ```ignore
+/// upwell::finish!();
+/// ```
+///
+/// The files are `upwell/<protocol>/<service>.json` in the crate's `OUT_DIR`. A package without a
+/// build script has no `OUT_DIR`, and gets them beside the compiler's output in the target
+/// directory. They follow the features and `cfg` flags of the build, and a service that is removed
+/// or renamed loses its old file.
+///
+/// # A client in another crate
+///
+/// Cargo can build a crate that does not depend on the app before the app, so it would not find
+/// new files. Give such a client its own copy, and commit it:
+///
+/// ```ignore
+/// upwell::finish!(contract = "../shop-client/contract");
+/// ```
+///
+/// The path is relative to the package. Use one folder for each app. A build with other features
+/// can change the files, and a file that you edit by hand is put back when the app is built again.
+///
+/// # How it works
+///
+/// The macro runs the compiler a second time to see what every macro, import and `cfg` in the crate
+/// becomes. That run sets `RUSTC_BOOTSTRAP=1`, which the app's own build does not. The macro never
+/// fails a build: a service that cannot be described is reported on the terminal, and if the
+/// second run fails, `compiler/errors.txt` beside the contracts tells why.
+///
+/// Use it in one target of a package. A library and a binary share their `OUT_DIR`.
+#[proc_macro]
+pub fn finish(input: TokenStream) -> TokenStream {
+    upwell_macros_core::finish(input.into()).into()
+}

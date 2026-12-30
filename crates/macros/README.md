@@ -11,8 +11,9 @@ This is a `proc-macro = true` crate whose entry points are thin shims: each forw
 streams to the matching `expand` function in [`upwell-macros-core`](../macros-core), the ordinary
 library that holds all the parsing and codegen (a proc-macro crate can only export proc-macros).
 It exposes the framework's core, protocol-agnostic macros — `#[component]`, `#[config]`,
-`#[methods]`, `#[injectable]`, `#[when]`, `#[entry]`, `#[scope]`, and `app!` — which span
-components/DI, conditional availability, configuration, scope entries, application scopes, and lifecycle. Protocol-specific macros (`#[service]`, `#[handlers]`,
+`#[methods]`, `#[injectable]`, `#[when]`, `#[entry]`, `#[scope]`, `app!`, and `finish!` — which span
+components/DI, conditional availability, configuration, scope entries, application scopes, lifecycle, and
+contracts. Protocol-specific macros (`#[service]`, `#[handlers]`,
 `#[rpc]`) live in their own crates; only the core stays here. Errors surface as `compile_error!` via
 the core, never a panic.
 
@@ -85,6 +86,10 @@ code reaches Clap through `upwell::clap`, and a crate that adds `clap` itself mu
 same version. The macro always generates its application-specific bootstrap parser, even if the app
 declares no custom arguments or commands. When `cli` is disabled, it generates only builder and
 typestate lifecycle APIs; `tooling` remains independently available.
+
+`finish!` writes a [contract](../contract) for each service of the crate during every build, so that
+clients can be generated without the app. `upwell::finish!()` goes once in the root module of the
+crate that has the handlers.
 
 ## Internal role
 

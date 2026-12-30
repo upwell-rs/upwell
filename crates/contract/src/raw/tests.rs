@@ -23,7 +23,7 @@ fn an_unknown_protocol_is_copied_unchanged() {
 fn markers_become_the_printed_types() {
     let marker = Marker::new(["Orders", "read", "output"]);
     let output = format!("fn orders::{marker}() -> (extern \"C\" fn(shop::Order), [(); 0]) {{\n");
-    let types = MarkerTypes::read(&output, "app").expect("readable types");
+    let types = MarkerTypes::read(&output, "app");
     let record = contract("Orders", &["read"])
         .to_json()
         .expect("serializable")
