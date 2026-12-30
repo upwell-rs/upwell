@@ -72,11 +72,13 @@ impl RawContract {
         let mut json = String::with_capacity(record.len());
 
         for (index, part) in record.split('"').enumerate() {
+            let is_whole_string = !json.ends_with('\\') && !part.ends_with('\\');
+
             if index > 0 {
                 json.push('"');
             }
 
-            match Marker::from_function(part) {
+            match Marker::from_function(part).filter(|_| is_whole_string) {
                 Some(marker) => {
                     let quoted = serde_json::to_string(types.get(module, &marker)?)?;
 
