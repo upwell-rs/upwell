@@ -1,4 +1,4 @@
-use super::MarkerTypes;
+use super::*;
 use crate::{Marker, ResolveError};
 
 #[test]

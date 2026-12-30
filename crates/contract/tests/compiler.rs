@@ -79,6 +79,11 @@ fn rustc(directory: &Path, file: &str, source: &str, args: &[&str]) {
     );
 }
 
+/// The part of the crate that generated code calls. Its `//!` header cannot stand inside a module.
+fn scan_module() -> String {
+    include_str!("../src/scan.rs").replace("//!", "//")
+}
+
 #[test]
 fn the_compiler_names_types_by_their_public_path() {
     let directory = TempDir::new().expect("a temporary directory");
@@ -89,9 +94,6 @@ fn the_compiler_names_types_by_their_public_path() {
         .map(|(index, (ty, _))| format!("marker!({}, {ty});\n", marker(index)))
         .collect();
 
-    // The part of the crate that generated code calls. Its `//!` header cannot stand inside a module.
-    let scan = include_str!("../src/scan.rs").replace("//!", "//");
-
     rustc(directory.path(), "http.rs", TYPES, &[]);
 
     let mut args = vec!["--extern", "http=libhttp.rlib", "-oapp.mir"];
@@ -99,7 +101,8 @@ fn the_compiler_names_types_by_their_public_path() {
     rustc(
         directory.path(),
         "app.rs",
-        &APP.replace("SCAN", &scan).replace("MARKERS", &markers),
+        &APP.replace("SCAN", &scan_module())
+            .replace("MARKERS", &markers),
         &args,
     );
 

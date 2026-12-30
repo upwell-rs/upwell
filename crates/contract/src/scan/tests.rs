@@ -1,4 +1,4 @@
-use super::local_paths;
+use super::*;
 
 #[test]
 fn each_path_of_the_crate_has_its_bit() {

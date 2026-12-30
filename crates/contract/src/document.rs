@@ -95,6 +95,7 @@ pub struct ErrorCase<T = TypePath> {
 /// The body of a failure.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ErrorBody<T = TypePath> {
     /// No body.
     Empty,
