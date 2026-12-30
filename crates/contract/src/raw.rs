@@ -1,10 +1,9 @@
 //! The contract of a service of any protocol.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use serde_json::value::RawValue;
 
 use crate::version::same_major;
@@ -111,7 +110,7 @@ impl RawContract {
         let is_same_service = self.schema == other.schema
             && self.protocol == other.protocol
             && self.name == other.name
-            && is_same_json(&self.attributes, &other.attributes)?;
+            && is_same_json(self.attributes.get(), other.attributes.get())?;
 
         if !is_same_service {
             return Ok(Some(other));
@@ -171,11 +170,40 @@ impl RawContract {
 }
 
 /// Compares the values, because a protocol's map can be written in any order.
-fn is_same_json(first: &RawValue, second: &RawValue) -> Result<bool, ContractError> {
-    let first: Value = serde_json::from_str(first.get())?;
-    let second: Value = serde_json::from_str(second.get())?;
+///
+/// Numbers are compared as they are written. A parsed number can lose digits.
+fn is_same_json(first: &str, second: &str) -> Result<bool, ContractError> {
+    if first.starts_with('{') && second.starts_with('{') {
+        let first: BTreeMap<String, &RawValue> = serde_json::from_str(first)?;
+        let second: BTreeMap<String, &RawValue> = serde_json::from_str(second)?;
+
+        return Ok(first.keys().eq(second.keys())
+            && are_same_json(first.into_values(), second.into_values())?);
+    }
+
+    if first.starts_with('[') && second.starts_with('[') {
+        let first: Vec<&RawValue> = serde_json::from_str(first)?;
+        let second: Vec<&RawValue> = serde_json::from_str(second)?;
+
+        return Ok(first.len() == second.len() && are_same_json(first, second)?);
+    }
 
     Ok(first == second)
+}
+
+fn are_same_json<'a>(
+    first: impl IntoIterator<Item = &'a RawValue>,
+    second: impl IntoIterator<Item = &'a RawValue>,
+) -> Result<bool, ContractError> {
+    let pairs = first.into_iter().zip(second);
+
+    for (first, second) in pairs {
+        if !is_same_json(first.get(), second.get())? {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
 }
 
 fn is_file_name(name: &str) -> bool {
