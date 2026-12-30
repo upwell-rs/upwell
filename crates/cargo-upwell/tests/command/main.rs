@@ -4,6 +4,7 @@
 mod common;
 
 mod check;
+mod contract;
 mod explain;
 mod export;
 mod graph;

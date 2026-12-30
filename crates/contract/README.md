@@ -11,20 +11,21 @@ and the errors each protocol knows about. Every type has the path a client can i
 `::shop_types::Order`. If a client cannot reach a type, using it is an ordinary Rust error there.
 
 The paths come from the compiler, so nothing reads Rust source or repeats the rules of imports,
-`cfg` or macros. A handler macro writes a record and one empty marker function per type, the
-compiler prints the signatures of those functions, and this crate puts the printed paths in the
-record. The crate documentation describes the steps.
+`cfg` or macros. A handler macro generates a record and one empty marker function per type, the
+compiler prints them, and this crate puts the printed paths in the record. The crate documentation
+describes the steps.
 
 ## Usage
 
-Applications do not use it directly. Tools read a file with `Contract::from_json`.
+Applications do not use it directly. `cargo upwell contract` writes the file, and tools read it with
+`Contract::from_json`.
 
 ## Internal role
 
 Protocols own the meaning of `attributes`, input sources and error codes. The contract carries them
 without reading them.
 
-Printing the paths needs two unstable compiler options, so the extra compiler run sets
+Printing the paths needs two unstable compiler options, so the build for the contract sets
 `RUSTC_BOOTSTRAP=1` on a stable toolchain, as `cargo expand` does. The app's own build does not.
 
 The schema has its own version, independent of the package version: the minor rises for additions

@@ -32,6 +32,26 @@ pub enum ContractError {
         /// The repeated operation.
         operation: String,
     },
+
+    /// The compiler printed a record in a form that this version does not know.
+    #[error("the compiler's output for `{function}` holds no record")]
+    MissingRecord {
+        /// The generated function.
+        function: String,
+    },
+
+    /// A record was written by another version of a handler macro.
+    #[error("the record in `{function}` is not valid: {source}")]
+    Record {
+        /// The generated function.
+        function: String,
+        /// Why the record could not be read.
+        source: serde_json::Error,
+    },
+
+    /// A type of an operation has no path.
+    #[error(transparent)]
+    Type(#[from] ResolveError),
 }
 
 /// A record whose types cannot be read from the compiler's output.

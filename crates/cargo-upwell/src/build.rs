@@ -1,8 +1,8 @@
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use cargo_metadata::{CompilerMessage, Message};
+use cargo_metadata::{Artifact, CompilerMessage, Message};
 use thiserror::Error;
 
 use crate::process::{
@@ -148,49 +148,109 @@ pub enum BuildError {
     },
 }
 
+impl BuildRequest {
+    /// Starts a Cargo command for the selected binary, with its own target directory.
+    pub(crate) fn command(&self, subcommand: &str, target_directory: &Path) -> Command {
+        let mut command = Command::new(self.cargo.as_os_str());
+
+        command
+            .arg(subcommand)
+            .arg("--manifest-path")
+            .arg(&self.selected.manifest_path)
+            .arg("--package")
+            .arg(&self.selected.package_id)
+            .arg("--bin")
+            .arg(&self.selected.binary_name)
+            .arg("--message-format=json-render-diagnostics")
+            .env("CARGO_TARGET_DIR", target_directory);
+
+        apply_feature_arguments(&mut command, &self.features);
+
+        if let Some(target) = &self.target {
+            command.arg("--target").arg(target);
+        }
+
+        if let Some(current_dir) = &self.current_dir {
+            command.current_dir(current_dir);
+        }
+
+        if self.show_cargo_output {
+            configure_cargo_output(&mut command);
+        }
+
+        command
+    }
+}
+
 /// Builds one selected binary in the tooling-owned Cargo target directory.
 pub fn build_target(
     request: &BuildRequest,
     cancellation: &CancellationToken,
 ) -> Result<BuildResult, BuildError> {
     let target_directory = request.workspace_target_directory.join("upwell/build");
-    let mut command = Command::new(request.cargo.as_os_str());
+    let command = request.command("build", &target_directory);
+    let mut executables = Vec::new();
+
+    let evidence = run_cargo(
+        command,
+        request.show_cargo_output,
+        cancellation,
+        |artifact| {
+            if artifact.package_id.to_string() == request.selected.package_id
+                && artifact.target.is_bin()
+                && artifact.target.name == request.selected.binary_name
+                && !artifact.profile.test
+            {
+                executables.extend(artifact.executable.map(|path| path.into_std_path_buf()));
+            }
+        },
+    )?;
+
+    executables.sort();
+    executables.dedup();
+
+    let executable = match executables.as_slice() {
+        [] => return Err(BuildError::MissingExecutable { evidence }),
+        [executable] => executable.clone(),
+        _ => {
+            return Err(BuildError::AmbiguousExecutable {
+                executables,
+                evidence,
+            });
+        }
+    };
+
+    if !executable.is_file() {
+        return Err(BuildError::InvalidExecutable {
+            path: executable,
+            evidence,
+        });
+    }
+
+    Ok(BuildResult {
+        executable,
+        target_directory,
+        evidence,
+    })
+}
+
+/// Runs a Cargo command to completion and reports every artifact it built or reused.
+pub(crate) fn run_cargo(
+    mut command: Command,
+    show_output: bool,
+    cancellation: &CancellationToken,
+    mut on_artifact: impl FnMut(Artifact),
+) -> Result<BuildEvidence, BuildError> {
     let mut diagnostics = Vec::new();
     let mut text_lines = Vec::new();
-    let mut executables = Vec::new();
     let mut build_finished = None;
-
-    command
-        .arg("build")
-        .arg("--manifest-path")
-        .arg(&request.selected.manifest_path)
-        .arg("--package")
-        .arg(&request.selected.package_id)
-        .arg("--bin")
-        .arg(&request.selected.binary_name)
-        .arg("--message-format=json-render-diagnostics")
-        .env("CARGO_TARGET_DIR", &target_directory);
-
-    apply_feature_arguments(&mut command, &request.features);
-
-    if let Some(target) = &request.target {
-        command.arg("--target").arg(target);
-    }
-
-    if let Some(current_dir) = &request.current_dir {
-        command.current_dir(current_dir);
-    }
-
-    if request.show_cargo_output {
-        configure_cargo_output(&mut command);
-    }
 
     let output = execute_with_stderr(
         &mut command,
         cancellation,
         CARGO_STDOUT_LIMIT,
         CARGO_STDERR_LIMIT,
-        request.show_cargo_output,
+        show_output,
     )
     .map_err(map_process_error)?;
 
@@ -216,25 +276,13 @@ pub fn build_target(
         };
 
         match message {
-            Message::CompilerArtifact(artifact)
-                if artifact.package_id.to_string() == request.selected.package_id
-                    && artifact.target.is_bin()
-                    && artifact.target.name == request.selected.binary_name
-                    && !artifact.profile.test =>
-            {
-                if let Some(executable) = artifact.executable {
-                    executables.push(executable.into_std_path_buf());
-                }
-            }
+            Message::CompilerArtifact(artifact) => on_artifact(artifact),
             Message::CompilerMessage(message) => diagnostics.push(message.into()),
             Message::BuildFinished(finished) => build_finished = Some(finished.success),
             Message::TextLine(line) => text_lines.push(line),
             _ => {}
         }
     }
-
-    executables.sort();
-    executables.dedup();
 
     let evidence = BuildEvidence {
         status: output.status,
@@ -261,29 +309,7 @@ pub fn build_target(
         return Err(BuildError::MissingBuildFinished { evidence });
     }
 
-    let executable = match executables.as_slice() {
-        [] => return Err(BuildError::MissingExecutable { evidence }),
-        [executable] => executable.clone(),
-        _ => {
-            return Err(BuildError::AmbiguousExecutable {
-                executables,
-                evidence,
-            });
-        }
-    };
-
-    if !executable.is_file() {
-        return Err(BuildError::InvalidExecutable {
-            path: executable,
-            evidence,
-        });
-    }
-
-    Ok(BuildResult {
-        executable,
-        target_directory,
-        evidence,
-    })
+    Ok(evidence)
 }
 
 fn cargo_color_policy() -> &'static str {

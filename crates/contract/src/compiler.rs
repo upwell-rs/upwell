@@ -5,16 +5,21 @@ use std::collections::btree_map::Entry;
 
 use crate::{Marker, ResolveError, TypePath};
 
+/// Environment variable that is set while the app is built for its contract.
+pub const CONTRACT_ENV: &str = "UPWELL_CONTRACT";
+
 /// Compiler arguments that print the marker functions, in addition to the arguments of the build.
 ///
 /// `--emit=mir` prints a type by a public path, following re-exports. The second argument stops the
 /// compiler from shortening that to a bare name, and the third lets a marker use
 /// [`core::any::type_name`] in its signature. Those two are unstable, so they also need
-/// [`MARKER_COMPILER_ENV`] on a stable toolchain.
-pub const MARKER_COMPILER_ARGS: [&str; 3] = [
+/// [`MARKER_COMPILER_ENV`] on a stable toolchain. The last argument hides warnings, which the app's
+/// normal build shows.
+pub const MARKER_COMPILER_ARGS: [&str; 4] = [
     "--emit=mir",
     "-Ztrim-diagnostic-paths=no",
     "-Zcrate-attr=feature(const_type_name)",
+    "--cap-lints=allow",
 ];
 
 /// Environment variable and value that let a stable compiler accept [`MARKER_COMPILER_ARGS`].

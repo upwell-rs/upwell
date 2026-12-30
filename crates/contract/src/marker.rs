@@ -4,7 +4,7 @@ use std::fmt::{self, Display, Write};
 
 use serde::{Deserialize, Serialize};
 
-const PREFIX: &str = "__upwell_type_";
+const TYPE_PREFIX: &str = "__upwell_type_";
 
 /// The name of a generated function whose return type is one type of an operation.
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
@@ -17,22 +17,7 @@ impl Marker {
     ///
     /// The name is a valid Rust identifier, and different parts give different names.
     pub fn new<'a>(parts: impl IntoIterator<Item = &'a str>) -> Self {
-        let mut name = String::from(PREFIX);
-
-        for part in parts {
-            for character in part.chars() {
-                if character.is_ascii_alphanumeric() {
-                    name.push(character);
-                } else {
-                    write!(name, "_{:x}_", u32::from(character))
-                        .expect("writing to a string does not fail");
-                }
-            }
-
-            name.push_str("__");
-        }
-
-        Self(name)
+        Self(function_name(TYPE_PREFIX, parts))
     }
 
     /// The function name.
@@ -42,8 +27,28 @@ impl Marker {
 
     /// The marker that a function name stands for, if it is one.
     pub(crate) fn from_function(name: &str) -> Option<Self> {
-        name.starts_with(PREFIX).then(|| Self(name.to_owned()))
+        name.starts_with(TYPE_PREFIX).then(|| Self(name.to_owned()))
     }
+}
+
+/// Joins `parts` into an identifier. Different parts give different names.
+pub(crate) fn function_name<'a>(prefix: &str, parts: impl IntoIterator<Item = &'a str>) -> String {
+    let mut name = String::from(prefix);
+
+    for part in parts {
+        for character in part.chars() {
+            if character.is_ascii_alphanumeric() {
+                name.push(character);
+            } else {
+                write!(name, "_{:x}_", u32::from(character))
+                    .expect("writing to a string does not fail");
+            }
+        }
+
+        name.push_str("__");
+    }
+
+    name
 }
 
 impl Display for Marker {

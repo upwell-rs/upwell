@@ -3,6 +3,7 @@ mod output;
 mod render;
 mod render_runtime;
 mod version;
+mod write_contract;
 
 use std::io::{self, IsTerminal as _};
 use std::path::Path;
@@ -21,6 +22,10 @@ use crate::output::{terminal_output_enabled, write_export, write_text};
 use crate::render_runtime::{registry as renderer_registry, render_selected};
 
 fn main() -> ExitCode {
+    if let Some(exit_code) = cargo_upwell::run_compiler_wrapper(std::env::args_os()) {
+        return exit_code;
+    }
+
     clap_complete::CompleteEnv::with_factory(cli::completion_command)
         .bin("cargo-upwell")
         .completer("cargo-upwell")
@@ -243,6 +248,11 @@ fn execute(request: CommandRequest) -> ExitCode {
                 Err(error) => probe_error(error),
             }
         }
+        CommandRequest::Contract {
+            discovery,
+            output,
+            check,
+        } => write_contract::run(discovery, output, check, &cancellation),
     }
 }
 
