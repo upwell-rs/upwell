@@ -28,10 +28,10 @@ fn other_arguments_are_errors() {
 #[test]
 fn the_folder_is_relative_to_the_package() {
     for path in ["", "/contract"] {
-        let error = syn::parse2::<Finish>(quote!(contract = #path)).expect_err("not a folder");
+        let error = folder(quote!(contract = #path)).expect_err("not a folder");
 
         assert!(
-            error.to_string().starts_with("expected a folder relative"),
+            error.starts_with("expected a folder relative"),
             "for `{path}`: {error}"
         );
     }

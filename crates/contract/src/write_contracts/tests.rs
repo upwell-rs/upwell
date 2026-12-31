@@ -3,7 +3,7 @@ use super::*;
 use tempfile::TempDir;
 
 use crate::Marker;
-use crate::test_protocol::{json, printed_record, record};
+use crate::test_protocol;
 
 /// The files and problems of the services in the compiler's output.
 fn described(output: &str) -> (Vec<PathBuf>, Vec<String>) {
@@ -30,9 +30,9 @@ fn described(output: &str) -> (Vec<PathBuf>, Vec<String>) {
 #[test]
 fn parts_of_a_service_share_a_file() {
     let output = [
-        printed_record("a", &json("Orders", &["read"])),
-        printed_record("b", &json("Orders", &["write"])),
-        printed_record("c", &json("Users", &["read"])),
+        test_protocol::printed_record("a", &test_protocol::json("Orders", &["read"])),
+        test_protocol::printed_record("b", &test_protocol::json("Orders", &["write"])),
+        test_protocol::printed_record("c", &test_protocol::json("Users", &["read"])),
     ];
 
     assert_eq!(
@@ -46,13 +46,13 @@ fn parts_of_a_service_share_a_file() {
 
 #[test]
 fn services_with_one_name_are_reported() {
-    let other = json("Orders", &["write"]).replace("\"/orders\"", "\"/admin\"");
+    let other = test_protocol::json("Orders", &["write"]).replace("\"/orders\"", "\"/admin\"");
     let output = [
-        printed_record("a", &json("Orders", &["read"])),
-        printed_record("b", &other),
-        printed_record("c", &json("Users", &["read"])),
-        printed_record("d", &json("Users", &["read"])),
-        printed_record("e", &json("Admin", &["read"])),
+        test_protocol::printed_record("a", &test_protocol::json("Orders", &["read"])),
+        test_protocol::printed_record("b", &other),
+        test_protocol::printed_record("c", &test_protocol::json("Users", &["read"])),
+        test_protocol::printed_record("d", &test_protocol::json("Users", &["read"])),
+        test_protocol::printed_record("e", &test_protocol::json("Admin", &["read"])),
     ];
 
     assert_eq!(
@@ -70,9 +70,9 @@ fn services_with_one_name_are_reported() {
 #[test]
 fn a_service_with_a_part_that_cannot_be_described_has_no_file() {
     let marker = Marker::new(["Orders", "read"]);
-    let good = printed_record("a", &json("Orders", &["write"]));
-    let bad = printed_record("b", &record("Orders", &marker));
-    let users = printed_record("c", &json("Users", &["read"]));
+    let good = test_protocol::printed_record("a", &test_protocol::json("Orders", &["write"]));
+    let bad = test_protocol::printed_record("b", &test_protocol::record("Orders", &marker));
+    let users = test_protocol::printed_record("c", &test_protocol::json("Users", &["read"]));
 
     for parts in [[&good, &bad, &users], [&bad, &good, &users]] {
         let output: String = parts.into_iter().map(String::as_str).collect();
@@ -86,8 +86,8 @@ fn a_service_with_a_part_that_cannot_be_described_has_no_file() {
 #[test]
 fn names_that_differ_in_case_are_one_file() {
     let output = [
-        printed_record("a", &json("Orders", &["read"])),
-        printed_record("b", &json("orders", &["write"])),
+        test_protocol::printed_record("a", &test_protocol::json("Orders", &["read"])),
+        test_protocol::printed_record("b", &test_protocol::json("orders", &["write"])),
     ];
 
     assert_eq!(
@@ -108,9 +108,15 @@ fn an_unreadable_record_keeps_the_other_files() {
     };
     let marker = Marker::new(["Orders", "read"]);
 
-    assert_eq!(read(&printed_record("a", "{}")), OtherContracts::Keep);
     assert_eq!(
-        read(&printed_record("a", &record("Orders", &marker))),
+        read(&test_protocol::printed_record("a", "{}")),
+        OtherContracts::Keep
+    );
+    assert_eq!(
+        read(&test_protocol::printed_record(
+            "a",
+            &test_protocol::record("Orders", &marker)
+        )),
         OtherContracts::Delete
     );
 }

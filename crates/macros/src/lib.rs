@@ -929,7 +929,8 @@ pub fn when(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// ```
 ///
 /// The path is relative to the package. Use one folder for each app. A file that you edit or delete
-/// is put back by the next build. The folder has the contracts of the last build that compiled the
+/// is put back by the next build. After a change, Cargo compiles the app once more, because the new
+/// file is newer than the build. The folder has the contracts of the last build that compiled the
 /// app, so a build with other features can change them, and going back to a build that Cargo has
 /// already done does not.
 ///

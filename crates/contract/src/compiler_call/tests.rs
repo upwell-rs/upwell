@@ -152,3 +152,23 @@ fn contracts_have_an_absolute_directory() {
 
     assert!(directory.is_absolute(), "{}", directory.display());
 }
+
+#[test]
+fn clippy_is_run_without_the_name_of_the_compiler() {
+    let own = |arguments: &[&str]| {
+        let arguments = arguments.iter().map(OsString::from);
+
+        let own: Vec<_> = own_arguments(arguments).collect();
+
+        own
+    };
+
+    assert_eq!(
+        own(&["clippy-driver", "/toolchain/bin/rustc", "--crate-name"]),
+        ["--crate-name"]
+    );
+    assert_eq!(
+        own(&["/toolchain/bin/rustc", "--crate-name"]),
+        ["--crate-name"]
+    );
+}
