@@ -1,16 +1,17 @@
 use super::*;
-use crate::test_protocol::{Http, json};
-use crate::{Contract, ResolveError};
+use crate::test_protocol;
+use crate::test_protocol::Http;
+use crate::{CompiledCrate, Contract, ResolveError};
 
 fn raw(name: &str, operations: &[&str]) -> RawContract {
-    let json = json(name, operations);
+    let json = test_protocol::json(name, operations);
 
     RawContract::from_json(&json).expect("valid")
 }
 
 #[test]
 fn an_unknown_protocol_is_copied_unchanged() {
-    let json = json("Orders", &["read", "write"]);
+    let json = test_protocol::json("Orders", &["read", "write"]);
     let raw = RawContract::from_json(&json).expect("valid");
 
     assert_eq!((raw.protocol(), raw.name()), ("http", "Orders"));
@@ -20,9 +21,9 @@ fn an_unknown_protocol_is_copied_unchanged() {
 #[test]
 fn markers_become_the_printed_types() {
     let marker = Marker::new(["Orders", "read", "output"]);
-    let output = format!("fn orders::{marker}() -> (extern \"C\" fn(shop::Order), [(); 0]) {{\n");
-    let types = MarkerTypes::read(&output, "app").expect("readable types");
-    let record = json("Orders", &["read"]).replace("::shop::Order", marker.as_str());
+    let output = format!("fn orders::{marker}(_1: extern \"C\" fn(shop::Order)) -> [(); 0] {{\n");
+    let types = MarkerTypes::read(&output, &CompiledCrate::new("app"));
+    let record = test_protocol::record("Orders", &marker);
 
     let raw = RawContract::resolve(&record, "orders", &types).expect("the marker has a type");
     let json = raw.to_json().expect("serializable");
@@ -46,7 +47,7 @@ fn a_marker_name_inside_a_text_is_kept() {
         "__upwell_type_x\"",
         "see __upwell_type_x",
     ] {
-        let json = json("Orders", &["read"]).replace(
+        let json = test_protocol::json("Orders", &["read"]).replace(
             "\"/orders\"",
             &serde_json::to_string(text).expect("a string"),
         );
@@ -131,7 +132,7 @@ fn attributes_are_compared_by_value() {
 #[test]
 fn a_name_must_be_a_file_name() {
     for name in ["", "../Orders", "Orders<T>", "Aux", "com1"] {
-        let json = json(name, &[]);
+        let json = test_protocol::json(name, &[]);
 
         assert!(matches!(
             RawContract::from_json(&json),

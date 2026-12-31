@@ -4,13 +4,16 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use crate::path::LocalPaths;
-use crate::{Marker, ResolveError, TypePath};
+use crate::{CompiledCrate, Marker, ResolveError, TypePath};
+
+/// Environment variable that is set while the compiler runs for the contracts of a crate.
+pub const CONTRACT_ENV: &str = "UPWELL_CONTRACT";
 
 /// Compiler arguments that print the marker functions, in addition to the arguments of the build.
 ///
 /// `--emit=mir` prints a type by a public path, following re-exports. The second argument stops the
-/// compiler from shortening that to a bare name, and the third lets a marker use
-/// [`core::any::type_name`] in its signature. Those two are unstable, so they also need
+/// compiler from shortening that to a bare name, and the third lets
+/// [`MARKER_SUPPORT`] use [`core::any::type_name`]. Those two are unstable, so they also need
 /// [`MARKER_COMPILER_ENV`] on a stable toolchain. The last argument hides warnings, which the app's
 /// normal build shows.
 pub const MARKER_COMPILER_ARGS: [&str; 4] = [
@@ -26,53 +29,115 @@ pub const MARKER_COMPILER_ENV: &str = "RUSTC_BOOTSTRAP";
 /// Value of [`MARKER_COMPILER_ENV`].
 pub const MARKER_COMPILER_ENV_VALUE: &str = "1";
 
+/// Name of the module in [`MARKER_SUPPORT`].
+pub const MARKER_SUPPORT_MODULE: &str = "__upwell_contract";
+
+/// Source of the module that marker functions use, for the root of the crate they are in.
+///
+/// `crate::__upwell_contract::Paths::<T>::LOCAL` tells which paths in the type `T` are the crate's
+/// own. The compiler computes it once for each type, which matters in a crate with many handlers.
+pub const MARKER_SUPPORT: &str = concat!(
+    "#[doc(hidden)] pub(crate) mod __upwell_contract {\n",
+    include_str!("scan/local_paths.rs"),
+    r#"
+    const _: () = assert!(
+        is_in_root(::core::module_path!()),
+        "`upwell::finish!()` must be in the root module of the crate"
+    );
+    const fn is_in_root(module_path: &str) -> bool {
+        let path = module_path.as_bytes();
+        let mut separators = 0;
+        let mut index = 0;
+        while index + 1 < path.len() {
+            if path[index] == b':' && path[index + 1] == b':' { separators += 1; }
+            index += 1;
+        }
+        separators == 1
+    }
+    pub(crate) struct Paths<T: ?Sized>(::core::marker::PhantomData<T>);
+    impl<T: ?Sized> Paths<T> {
+        pub(crate) const LOCAL: usize =
+            local_paths(::core::any::type_name::<T>(), ::core::module_path!());
+    } }"#
+);
+
 /// The types of all marker functions in one crate, by the module of the function.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct MarkerTypes(BTreeMap<(String, Marker), TypePath>);
+pub struct MarkerTypes(BTreeMap<String, BTreeMap<Marker, Result<TypePath, ResolveError>>>);
 
 impl MarkerTypes {
-    /// Reads the output of a build of `crate_name` with [`MARKER_COMPILER_ARGS`].
-    pub fn read(output: &str, crate_name: &str) -> Result<Self, ResolveError> {
+    /// Reads the output of a build of `compiled` with [`MARKER_COMPILER_ARGS`].
+    #[must_use]
+    pub fn read(output: &str, compiled: &CompiledCrate) -> Self {
         let signatures = output.lines().filter_map(Signature::parse);
-        let mut types = BTreeMap::new();
+        let mut types = Self::default();
 
         for signature in signatures {
-            let ty = TypePath::from_compiler(signature.ty, crate_name, signature.local)?;
+            let ty = TypePath::from_compiler(signature.ty, compiled, signature.local);
+            let module = types.0.entry(signature.module.to_owned()).or_default();
 
-            match types.entry((signature.module.to_owned(), signature.marker)) {
+            match module.entry(signature.marker) {
                 Entry::Vacant(entry) => {
                     entry.insert(ty);
                 }
-                Entry::Occupied(entry) if *entry.get() != ty => {
-                    return Err(ResolveError::AmbiguousMarker {
-                        marker: entry.key().1.clone(),
-                        first: entry.get().clone(),
-                        second: ty,
-                    });
+                Entry::Occupied(mut entry) => {
+                    let conflict = conflict(entry.key(), entry.get(), ty);
+
+                    if let Some(error) = conflict {
+                        *entry.get_mut() = Err(error);
+                    }
                 }
-                Entry::Occupied(_) => {}
             }
         }
 
-        Ok(Self(types))
+        types
     }
 
     /// The type of one marker function in `module`, such as `orders::admin`.
     pub fn get(&self, module: &str, marker: &Marker) -> Result<&TypePath, ResolveError> {
-        self.0
-            .get(&(module.to_owned(), marker.clone()))
-            .ok_or_else(|| ResolveError::MissingMarker {
+        let ty = self.0.get(module).and_then(|types| types.get(marker));
+
+        match ty {
+            Some(ty) => ty.as_ref().map_err(Clone::clone),
+            None => Err(ResolveError::MissingMarker {
                 marker: marker.clone(),
-            })
+            }),
+        }
     }
 }
 
-/// Splits the path of a function into its module and name.
-pub(crate) fn split_function(path: &str) -> (&str, &str) {
-    path.rsplit_once("::").unwrap_or(("", path))
+/// Why a marker that was printed twice has no type, if it has none.
+fn conflict(
+    marker: &Marker,
+    first: &Result<TypePath, ResolveError>,
+    second: Result<TypePath, ResolveError>,
+) -> Option<ResolveError> {
+    match (first, second) {
+        (Err(_), _) => None,
+        (Ok(_), Err(error)) => Some(error),
+        (Ok(first), Ok(second)) => (*first != second).then(|| ResolveError::AmbiguousMarker {
+            marker: marker.clone(),
+            first: first.clone(),
+            second,
+        }),
+    }
 }
 
-/// A line such as `fn orders::__upwell_type_x() -> (shop::Order, [(); 0]) {`.
+/// The path of a printed function.
+pub(crate) struct FunctionPath<'a> {
+    pub(crate) module: &'a str,
+    pub(crate) name: &'a str,
+}
+
+impl<'a> FunctionPath<'a> {
+    pub(crate) fn new(path: &'a str) -> Self {
+        let (module, name) = path.rsplit_once("::").unwrap_or(("", path));
+
+        Self { module, name }
+    }
+}
+
+/// A line such as `fn orders::__upwell_type_x(_1: shop::Order) -> [(); 0] {`.
 struct Signature<'a> {
     module: &'a str,
     marker: Marker,
@@ -82,9 +147,9 @@ struct Signature<'a> {
 
 impl<'a> Signature<'a> {
     fn parse(line: &'a str) -> Option<Self> {
-        let (path, output) = line.strip_prefix("fn ")?.split_once("() -> (")?;
-        let (ty, local) = output.strip_suffix("]) {")?.rsplit_once(", [(); ")?;
-        let (module, name) = split_function(path);
+        let (path, rest) = line.strip_prefix("fn ")?.split_once("(_1: ")?;
+        let (ty, local) = rest.strip_suffix("] {")?.rsplit_once(") -> [(); ")?;
+        let FunctionPath { module, name } = FunctionPath::new(path);
         let local: usize = local.parse().ok()?;
 
         Some(Self {

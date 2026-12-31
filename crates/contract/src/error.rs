@@ -1,5 +1,9 @@
 //! Failures while reading or resolving a contract.
 
+use std::ffi::OsString;
+use std::io;
+use std::path::{Path, PathBuf};
+
 use semver::{Version, VersionReq};
 use thiserror::Error;
 
@@ -61,6 +65,33 @@ pub enum ContractError {
         operation: String,
     },
 
+    /// Two services of one protocol have the same name, and so the same file.
+    #[error("the crate has two {protocol} services named `{service}`")]
+    DuplicateService {
+        /// Protocol of the services.
+        protocol: String,
+        /// Name that they share.
+        service: String,
+    },
+
+    /// One service cannot be described.
+    #[error("the service `{service}` has no contract: {source}")]
+    Service {
+        /// Protocol of the service.
+        protocol: String,
+        /// Name of the service.
+        service: String,
+        /// What is wrong with it.
+        source: Box<ContractError>,
+    },
+
+    /// The compiler printed a record in a form that this version does not know.
+    #[error("the compiler's output for `{function}` holds no record")]
+    MissingRecord {
+        /// The generated function.
+        function: String,
+    },
+
     /// A type of the record has no path.
     #[error(transparent)]
     Type(#[from] ResolveError),
@@ -102,4 +133,56 @@ pub enum ResolveError {
         /// The type as the compiler prints it.
         ty: String,
     },
+}
+
+/// The contracts of a crate could not be written.
+#[derive(Debug, Error)]
+#[must_use]
+#[non_exhaustive]
+pub enum WriteError {
+    /// The compiler rejected the crate, usually for a reason that its normal build reports too.
+    #[error("the crate does not compile; see `{}`", log.display())]
+    Compiler {
+        /// What the compiler reported.
+        log: PathBuf,
+    },
+
+    /// The compiler that builds the crate could not be found, to run it again.
+    #[error("cannot find the compiler that builds the crate: {source}")]
+    CurrentCompiler {
+        /// What went wrong.
+        source: io::Error,
+    },
+
+    /// The build uses an argument that is not text, such as a path in another encoding.
+    #[error("the compiler's argument {argument:?} is not valid Unicode")]
+    Argument {
+        /// The argument.
+        argument: OsString,
+    },
+
+    /// A folder was given, but the build tool does not say where the package is.
+    #[error("`{}` is relative to the package, but `CARGO_MANIFEST_DIR` is not set", folder.display())]
+    UnknownPackage {
+        /// The folder.
+        folder: PathBuf,
+    },
+
+    /// A file or program could not be used.
+    #[error("cannot use `{}`: {source}", path.display())]
+    File {
+        /// The file, directory or program.
+        path: PathBuf,
+        /// What went wrong.
+        source: io::Error,
+    },
+}
+
+impl WriteError {
+    pub(crate) fn file(path: &Path, source: io::Error) -> Self {
+        Self::File {
+            path: path.to_path_buf(),
+            source,
+        }
+    }
 }

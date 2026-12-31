@@ -11,13 +11,17 @@ sends and receives, and its errors. Every type has the path a client can import 
 `::shop_types::Order`. If a client cannot reach a type, using it is an ordinary Rust error there.
 
 The paths come from the compiler, so nothing reads Rust source or repeats the rules of imports,
-`cfg` or macros. A handler macro writes a record and one empty marker function per type, the
-compiler prints the signatures of those functions, and this crate puts the printed paths in the
-record. The crate documentation describes the steps.
+`cfg` or macros. A handler macro generates a record and one empty marker function per type, the
+compiler prints them, and this crate puts the printed paths in the record. The crate documentation
+describes the steps.
 
 ## Usage
 
-Applications do not use it directly. A protocol defines its own part of the file as Rust types:
+An app puts `upwell::finish!()` in the crate that has the handlers. Every build of that crate then
+writes `upwell/<protocol>/<service>.json` in its `OUT_DIR`. No command is needed. The macro's
+documentation describes the folder of a client in another crate.
+
+A protocol defines its own part of the file as Rust types:
 
 ```rust
 use serde::{Deserialize, Serialize};
@@ -74,8 +78,10 @@ fn read(json: &str) -> Result<Contract<Http>, upwell_contract::ContractError> {
 The crate reads and writes the shared part of a contract. `RawContract` handles the file of any
 protocol: it fills in the type paths and copies the protocol's own part unchanged.
 
-Printing the paths needs two unstable compiler options, so the extra compiler run sets
-`RUSTC_BOOTSTRAP=1` on a stable toolchain, as `cargo expand` does. The app's own build does not.
+`write_contracts` runs inside the build, from `finish!`. A macro sees types only as they are
+written, so it runs the compiler a second time with the arguments that Cargo gave the first run.
+Printing the paths needs two unstable compiler options, so that run sets `RUSTC_BOOTSTRAP=1` on a
+stable toolchain, as `cargo expand` does. The app's own build does not.
 
 The shared part and each protocol's part have their own versions, independent of the package
 version. The minor rises for additions older readers can ignore and the major for breaking changes.

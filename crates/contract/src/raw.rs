@@ -38,6 +38,30 @@ impl Header {
     }
 }
 
+/// What names the service of a record, even if the rest cannot be used.
+pub(crate) struct ServiceName {
+    pub(crate) protocol: String,
+    pub(crate) name: String,
+}
+
+impl ServiceName {
+    pub(crate) fn read(json: &str) -> Result<Self, ContractError> {
+        let Header { protocol } = Header::read(json)?;
+        let Named { name } = serde_json::from_str(json)?;
+
+        Ok(Self {
+            protocol: protocol.name,
+            name,
+        })
+    }
+}
+
+/// The name of a service or an operation.
+#[derive(Deserialize)]
+struct Named {
+    name: String,
+}
+
 /// A contract whose protocol-owned part is kept as it was written.
 ///
 /// Tools use it to handle the contracts of protocols they do not know.
@@ -136,12 +160,6 @@ impl RawContract {
     }
 
     fn validate(&self) -> Result<(), ContractError> {
-        /// The part of an operation that must be unique.
-        #[derive(Deserialize)]
-        struct Named {
-            name: String,
-        }
-
         let mut names = BTreeSet::new();
 
         for name in [&self.protocol.name, &self.name] {

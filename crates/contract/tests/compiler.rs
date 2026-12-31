@@ -5,8 +5,8 @@ use std::process::Command;
 
 use tempfile::TempDir;
 use upwell_contract::{
-    MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE, Marker, MarkerTypes,
-    TypePath,
+    CompiledCrate, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE,
+    MARKER_SUPPORT, Marker, MarkerTypes, TypePath,
 };
 
 /// Types in private modules, with public re-exports, in a crate named `http`.
@@ -20,11 +20,13 @@ const TYPES: &str = "
 /// The app has its own module `http`, and reaches the types through renamed, glob and re-exported
 /// imports, `cfg` and macros.
 const APP: &str = "
-    mod scan { SCAN }
     mod http { pub struct Local; }
     mod str { pub struct Slice; }
     mod shared { pub use ::http::Order as Bought; pub type Many<T> = Vec<Option<T>>; }
-    mod orders {
+";
+
+/// The start of the module that has the markers.
+const ORDERS: &str = "
         use crate::shared::*;
         #[cfg(any())] use std::fmt::Debug as Receipt;
         #[cfg(not(any()))] use ::http::Receipt;
@@ -33,12 +35,8 @@ const APP: &str = "
         pub trait Failure { type Body; }
         impl Failure for Hidden { type Body = ::http::Order; }
         macro_rules! marker { ($name:ident, $ty:ty) => {
-            fn $name() -> ($ty, [(); crate::scan::local_paths(
-                ::core::any::type_name::<$ty>(), ::core::module_path!(),
-            )]) { loop {} }
+            fn $name(_: $ty) -> [(); crate::__upwell_contract::Paths::<$ty>::LOCAL] { loop {} }
         } }
-        MARKERS
-    }
 ";
 
 /// Each type as a handler would write it, and the path a client needs.
@@ -56,6 +54,7 @@ const CASES: &[(&str, &str)] = &[
         "::std::collections::BTreeMap<::std::string::String, u8>",
     ),
     ("Hidden", "::app::orders::Hidden"),
+    ("std::borrow::Cow<str>", "::std::borrow::Cow<'_, str>"),
     (
         "Page<(crate::http::Local, Receipt)>",
         "::http::Page<(::app::http::Local, ::http::Receipt)>",
@@ -93,11 +92,6 @@ fn rustc(directory: &Path, file: &str, source: &str, args: &[&str]) {
     );
 }
 
-/// The part of the crate that generated code calls. Its `//!` header cannot stand inside a module.
-fn scan_module() -> String {
-    include_str!("../src/scan/local_paths.rs").replace("//!", "//")
-}
-
 #[test]
 fn the_compiler_names_types_by_their_public_path() {
     let directory = TempDir::new().expect("a temporary directory");
@@ -108,22 +102,17 @@ fn the_compiler_names_types_by_their_public_path() {
         .map(|(index, (ty, _))| format!("marker!({}, {ty});\n", marker(index)))
         .collect();
 
+    let app = format!("{MARKER_SUPPORT}\n{APP}\nmod orders {{ {ORDERS} {markers} }}");
+
     rustc(directory.path(), "http.rs", TYPES, &[]);
 
     let mut args = vec!["--extern", "http=libhttp.rlib", "-oapp.mir"];
 
     args.extend(MARKER_COMPILER_ARGS);
-
-    rustc(
-        directory.path(),
-        "app.rs",
-        &APP.replace("SCAN", &scan_module())
-            .replace("MARKERS", &markers),
-        &args,
-    );
+    rustc(directory.path(), "app.rs", &app, &args);
 
     let output = std::fs::read_to_string(directory.path().join("app.mir")).expect("the output");
-    let types = MarkerTypes::read(&output, "app").expect("readable types");
+    let types = MarkerTypes::read(&output, &CompiledCrate::new("app"));
 
     for (index, (written, expected)) in CASES.iter().enumerate() {
         let ty = types.get("orders", &marker(index));

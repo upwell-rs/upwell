@@ -6,7 +6,7 @@ use std::ops::Range;
 use serde::{Deserialize, Serialize};
 
 use crate::scan::MAX_PATHS;
-use crate::{ResolveError, scan};
+use crate::{CompiledCrate, ResolveError, scan};
 
 /// A type with an absolute path for every name in it, such as `::shop::Page<::shop::Order>`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -28,11 +28,11 @@ impl TypePath {
 
     /// Makes the paths of a type that the compiler printed absolute.
     ///
-    /// The compiler starts a path with the crate, or with a module of `crate_name` for a type of
-    /// the crate it compiles. `local` tells the two apart.
+    /// The compiler starts a path with the crate, or with a module of `compiled` for a type of the
+    /// crate it compiles. `local` tells the two apart.
     pub(crate) fn from_compiler(
         ty: &str,
-        crate_name: &str,
+        compiled: &CompiledCrate,
         local: LocalPaths,
     ) -> Result<Self, ResolveError> {
         let mut absolute = String::new();
@@ -48,15 +48,18 @@ impl TypePath {
                 return Err(ResolveError::TooManyPaths { ty: ty.to_owned() });
             }
 
+            let segment = &ty[start..end];
+            let is_namesake = compiled.is_namesake(segment) && ty[end..].starts_with("::");
+
             absolute.push_str(&ty[copied..start]);
             absolute.push_str("::");
 
-            if local.contains(index) {
-                absolute.push_str(crate_name);
+            if local.contains(index) && !is_namesake {
+                absolute.push_str(compiled.name());
                 absolute.push_str("::");
             }
 
-            absolute.push_str(&ty[start..end]);
+            absolute.push_str(segment);
             copied = end;
             index += 1;
         }

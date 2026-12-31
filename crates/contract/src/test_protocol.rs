@@ -44,6 +44,21 @@ pub(crate) fn json(name: &str, operations: &[&str]) -> String {
     contract(name, operations).to_json().expect("serializable")
 }
 
+/// The record of a service whose output has the type of `marker`.
+pub(crate) fn record(name: &str, marker: &Marker) -> String {
+    json(name, &["read"]).replace("::shop::Order", marker.as_str())
+}
+
+/// Prints a record of a handler block in `module` as the compiler does.
+pub(crate) fn printed_record(module: &str, record: &str) -> String {
+    let function = record_function([module]);
+
+    format!(
+        "fn {module}::{function}() -> &str {{\n    let mut _0: &str;\n\n    bb0: {{\n        \
+         _0 = const {record:?};\n        return;\n    }}\n}}\n"
+    )
+}
+
 pub(crate) fn contract(name: &str, operations: &[&str]) -> Contract<Http> {
     let operations = operations.iter().map(|name| {
         let route = Route {

@@ -32,6 +32,7 @@ filter = '''
   | binary_id(=upwell::tooling_probe_process)
   | binary_id(=upwell::ui)
   | binary_id(=upwell-test-macros::ui)
+  | binary_id(=upwell-macros::finish)
 '''
 test-group = "cargo-integration"
 slow-timeout = { period = "300s", terminate-after = 2, grace-period = "10s", on-timeout = "fail" }
@@ -107,9 +108,9 @@ priority = 100
 
 [profile.ci-critical]
 inherits = "default"
-# The trybuild UI suites compile a fresh project against the registry, so they cannot run from an
+# These suites compile a fresh project against the registry, so they cannot run from an
 # offline test archive; `just test-ui` and the archive-building CI job run them from source.
-default-filter = "not (binary_id(=upwell::ui) | binary_id(=upwell-test-macros::ui))"
+default-filter = "not (binary_id(=upwell::ui) | binary_id(=upwell-test-macros::ui) | binary_id(=upwell-macros::finish))"
 slow-timeout = { period = "30s", terminate-after = 4, grace-period = "10s", on-timeout = "fail" }
 global-timeout = "20m"
 
@@ -122,9 +123,9 @@ flaky-fail-status = "failure"
 
 [profile.ci-extended]
 inherits = "default"
-# The trybuild UI suites compile a fresh project against the registry, so they cannot run from an
+# These suites compile a fresh project against the registry, so they cannot run from an
 # offline test archive; `just test-ui` and the archive-building CI job run them from source.
-default-filter = "not (binary_id(=upwell::ui) | binary_id(=upwell-test-macros::ui))"
+default-filter = "not (binary_id(=upwell::ui) | binary_id(=upwell-test-macros::ui) | binary_id(=upwell-macros::finish))"
 slow-timeout = { period = "60s", terminate-after = 5, grace-period = "10s", on-timeout = "fail" }
 global-timeout = "40m"
 

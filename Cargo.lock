@@ -3487,6 +3487,9 @@ name = "upwell-macros"
 version = "0.20.0"
 dependencies = [
  "proc-macro2",
+ "semver",
+ "tempfile",
+ "upwell-contract",
  "upwell-macros-core",
 ]
 
@@ -3499,6 +3502,7 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "upwell-build",
+ "upwell-contract",
 ]
 
 [[package]]

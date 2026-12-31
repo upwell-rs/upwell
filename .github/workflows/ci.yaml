@@ -156,6 +156,8 @@ jobs:
       - *cache
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - name: Install nextest 0.9.150
         uses: taiki-e/install-action@v2
         with:
@@ -169,7 +171,7 @@ jobs:
       - name: Build nextest archive
         shell: bash
         run: cargo nextest archive --workspace --all-features --locked --archive-file nextest-linux.tar.zst
-      - name: Compile-fail UI tests
+      - name: Tests that compile a project
         run: just test-ui
       - name: Upload nextest archive
         uses: actions/upload-artifact@v4
@@ -190,6 +192,8 @@ jobs:
       - *cache
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - name: Install nextest 0.9.150
         uses: taiki-e/install-action@v2
         with:
@@ -202,6 +206,8 @@ jobs:
           fallback: none
       - name: Build nextest archive
         run: cargo nextest archive --workspace --all-features --locked --archive-file nextest-windows.tar.zst
+      - name: Contracts of a build
+        run: cargo nextest run -p upwell-macros --all-features --locked --test finish
       - name: Upload nextest archive
         uses: actions/upload-artifact@v4
         with:
