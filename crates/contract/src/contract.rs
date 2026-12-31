@@ -179,7 +179,7 @@ impl<P: Protocol> Contract<P> {
     /// Reads the contract of a service of the protocol `P`.
     pub fn from_json(json: &str) -> Result<Self, ContractError> {
         let protocol = Header::read(json)?.protocol;
-        let required = version::same_major(&P::VERSION);
+        let required = version::compatible(&P::VERSION);
 
         if protocol.name != P::NAME {
             return Err(ContractError::OtherProtocol {
