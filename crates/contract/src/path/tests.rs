@@ -2,7 +2,8 @@ use super::*;
 use crate::ResolveError;
 
 fn absolute(ty: &str) -> Result<String, ResolveError> {
-    TypePath::from_compiler(ty, "app", 0).map(|path| path.to_string())
+    TypePath::from_compiler(ty, &CompiledCrate::new("app"), LocalPaths::new(0))
+        .map(|path| path.to_string())
 }
 
 #[test]
@@ -44,7 +45,11 @@ fn every_path_becomes_absolute() {
 
 #[test]
 fn a_path_of_the_compiled_crate_gets_the_crate_name() {
-    let path = TypePath::from_compiler("http::Page<http::Order, Root>", "app", 0b101);
+    let path = TypePath::from_compiler(
+        "http::Page<http::Order, Root>",
+        &CompiledCrate::new("app"),
+        LocalPaths::new(0b101),
+    );
 
     assert_eq!(
         path.expect("nameable").as_str(),
@@ -71,4 +76,23 @@ fn a_type_without_a_name_is_an_error() {
             Err(ResolveError::Unnameable { ty: ty.to_owned() })
         );
     }
+}
+
+#[test]
+fn a_binary_can_use_the_library_of_its_package() {
+    let printed = "(app::Order, Own, app)";
+    let absolute = |compiled: &CompiledCrate| {
+        TypePath::from_compiler(printed, compiled, LocalPaths::new(0b111))
+            .map(|path| path.to_string())
+    };
+    let library = CompiledCrate::new("app");
+
+    assert_eq!(
+        absolute(&library).as_deref(),
+        Ok("(::app::app::Order, ::app::Own, ::app::app)")
+    );
+    assert_eq!(
+        absolute(&library.with_namesake()).as_deref(),
+        Ok("(::app::Order, ::app::Own, ::app::app)")
+    );
 }

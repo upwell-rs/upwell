@@ -1,7 +1,5 @@
 use super::*;
 
-use quote::ToTokens;
-
 fn folder(input: TokenStream) -> Result<Option<PathBuf>, String> {
     syn::parse2::<Finish>(input)
         .map(|finish| finish.contract)
@@ -28,8 +26,20 @@ fn other_arguments_are_errors() {
 }
 
 #[test]
+fn the_folder_is_relative_to_the_package() {
+    for path in ["", "/contract"] {
+        let error = syn::parse2::<Finish>(quote!(contract = #path)).expect_err("not a folder");
+
+        assert!(
+            error.to_string().starts_with("expected a folder relative"),
+            "for `{path}`: {error}"
+        );
+    }
+}
+
+#[test]
 fn nothing_is_written_outside_a_build() {
-    let tokens = expand(&Finish::default()).to_token_stream().to_string();
+    let tokens = expand(&Finish::default()).to_string();
 
     assert_eq!(
         tokens,

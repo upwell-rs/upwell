@@ -31,6 +31,9 @@ pub trait Protocol: Clone + Debug + PartialEq {
 }
 
 /// What the types of a [`Protocol`] must implement. Every type that can be is one.
+///
+/// A type always writes the same value as the same JSON, so that an unchanged service keeps its
+/// file. Use a `BTreeMap` for a map, because a `HashMap` has no fixed order.
 pub trait Attributes: Clone + Debug + PartialEq + Serialize + DeserializeOwned {}
 
 impl<T: Clone + Debug + PartialEq + Serialize + DeserializeOwned> Attributes for T {}

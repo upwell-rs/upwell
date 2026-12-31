@@ -4,20 +4,24 @@ use super::*;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
+/// The protocol.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Http;
 
+/// The attributes of a service.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Controller {
     path: String,
 }
 
+/// The attributes of an operation.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Route {
     method: String,
     path: String,
 }
 
+/// The attributes of an input.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Source {
@@ -33,6 +37,26 @@ impl Protocol for Http {
 
     const NAME: &'static str = "http";
     const VERSION: Version = Version::new(2, 1, 0);
+}
+
+/// The file of [`contract`].
+pub(crate) fn json(name: &str, operations: &[&str]) -> String {
+    contract(name, operations).to_json().expect("serializable")
+}
+
+/// The record of a service whose output has the type of `marker`.
+pub(crate) fn record(name: &str, marker: &Marker) -> String {
+    json(name, &["read"]).replace("::shop::Order", marker.as_str())
+}
+
+/// Prints a record of a handler block in `module` as the compiler does.
+pub(crate) fn printed_record(module: &str, record: &str) -> String {
+    let function = record_function([module]);
+
+    format!(
+        "fn {module}::{function}() -> &str {{\n    let mut _0: &str;\n\n    bb0: {{\n        \
+         _0 = const {record:?};\n        return;\n    }}\n}}\n"
+    )
 }
 
 pub(crate) fn contract(name: &str, operations: &[&str]) -> Contract<Http> {

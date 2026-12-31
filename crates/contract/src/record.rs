@@ -1,10 +1,10 @@
 //! Records of handler macros in the compiler's output.
 
-use serde::Deserialize;
+use std::iter;
 
-use crate::compiler::split_function;
-use crate::marker::function_name;
-use crate::{ContractError, MarkerTypes, RawContract};
+use crate::marker_types::FunctionPath;
+use crate::raw::ServiceName;
+use crate::{CompiledCrate, ContractError, MarkerTypes, RawContract, marker};
 
 const RECORD_PREFIX: &str = "__upwell_service_";
 
@@ -12,63 +12,58 @@ const RECORD_PREFIX: &str = "__upwell_service_";
 /// crate. See [`Marker::new`](crate::Marker::new).
 #[must_use]
 pub fn record_function<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
-    function_name(RECORD_PREFIX, parts)
+    marker::function_name(RECORD_PREFIX, parts)
 }
 
-/// Reads every record in the output of a build of `crate_name` with
+/// Reads every record in the output of a build of `compiled` with
 /// [`MARKER_COMPILER_ARGS`](crate::MARKER_COMPILER_ARGS).
 ///
 /// A service that cannot be described does not affect the others.
-#[must_use]
-pub fn read_contracts(output: &str, crate_name: &str) -> Vec<Result<RawContract, ContractError>> {
-    let types = MarkerTypes::read(output, crate_name);
+pub fn read_contracts(
+    output: &str,
+    compiled: &CompiledCrate,
+) -> impl Iterator<Item = Result<RawContract, ContractError>> {
+    let types = MarkerTypes::read(output, compiled);
     let mut lines = output.lines();
-    let mut contracts = Vec::new();
 
-    while let Some(line) = lines.next() {
-        let Some((module, function)) = record_path(line) else {
-            continue;
-        };
+    iter::from_fn(move || {
+        let FunctionPath { module, name } = lines.by_ref().find_map(record_path)?;
         let record = lines
             .by_ref()
             .take_while(|line| *line != "}")
             .find_map(returned_text);
 
-        contracts.push(match record {
+        Some(match record {
             Some(record) => RawContract::resolve(&record, module, &types)
                 .map_err(|error| in_service(&record, error)),
             None => Err(ContractError::MissingRecord {
-                function: function.to_owned(),
+                function: name.to_owned(),
             }),
-        });
-    }
-
-    contracts
+        })
+    })
 }
 
 /// Names the service of the record in the error, if the record has a name.
 fn in_service(record: &str, error: ContractError) -> ContractError {
-    /// The part of a record that names its service.
-    #[derive(Deserialize)]
-    struct Named {
-        name: String,
-    }
-
-    match serde_json::from_str(record) {
-        Ok(Named { name }) => ContractError::Service {
-            service: name,
+    match ServiceName::read(record) {
+        Ok(service) => ContractError::Service {
+            protocol: service.protocol,
+            service: service.name,
             source: Box::new(error),
         },
         Err(_) => error,
     }
 }
 
-/// The module and function name in a line such as `fn orders::__upwell_service_x() -> &str {`.
-fn record_path(line: &str) -> Option<(&str, &str)> {
-    let path = line.strip_prefix("fn ")?.strip_suffix("() -> &str {")?;
-    let (module, name) = split_function(path);
+/// The path of the function in a line such as `fn orders::__upwell_service_x() -> &str {`.
+///
+/// The rest of the line does not matter. A record that is printed in another way is then reported
+/// instead of overlooked.
+fn record_path(line: &str) -> Option<FunctionPath<'_>> {
+    let (path, _) = line.strip_prefix("fn ")?.split_once('(')?;
+    let path = FunctionPath::new(path);
 
-    name.starts_with(RECORD_PREFIX).then_some((module, name))
+    path.name.starts_with(RECORD_PREFIX).then_some(path)
 }
 
 /// The string in a line such as `_0 = const "{\"name\":\"Orders\"}";`.

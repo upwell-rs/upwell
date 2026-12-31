@@ -1,0 +1,5 @@
+error: unknown argument `folder`, expected one of: contract
+ --> tests/ui/finish/unknown_argument.rs:1:17
+  |
+1 | upwell::finish!(folder = "../client/contract");
+  |                 ^^^^^^

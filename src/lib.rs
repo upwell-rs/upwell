@@ -360,4 +360,9 @@ mod tests {
         assert_eq!(td.name, "byte");
         assert_eq!(td.type_id, type_id_of::<u8>());
     }
+
+    #[test]
+    fn facade_exposes_the_contract_macro() {
+        crate::finish!();
+    }
 }

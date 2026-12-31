@@ -1,0 +1,5 @@
+error: unexpected token
+ --> tests/ui/finish/repeated_argument.rs:1:33
+  |
+1 | upwell::finish!(contract = "a", contract = "b");
+  |                                 ^^^^^^^^

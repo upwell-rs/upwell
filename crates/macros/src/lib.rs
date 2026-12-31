@@ -928,8 +928,10 @@ pub fn when(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// upwell::finish!(contract = "../shop-client/contract");
 /// ```
 ///
-/// The path is relative to the package. Use one folder for each app. A build with other features
-/// can change the files, and a file that you edit by hand is put back when the app is built again.
+/// The path is relative to the package. Use one folder for each app. A file that you edit or delete
+/// is put back by the next build. The folder has the contracts of the last build that compiled the
+/// app, so a build with other features can change them, and going back to a build that Cargo has
+/// already done does not.
 ///
 /// # How it works
 ///

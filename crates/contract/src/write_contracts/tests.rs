@@ -1,22 +1,20 @@
 use super::*;
-use crate::record_function;
-use crate::test_protocol::contract;
 
-/// Prints a record without markers, like a handler block in the module `module`.
-fn printed(module: &str, json: &str) -> String {
-    let function = record_function([module]);
+use tempfile::TempDir;
 
-    format!("fn {function}() -> &str {{\n        _0 = const {json:?};\n}}\n")
-}
+use crate::Marker;
+use crate::test_protocol::{json, printed_record, record};
 
-fn record(name: &str, operations: &[&str]) -> String {
-    contract(name, operations).to_json().expect("serializable")
-}
-
+/// The files and problems of the services in the compiler's output.
 fn described(output: &str) -> (Vec<PathBuf>, Vec<String>) {
-    let directory = tempfile::TempDir::new().expect("a temporary directory");
-    let (files, problems) = describe(output, "app");
-    let paths = files.write(directory.path(), None).expect("writable");
+    let directory = TempDir::new().expect("a temporary directory");
+    let Described {
+        contracts,
+        problems,
+    } = Described::read(output, &CompiledCrate::new("app"));
+    let paths = contracts
+        .write(directory.path(), OtherContracts::Delete, None)
+        .expect("writable");
     let paths = paths.iter().map(|path| {
         path.strip_prefix(directory.path())
             .expect("a path in the directory")
@@ -32,9 +30,9 @@ fn described(output: &str) -> (Vec<PathBuf>, Vec<String>) {
 #[test]
 fn parts_of_a_service_share_a_file() {
     let output = [
-        printed("a", &record("Orders", &["read"])),
-        printed("b", &record("Orders", &["write"])),
-        printed("c", &record("Users", &["read"])),
+        printed_record("a", &json("Orders", &["read"])),
+        printed_record("b", &json("Orders", &["write"])),
+        printed_record("c", &json("Users", &["read"])),
     ];
 
     assert_eq!(
@@ -48,13 +46,13 @@ fn parts_of_a_service_share_a_file() {
 
 #[test]
 fn services_with_one_name_are_reported() {
-    let other = record("Orders", &["write"]).replace("\"/orders\"", "\"/admin\"");
+    let other = json("Orders", &["write"]).replace("\"/orders\"", "\"/admin\"");
     let output = [
-        printed("a", &record("Orders", &["read"])),
-        printed("b", &other),
-        printed("c", &record("Users", &["read"])),
-        printed("d", &record("Users", &["read"])),
-        printed("e", &record("Admin", &["read"])),
+        printed_record("a", &json("Orders", &["read"])),
+        printed_record("b", &other),
+        printed_record("c", &json("Users", &["read"])),
+        printed_record("d", &json("Users", &["read"])),
+        printed_record("e", &json("Admin", &["read"])),
     ];
 
     assert_eq!(
@@ -66,5 +64,53 @@ fn services_with_one_name_are_reported() {
                 "the http service `Users` has two operations named `read`".to_owned(),
             ]
         )
+    );
+}
+
+#[test]
+fn a_service_with_a_part_that_cannot_be_described_has_no_file() {
+    let marker = Marker::new(["Orders", "read"]);
+    let good = printed_record("a", &json("Orders", &["write"]));
+    let bad = printed_record("b", &record("Orders", &marker));
+    let users = printed_record("c", &json("Users", &["read"]));
+
+    for parts in [[&good, &bad, &users], [&bad, &good, &users]] {
+        let output: String = parts.into_iter().map(String::as_str).collect();
+        let (files, problems) = described(&output);
+
+        assert_eq!(files, [Path::new("http/Users.json")]);
+        assert_eq!(problems.len(), 1, "{problems:?}");
+    }
+}
+
+#[test]
+fn names_that_differ_in_case_are_one_file() {
+    let output = [
+        printed_record("a", &json("Orders", &["read"])),
+        printed_record("b", &json("orders", &["write"])),
+    ];
+
+    assert_eq!(
+        described(&output.concat()),
+        (
+            vec![],
+            vec!["the crate has two http services named `orders`".to_owned()]
+        )
+    );
+}
+
+#[test]
+fn an_unreadable_record_keeps_the_other_files() {
+    let read = |output: &str| {
+        let described = Described::read(output, &CompiledCrate::new("app"));
+
+        other_contracts(&described.problems)
+    };
+    let marker = Marker::new(["Orders", "read"]);
+
+    assert_eq!(read(&printed_record("a", "{}")), OtherContracts::Keep);
+    assert_eq!(
+        read(&printed_record("a", &record("Orders", &marker))),
+        OtherContracts::Delete
     );
 }

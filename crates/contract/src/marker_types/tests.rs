@@ -10,7 +10,7 @@ fn only_marker_functions_are_read() {
          fn orders::{marker}(_1: orders::Page<shop::Order>) -> [(); 1] {{\n    let mut _0: u8;\n}}\n"
     );
 
-    let types = MarkerTypes::read(&output, "app");
+    let types = MarkerTypes::read(&output, &CompiledCrate::new("app"));
 
     assert_eq!(
         types.get("orders", &marker).map(|ty| ty.as_str()),
@@ -35,11 +35,11 @@ fn a_marker_with_two_types_is_an_error() {
         format!("fn a::{marker}(_1: u8) -> [(); 0] {{\nfn a::{marker}(_1: u16) -> [(); 0] {{\n");
 
     assert_eq!(
-        MarkerTypes::read(&output, "app").get("a", &marker),
+        MarkerTypes::read(&output, &CompiledCrate::new("app")).get("a", &marker),
         Err(ResolveError::AmbiguousMarker {
-            marker: marker.clone(),
-            first: "u8".to_owned(),
-            second: "u16".to_owned(),
+            marker,
+            first: TypePath::new("u8"),
+            second: TypePath::new("u16"),
         })
     );
 }
@@ -49,8 +49,25 @@ fn modules_have_their_own_markers() {
     let marker = Marker::new(["Orders", "read"]);
     let output =
         format!("fn {marker}(_1: u8) -> [(); 0] {{\nfn b::{marker}(_1: u16) -> [(); 0] {{\n");
-    let types = MarkerTypes::read(&output, "app");
+    let types = MarkerTypes::read(&output, &CompiledCrate::new("app"));
 
     assert_eq!(types.get("", &marker), Ok(&TypePath::new("u8")));
     assert_eq!(types.get("b", &marker), Ok(&TypePath::new("u16")));
+}
+
+#[test]
+fn a_repeated_marker_without_a_type_is_an_error() {
+    let marker = Marker::new(["Orders", "read"]);
+    let output =
+        format!("fn {marker}(_1: u8) -> [(); 0] {{\nfn {marker}(_1: impl Sized) -> [(); 0] {{\n");
+
+    assert!(matches!(
+        MarkerTypes::read(&output, &CompiledCrate::new("app")).get("", &marker),
+        Err(ResolveError::Unnameable { .. })
+    ));
+}
+
+#[test]
+fn the_support_module_has_its_name() {
+    assert!(MARKER_SUPPORT.contains(&format!("mod {MARKER_SUPPORT_MODULE} {{")));
 }
