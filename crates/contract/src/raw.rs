@@ -10,7 +10,7 @@ use crate::{
     CONTRACT_SCHEMA_VERSION, ContractError, Marker, MarkerTypes, ProtocolId, json, version,
 };
 
-/// What a reader checks first, because another major version may not have the fields of this one.
+/// What a reader checks first, because an incompatible version may not have the fields of this one.
 #[derive(Deserialize)]
 pub(crate) struct Header {
     pub(crate) protocol: ProtocolId,
@@ -25,7 +25,7 @@ impl Header {
         }
 
         let Schema { schema } = serde_json::from_str(json)?;
-        let required = version::same_major(&CONTRACT_SCHEMA_VERSION);
+        let required = version::compatible(&CONTRACT_SCHEMA_VERSION);
 
         if !required.matches(&schema) {
             return Err(ContractError::IncompatibleSchema {
