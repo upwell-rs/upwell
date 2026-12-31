@@ -32,7 +32,9 @@ pub struct WrittenContracts {
 /// The files go to `upwell/<protocol>/<service>.json` in the crate's `OUT_DIR`, or beside the
 /// compiler's output if the package has no build script. A file of a service that is gone is
 /// deleted. `folder` gets the same files, unless the crate comes from a registry or a Git
-/// repository. It is relative to the package.
+/// repository. It is relative to the package. A changed file there is newer than every build of the
+/// client, which is then built again. It is also newer than this build, so Cargo compiles the crate
+/// once more the next time.
 ///
 /// Nothing is written in an editor, in documentation or in a test build. A build cache such as
 /// sccache always compiles the crate, because the cached result of a build has no contracts.
@@ -54,11 +56,10 @@ pub fn write_contracts(folder: Option<&Path>) -> Result<WrittenContracts, WriteE
         problems,
     } = Described::read(&output, &call.compiled_crate());
     let others = other_contracts(&problems);
-    let modified = Some(before_build());
-    let mut files = contracts.write(&directory, others, modified)?;
+    let mut files = contracts.write(&directory, others, Some(before_build()))?;
 
     if let Some(folder) = client_folder(&call, folder)? {
-        files.extend(contracts.write(&folder, others, modified)?);
+        files.extend(contracts.write(&folder, others, None)?);
     }
 
     Ok(WrittenContracts { files, problems })

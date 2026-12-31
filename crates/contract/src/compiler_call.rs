@@ -2,6 +2,7 @@
 
 use std::borrow::Cow;
 use std::env;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::path::{self, Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -66,8 +67,7 @@ pub(crate) enum CompilerTask {
 
 impl CompilerTask {
     pub(crate) fn current() -> Result<Self, WriteError> {
-        let arguments: Result<Vec<_>, _> = env::args_os()
-            .skip(1)
+        let arguments: Result<Vec<_>, _> = own_arguments(env::args_os())
             .map(|argument| argument.into_string())
             .collect();
         let arguments = arguments.map_err(|argument| WriteError::Argument { argument })?;
@@ -182,7 +182,7 @@ impl CompilerCall {
     fn marker_arguments(&self, work: &Path) -> Vec<Cow<'_, str>> {
         use CompilerOption::*;
 
-        let mut arguments = Vec::new();
+        let mut arguments: Vec<Cow<'_, str>> = Vec::new();
 
         for argument in &self.arguments {
             match argument {
@@ -289,6 +289,20 @@ fn is_cargo_source(package: &Path) -> bool {
     folders
         .windows(2)
         .any(|pair| pair == ["registry", "src"] || pair == ["git", "checkouts"])
+}
+
+/// The arguments without the program.
+///
+/// Cargo runs Clippy as `clippy-driver rustc ...`. Clippy only accepts the name of the compiler on
+/// the command line, and not in a file.
+fn own_arguments(arguments: impl Iterator<Item = OsString>) -> impl Iterator<Item = OsString> {
+    let is_compiler =
+        |argument: &OsString| Path::new(argument).file_stem() == Some(OsStr::new("rustc"));
+    let mut arguments = arguments.skip(1).peekable();
+
+    arguments.next_if(is_compiler);
+
+    arguments
 }
 
 /// Replaces `@file` with the lines of that file. Cargo writes one when a command line is too long.

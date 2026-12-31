@@ -4,13 +4,13 @@ use std::time::Duration;
 
 use tempfile::TempDir;
 
-use crate::test_protocol::json;
+use crate::test_protocol;
 
 fn files(names: &[&str]) -> ContractFiles {
     let mut files = ContractFiles::default();
 
     for name in names {
-        let json = json(name, &["read"]);
+        let json = test_protocol::json(name, &["read"]);
         let contract = RawContract::from_json(&json).expect("a contract");
 
         files.add(&contract, json);

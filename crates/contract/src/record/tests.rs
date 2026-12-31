@@ -1,6 +1,6 @@
 use super::*;
 use crate::Marker;
-use crate::test_protocol::{printed_record, record};
+use crate::test_protocol;
 
 fn read(output: &str) -> Vec<Result<RawContract, ContractError>> {
     read_contracts(output, &CompiledCrate::new("app")).collect()
@@ -12,8 +12,8 @@ fn a_record_gets_the_types_of_its_own_module() {
     let output = format!(
         "{}fn a::{marker}(_1: shop::Order) -> [(); 0] {{\n}}\n\
          {}fn b::{marker}(_1: Order) -> [(); 1] {{\n}}\n",
-        printed_record("a", &record("Orders", &marker)),
-        printed_record("b", &record("Admin", &marker)),
+        test_protocol::printed_record("a", &test_protocol::record("Orders", &marker)),
+        test_protocol::printed_record("b", &test_protocol::record("Admin", &marker)),
     );
 
     let json: Vec<_> = read(&output)
@@ -28,8 +28,8 @@ fn a_record_gets_the_types_of_its_own_module() {
     assert_eq!(
         json,
         [
-            record("Orders", &marker).replace(marker.as_str(), "::shop::Order"),
-            record("Admin", &marker).replace(marker.as_str(), "::app::Order"),
+            test_protocol::record("Orders", &marker).replace(marker.as_str(), "::shop::Order"),
+            test_protocol::record("Admin", &marker).replace(marker.as_str(), "::app::Order"),
         ]
     );
 }
@@ -39,9 +39,9 @@ fn a_service_that_cannot_be_described_does_not_affect_others() {
     let marker = Marker::new(["Orders", "read"]);
     let output = format!(
         "{}fn a::{marker}(_1: impl Sized) -> [(); 0] {{\n}}\n{}{}fn c::{marker}(_1: u8) -> [(); 0] {{\n}}\n",
-        printed_record("a", &record("Orders", &marker)),
-        printed_record("b", &record("Admin", &marker)),
-        printed_record("c", &record("Users", &marker)),
+        test_protocol::printed_record("a", &test_protocol::record("Orders", &marker)),
+        test_protocol::printed_record("b", &test_protocol::record("Admin", &marker)),
+        test_protocol::printed_record("c", &test_protocol::record("Users", &marker)),
     );
 
     let contracts = read(&output);
@@ -70,7 +70,7 @@ fn an_unknown_record_is_an_error() {
     let empty = format!("fn {function}() -> &'static str {{\n}}\n");
 
     assert!(matches!(
-        read(&printed_record("a", "{}"))[..],
+        read(&test_protocol::printed_record("a", "{}"))[..],
         [Err(ContractError::Json(_))]
     ));
     assert!(matches!(

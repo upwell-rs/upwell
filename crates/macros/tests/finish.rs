@@ -13,7 +13,7 @@ use upwell_contract::{
 
 const WORKSPACE: &str = r#"
     [workspace]
-    members = ["app", "mail", "types"]
+    members = ["app", "client", "mail", "types"]
     resolver = "3"
     [profile.dev]
     debug = false
@@ -52,6 +52,12 @@ const TYPES_MANIFEST: &str = r#"
     version = "0.1.0"
     edition = "2024"
 "#;
+const CLIENT_MANIFEST: &str = r#"
+    [package]
+    name = "shop-client"
+    version = "0.1.0"
+    edition = "2024"
+"#;
 const TYPES: &str = "
     mod model { pub struct Order; pub struct Receipt; pub struct Problem; }
     pub use model::*;
@@ -86,6 +92,8 @@ impl Shop {
         shop.write("Cargo.lock", &lock);
         shop.write("app/Cargo.toml", &manifest());
         shop.write("app/src/lib.rs", &library("Orders", ""));
+        shop.write("client/Cargo.toml", CLIENT_MANIFEST);
+        shop.write("client/src/main.rs", "fn main() {}");
         shop.write("mail/Cargo.toml", MAIL_MANIFEST);
         shop.write("mail/src/lib.rs", MAIL);
         shop.write("types/Cargo.toml", TYPES_MANIFEST);
@@ -102,9 +110,13 @@ impl Shop {
     }
 
     fn cargo(&self, arguments: &[&str]) -> Output {
+        self.cargo_in("shop-app", arguments)
+    }
+
+    fn cargo_in(&self, package: &str, arguments: &[&str]) -> Output {
         Command::new(variable("CARGO"))
             .args(arguments)
-            .args(["--package", "shop-app"])
+            .args(["--package", package])
             .env("CARGO_TARGET_DIR", self.0.path().join("target"))
             .current_dir(self.0.path())
             .output()
@@ -119,6 +131,19 @@ impl Shop {
         assert!(output.status.success(), "{errors}");
 
         errors
+    }
+
+    /// Builds the client and returns what it prints.
+    fn run_client(&self) -> String {
+        let output = self.cargo_in("shop-client", &["run"]);
+
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        String::from_utf8_lossy(&output.stdout).into_owned()
     }
 
     /// The contracts in every directory of the build.
@@ -328,9 +353,11 @@ fn a_client_crate_gets_its_own_copy() {
         read(&shop.contract()),
         "both files are the same"
     );
+    shop.build(&[]);
+
     assert!(
         !compiles_the_app(&shop.build(&[])),
-        "the copy does not cause another build"
+        "the copy causes one more build"
     );
 
     fs::write(folder.join("Orders.json"), "{}").expect("the copy is writable");
@@ -370,4 +397,33 @@ fn a_binary_can_use_the_library_of_its_package() {
         output(&shop.contract()),
         "::std::vec::Vec<::shop_app::Order>"
     );
+}
+
+#[test]
+fn a_client_is_built_again_for_a_new_contract() {
+    let shop = Shop::new();
+
+    shop.write("app/src/lib.rs", &library("Orders", FOLDER));
+    shop.build(&[]);
+    shop.write(
+        "client/src/main.rs",
+        r#"fn main() { print!("{}", include_str!("../contract/mail/Orders.json")); }"#,
+    );
+
+    assert!(shop.run_client().contains("::shop_types::Order"));
+
+    shop.build(&["--features", "receipts"]);
+
+    assert!(shop.run_client().contains("::shop_types::Receipt"));
+}
+
+#[test]
+fn clippy_writes_the_contracts_too() {
+    let shop = Shop::new();
+    let output = shop.cargo(&["clippy"]);
+    let errors = String::from_utf8_lossy(&output.stderr);
+
+    assert!(output.status.success(), "{errors}");
+    assert!(!errors.contains("were not updated"), "{errors}");
+    assert!(shop.contract().ends_with("mail/Orders.json"));
 }

@@ -32,7 +32,10 @@ impl Parse for Finish {
         }
 
         input.parse::<Token![=]>()?;
-        finish.contract = Some(parse_folder(&input.parse()?)?);
+
+        let folder: LitStr = input.parse()?;
+
+        finish.contract = Some(parse_folder(&folder)?);
         input.parse::<Option<Token![,]>>()?;
 
         Ok(finish)

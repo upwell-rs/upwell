@@ -1,9 +1,10 @@
 use super::*;
-use crate::test_protocol::{Http, Source, contract, json};
+use crate::test_protocol;
+use crate::test_protocol::{Http, Source};
 
 #[test]
 fn a_contract_reads_back_what_it_wrote() {
-    let contract = contract("Orders", &["read"]);
+    let contract = test_protocol::contract("Orders", &["read"]);
     let json = contract.to_json().expect("serializable");
 
     assert_eq!(Contract::from_json(&json).expect("readable"), contract);
@@ -58,7 +59,7 @@ fn a_contract_reads_back_what_it_wrote() {
 
 #[test]
 fn a_protocol_reads_its_own_types() {
-    let json = json("Orders", &["read"]);
+    let json = test_protocol::json("Orders", &["read"]);
     let unknown_source = json.replace(r#""attributes": "path""#, r#""attributes": "cookie""#);
     let contract: Contract<Http> = Contract::from_json(&json).expect("readable");
 
@@ -89,7 +90,7 @@ fn versions_are_checked_before_the_fields_are_read() {
 
 #[test]
 fn a_later_minor_version_is_readable() {
-    let json = json("Orders", &["read"])
+    let json = test_protocol::json("Orders", &["read"])
         .replace(
             r#""schema": "1.0.0","#,
             r#""schema": "1.4.0", "added": true,"#,
@@ -101,7 +102,7 @@ fn a_later_minor_version_is_readable() {
 
 #[test]
 fn a_file_with_a_repeated_operation_is_not_a_contract() {
-    let json = json("Orders", &["read", "read"]);
+    let json = test_protocol::json("Orders", &["read", "read"]);
 
     assert!(matches!(
         Contract::<Http>::from_json(&json),
