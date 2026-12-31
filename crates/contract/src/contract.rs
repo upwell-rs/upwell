@@ -3,9 +3,10 @@
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use crate::raw::Header;
-use crate::version::same_major;
-use crate::{CONTRACT_SCHEMA_VERSION, ContractError, Protocol, ProtocolId, TypePath};
+use crate::raw::{Header, RawContract};
+use crate::{
+    CONTRACT_SCHEMA_VERSION, ContractError, Protocol, ProtocolId, TypePath, json, version,
+};
 
 /// Everything a client of one service needs to know.
 ///
@@ -95,7 +96,6 @@ pub struct ErrorCase<P: Protocol, T = TypePath> {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum ErrorBody<T = TypePath> {
-    /// No body.
     Empty,
     /// A body of a known type.
     Type(T),
@@ -171,11 +171,7 @@ impl<P: Protocol, T> ErrorCase<P, T> {
 impl<P: Protocol, T: Serialize> Contract<P, T> {
     /// Writes the contract. The same contract always gives the same text.
     pub fn to_json(&self) -> Result<String, ContractError> {
-        let mut json = serde_json::to_string_pretty(self)?;
-
-        json.push('\n');
-
-        Ok(json)
+        json::write(self)
     }
 }
 
@@ -183,7 +179,7 @@ impl<P: Protocol> Contract<P> {
     /// Reads the contract of a service of the protocol `P`.
     pub fn from_json(json: &str) -> Result<Self, ContractError> {
         let protocol = Header::read(json)?.protocol;
-        let required = same_major(&P::VERSION);
+        let required = version::same_major(&P::VERSION);
 
         if protocol.name != P::NAME {
             return Err(ContractError::OtherProtocol {
@@ -199,6 +195,8 @@ impl<P: Protocol> Contract<P> {
                 required,
             });
         }
+
+        RawContract::from_json(json)?;
 
         Ok(serde_json::from_str(json)?)
     }

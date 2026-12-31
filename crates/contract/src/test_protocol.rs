@@ -4,20 +4,24 @@ use super::*;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
+/// The protocol.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Http;
 
+/// The attributes of a service.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Controller {
     path: String,
 }
 
+/// The attributes of an operation.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Route {
     method: String,
     path: String,
 }
 
+/// The attributes of an input.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Source {
@@ -33,6 +37,11 @@ impl Protocol for Http {
 
     const NAME: &'static str = "http";
     const VERSION: Version = Version::new(2, 1, 0);
+}
+
+/// The file of [`contract`].
+pub(crate) fn json(name: &str, operations: &[&str]) -> String {
+    contract(name, operations).to_json().expect("serializable")
 }
 
 pub(crate) fn contract(name: &str, operations: &[&str]) -> Contract<Http> {

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
+use crate::path::LocalPaths;
 use crate::{Marker, ResolveError, TypePath};
 
 /// Compiler arguments that print the marker functions, in addition to the arguments of the build.
@@ -19,11 +20,14 @@ pub const MARKER_COMPILER_ARGS: [&str; 4] = [
     "--cap-lints=allow",
 ];
 
-/// Environment variable and value that let a stable compiler accept [`MARKER_COMPILER_ARGS`].
-pub const MARKER_COMPILER_ENV: (&str, &str) = ("RUSTC_BOOTSTRAP", "1");
+/// Environment variable that lets a stable compiler accept [`MARKER_COMPILER_ARGS`].
+pub const MARKER_COMPILER_ENV: &str = "RUSTC_BOOTSTRAP";
+
+/// Value of [`MARKER_COMPILER_ENV`].
+pub const MARKER_COMPILER_ENV_VALUE: &str = "1";
 
 /// The types of all marker functions in one crate, by the module of the function.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MarkerTypes(BTreeMap<(String, Marker), TypePath>);
 
 impl MarkerTypes {
@@ -42,8 +46,8 @@ impl MarkerTypes {
                 Entry::Occupied(entry) if *entry.get() != ty => {
                     return Err(ResolveError::AmbiguousMarker {
                         marker: entry.key().1.clone(),
-                        first: entry.get().to_string(),
-                        second: ty.to_string(),
+                        first: entry.get().clone(),
+                        second: ty,
                     });
                 }
                 Entry::Occupied(_) => {}
@@ -73,7 +77,7 @@ struct Signature<'a> {
     module: &'a str,
     marker: Marker,
     ty: &'a str,
-    local: usize,
+    local: LocalPaths,
 }
 
 impl<'a> Signature<'a> {
@@ -81,12 +85,13 @@ impl<'a> Signature<'a> {
         let (path, output) = line.strip_prefix("fn ")?.split_once("() -> (")?;
         let (ty, local) = output.strip_suffix("]) {")?.rsplit_once(", [(); ")?;
         let (module, name) = split_function(path);
+        let local: usize = local.parse().ok()?;
 
         Some(Self {
             module,
             marker: Marker::from_function(name)?,
             ty,
-            local: local.parse().ok()?,
+            local: LocalPaths::new(local),
         })
     }
 }

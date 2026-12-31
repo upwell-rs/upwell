@@ -38,8 +38,8 @@ fn a_marker_with_two_types_is_an_error() {
         MarkerTypes::read(&output, "app"),
         Err(ResolveError::AmbiguousMarker {
             marker,
-            first: "u8".to_owned(),
-            second: "u16".to_owned(),
+            first: TypePath::new("u8"),
+            second: TypePath::new("u16"),
         })
     );
 }

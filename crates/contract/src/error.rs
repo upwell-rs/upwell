@@ -3,10 +3,11 @@
 use semver::{Version, VersionReq};
 use thiserror::Error;
 
-use crate::Marker;
+use crate::{Marker, TypePath};
 
 /// A contract file that cannot be used.
 #[derive(Debug, Error)]
+#[must_use]
 #[non_exhaustive]
 pub enum ContractError {
     /// The file is not a contract.
@@ -66,7 +67,8 @@ pub enum ContractError {
 }
 
 /// A record whose types cannot be read from the compiler's output.
-#[derive(Clone, Debug, Eq, Error, PartialEq)]
+#[derive(Clone, Debug, Error, PartialEq)]
+#[must_use]
 #[non_exhaustive]
 pub enum ResolveError {
     /// The compiler did not print the marker function. The record belongs to another build.
@@ -82,9 +84,9 @@ pub enum ResolveError {
         /// The shared marker.
         marker: Marker,
         /// The type found first.
-        first: String,
+        first: TypePath,
         /// The other type.
-        second: String,
+        second: TypePath,
     },
 
     /// The type has no name that can be written in source, such as `impl Trait` or a closure.

@@ -29,10 +29,11 @@
 //! in the client. The same goes for a dependency that the app renames with `extern crate a as b`,
 //! which the compiler prints as `b`. A dependency renamed in `Cargo.toml` keeps its real name.
 
-mod compiler;
-mod document;
+mod contract;
 mod error;
+mod json;
 mod marker;
+mod marker_types;
 mod path;
 mod protocol;
 mod raw;
@@ -41,13 +42,15 @@ mod scan;
 mod test_protocol;
 mod version;
 
-pub use compiler::{MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MarkerTypes};
-pub use document::{Contract, ErrorBody, ErrorCase, Input, Operation, Output};
+pub use contract::{Contract, ErrorBody, ErrorCase, Input, Operation, Output};
 pub use error::{ContractError, ResolveError};
 pub use marker::Marker;
+pub use marker_types::{
+    MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE, MarkerTypes,
+};
 pub use path::TypePath;
 pub use protocol::{Attributes, Protocol, ProtocolId};
-pub use raw::RawContract;
+pub use raw::{Joined, RawContract};
 pub use scan::local_paths;
 pub use version::CONTRACT_SCHEMA_VERSION;
 

@@ -1,6 +1,7 @@
 //! Types as a client can write them.
 
 use std::fmt::{self, Display};
+use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +9,7 @@ use crate::scan::MAX_PATHS;
 use crate::{ResolveError, scan};
 
 /// A type with an absolute path for every name in it, such as `::shop::Page<::shop::Order>`.
-#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(transparent)]
 pub struct TypePath(String);
 
@@ -28,12 +29,11 @@ impl TypePath {
     /// Makes the paths of a type that the compiler printed absolute.
     ///
     /// The compiler starts a path with the crate, or with a module of `crate_name` for a type of
-    /// the crate it compiles. `local` has a bit for each path that tells the two apart, from
-    /// [`local_paths`](crate::local_paths).
+    /// the crate it compiles. `local` tells the two apart.
     pub(crate) fn from_compiler(
         ty: &str,
         crate_name: &str,
-        local: usize,
+        local: LocalPaths,
     ) -> Result<Self, ResolveError> {
         let mut absolute = String::new();
         let mut copied = 0;
@@ -43,7 +43,7 @@ impl TypePath {
             return Err(ResolveError::Unnameable { ty: ty.to_owned() });
         }
 
-        while let Some((start, end)) = scan::next_path(ty.as_bytes(), copied) {
+        while let Some(Range { start, end }) = scan::next_path(ty.as_bytes(), copied) {
             if index == MAX_PATHS {
                 return Err(ResolveError::TooManyPaths { ty: ty.to_owned() });
             }
@@ -51,7 +51,7 @@ impl TypePath {
             absolute.push_str(&ty[copied..start]);
             absolute.push_str("::");
 
-            if local & (1 << index) != 0 {
+            if local.contains(index) {
                 absolute.push_str(crate_name);
                 absolute.push_str("::");
             }
@@ -64,6 +64,22 @@ impl TypePath {
         absolute.push_str(&ty[copied..]);
 
         Ok(Self(absolute))
+    }
+}
+
+/// Which paths of a type belong to the crate that has the type, from
+/// [`local_paths`](crate::local_paths).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LocalPaths(usize);
+
+impl LocalPaths {
+    pub(crate) const fn new(bits: usize) -> Self {
+        Self(bits)
+    }
+
+    /// Whether the path at `index` belongs to the crate.
+    const fn contains(self, index: u32) -> bool {
+        self.0 & (1 << index) != 0
     }
 }
 

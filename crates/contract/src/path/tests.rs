@@ -2,7 +2,7 @@ use super::*;
 use crate::ResolveError;
 
 fn absolute(ty: &str) -> Result<String, ResolveError> {
-    TypePath::from_compiler(ty, "app", 0).map(|path| path.to_string())
+    TypePath::from_compiler(ty, "app", LocalPaths::new(0)).map(|path| path.to_string())
 }
 
 #[test]
@@ -44,7 +44,11 @@ fn every_path_becomes_absolute() {
 
 #[test]
 fn a_path_of_the_compiled_crate_gets_the_crate_name() {
-    let path = TypePath::from_compiler("http::Page<http::Order, Root>", "app", 0b101);
+    let path = TypePath::from_compiler(
+        "http::Page<http::Order, Root>",
+        "app",
+        LocalPaths::new(0b101),
+    );
 
     assert_eq!(
         path.expect("nameable").as_str(),

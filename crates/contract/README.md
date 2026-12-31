@@ -27,17 +27,20 @@ use upwell_contract::{Contract, Protocol};
 #[derive(Clone, Debug, PartialEq)]
 struct Http;
 
+/// What HTTP knows about a controller.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Controller {
     path: String,
 }
 
+/// What HTTP knows about a route.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Route {
     method: String,
     path: String,
 }
 
+/// The part of the request that carries a value.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Source {
@@ -46,6 +49,7 @@ enum Source {
     Json,
 }
 
+/// The status of a response.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Status(u16);
 
@@ -81,6 +85,10 @@ A reader accepts its own major versions only.
 
 - A dependency that the app renames with `extern crate a as b` gets the path `::b`. One renamed in
   `Cargo.toml` keeps its real name.
+- For a type of another crate, the compiler follows public re-exports. For a type of the app's own
+  crate it prints the module that declares the type, even if the module is private and the type is
+  re-exported elsewhere. A client cannot use that path, so put the types in their own crate or
+  declare them in a public module.
 - A type alias is replaced by the type it stands for.
 - One type can have at most 32 paths in it.
 

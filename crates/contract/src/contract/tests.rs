@@ -1,5 +1,5 @@
 use super::*;
-use crate::test_protocol::{Http, Source, contract};
+use crate::test_protocol::{Http, Source, contract, json};
 
 #[test]
 fn a_contract_reads_back_what_it_wrote() {
@@ -58,11 +58,9 @@ fn a_contract_reads_back_what_it_wrote() {
 
 #[test]
 fn a_protocol_reads_its_own_types() {
-    let json = contract("Orders", &["read"])
-        .to_json()
-        .expect("serializable");
+    let json = json("Orders", &["read"]);
     let unknown_source = json.replace(r#""attributes": "path""#, r#""attributes": "cookie""#);
-    let contract = Contract::<Http>::from_json(&json).expect("readable");
+    let contract: Contract<Http> = Contract::from_json(&json).expect("readable");
 
     assert_eq!(contract.operations[0].inputs[0].attributes, Source::Path);
     assert!(matches!(
@@ -91,9 +89,7 @@ fn versions_are_checked_before_the_fields_are_read() {
 
 #[test]
 fn a_later_minor_version_is_readable() {
-    let json = contract("Orders", &["read"])
-        .to_json()
-        .expect("serializable")
+    let json = json("Orders", &["read"])
         .replace(
             r#""schema": "1.0.0","#,
             r#""schema": "1.4.0", "added": true,"#,
@@ -101,4 +97,14 @@ fn a_later_minor_version_is_readable() {
         .replace(r#""version": "2.1.0""#, r#""version": "2.7.0""#);
 
     assert!(Contract::<Http>::from_json(&json).is_ok());
+}
+
+#[test]
+fn a_file_with_a_repeated_operation_is_not_a_contract() {
+    let json = json("Orders", &["read", "read"]);
+
+    assert!(matches!(
+        Contract::<Http>::from_json(&json),
+        Err(ContractError::DuplicateOperation { .. })
+    ));
 }

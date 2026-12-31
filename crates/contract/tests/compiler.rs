@@ -4,7 +4,10 @@ use std::path::Path;
 use std::process::Command;
 
 use tempfile::TempDir;
-use upwell_contract::{MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, Marker, MarkerTypes, TypePath};
+use upwell_contract::{
+    MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE, Marker, MarkerTypes,
+    TypePath,
+};
 
 /// Types in private modules, with public re-exports, in a crate named `http`.
 const TYPES: &str = "
@@ -75,10 +78,9 @@ fn rustc(directory: &Path, file: &str, source: &str, args: &[&str]) {
     std::fs::write(directory.join(file), source).expect("the source is writable");
 
     let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let (variable, value) = MARKER_COMPILER_ENV;
     let output = Command::new(compiler)
         .current_dir(directory)
-        .env(variable, value)
+        .env(MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE)
         .args([file, "--edition=2024", "--crate-type=lib", "-Awarnings"])
         .args(args)
         .output()
@@ -93,7 +95,7 @@ fn rustc(directory: &Path, file: &str, source: &str, args: &[&str]) {
 
 /// The part of the crate that generated code calls. Its `//!` header cannot stand inside a module.
 fn scan_module() -> String {
-    include_str!("../src/scan.rs").replace("//!", "//")
+    include_str!("../src/scan/local_paths.rs").replace("//!", "//")
 }
 
 #[test]
@@ -109,7 +111,9 @@ fn the_compiler_names_types_by_their_public_path() {
     rustc(directory.path(), "http.rs", TYPES, &[]);
 
     let mut args = vec!["--extern", "http=libhttp.rlib", "-oapp.mir"];
+
     args.extend(MARKER_COMPILER_ARGS);
+
     rustc(
         directory.path(),
         "app.rs",
