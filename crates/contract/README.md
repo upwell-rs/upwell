@@ -88,8 +88,12 @@ The shared part is at 0.1 until the first protocols use it.
   `Cargo.toml` keeps its real name.
 - For a type of another crate, the compiler follows public re-exports. For a type of the app's own
   crate it prints the module that declares the type, even if the module is private and the type is
-  re-exported elsewhere. A client cannot use that path, so put the types in their own crate or
-  declare them in a public module.
+  re-exported elsewhere. A client cannot use that path, so put the types in a library
+  crate. In an app that is itself a library, a public module works too.
+- The compiler does not print every lifetime: `Cow<'static, str>` becomes `Cow<'_, str>`. That works
+  for an argument, but a client that needs the lifetime does not compile. Use an owned type there.
+- `&(dyn A + B)` loses its parentheses and does not compile in a client. `Box<dyn A + B>` keeps its
+  meaning.
 - A type alias is replaced by the type it stands for.
 - One type can have at most 32 paths in it.
 
