@@ -6,7 +6,10 @@ use serde::{Deserialize, Serialize};
 
 const TYPE_PREFIX: &str = "__upwell_type_";
 
-/// The name of a generated function whose return type is one type of an operation.
+/// Starts a marker without a function. A function's name has no space.
+const UNNAMEABLE_PREFIX: &str = "__upwell_type_ ";
+
+/// The name of a generated function whose parameter has one type of an operation.
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(transparent)]
 pub struct Marker(String);
@@ -19,6 +22,24 @@ impl Marker {
     #[must_use]
     pub fn new<'a>(parts: impl IntoIterator<Item = &'a str>) -> Self {
         Self(function_name(TYPE_PREFIX, parts))
+    }
+
+    /// Stands for a type that cannot be named outside its method, such as `impl Trait`.
+    ///
+    /// It has no function. The service gets no contract, and the problem names `ty`.
+    #[must_use]
+    pub fn unnameable(ty: &str) -> Self {
+        let ty: String = ty
+            .chars()
+            .map(|character| if character == '"' { '\'' } else { character })
+            .collect();
+
+        Self(format!("{UNNAMEABLE_PREFIX}{ty}"))
+    }
+
+    /// The type that cannot be named.
+    pub(crate) fn unnameable_type(&self) -> Option<&str> {
+        self.0.strip_prefix(UNNAMEABLE_PREFIX)
     }
 
     /// The function name.

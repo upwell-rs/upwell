@@ -3378,6 +3378,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "upwell-test-utils",
 ]
 
 [[package]]
@@ -3500,9 +3501,12 @@ dependencies = [
  "heck",
  "proc-macro2",
  "quote",
+ "semver",
  "syn 2.0.119",
+ "tempfile",
  "upwell-build",
  "upwell-contract",
+ "upwell-test-utils",
 ]
 
 [[package]]

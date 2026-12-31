@@ -1,15 +1,14 @@
 //! `finish!`: writes the contracts of the crate during its build.
 
-use std::env;
 use std::path::PathBuf;
 
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
 use syn::{Ident, LitStr, Token};
-use upwell_contract::{CONTRACT_ENV, MARKER_SUPPORT, WrittenContracts};
+use upwell_contract::{MARKER_SUPPORT, WrittenContracts};
 
-use crate::{NoExt, unknown_key_error};
+use crate::{NoExt, contract, unknown_key_error};
 
 /// The input of `finish!`.
 #[derive(Debug, Default)]
@@ -61,7 +60,7 @@ fn parse_folder(folder: &LitStr) -> syn::Result<PathBuf> {
 ///
 /// Writing them compiles the crate again. That run gets the module that marker functions use.
 pub(crate) fn expand(finish: &Finish) -> TokenStream {
-    if env::var_os(CONTRACT_ENV).is_some() {
+    if contract::enabled() {
         let support: TokenStream = MARKER_SUPPORT.parse().expect("the module is valid Rust");
 
         return support;

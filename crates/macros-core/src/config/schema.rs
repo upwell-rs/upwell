@@ -320,8 +320,8 @@ fn is_option(ty: &Type) -> bool {
         .is_some_and(|segment| segment.ident == "Option")
 }
 
-/// `ty` as source-like text: `Option<Vec<String>>` rather than token-spaced output.
-fn type_text(ty: &Type) -> String {
+/// A type or path as source-like text: `Option<Vec<String>>` rather than token-spaced output.
+pub(crate) fn type_text(ty: &impl ToTokens) -> String {
     let text = ty.to_token_stream().to_string();
 
     [

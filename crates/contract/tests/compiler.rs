@@ -1,8 +1,5 @@
 //! Asks the real compiler for the paths of types that are hard to find in source.
 
-use std::path::Path;
-use std::process::Command;
-
 use tempfile::TempDir;
 use upwell_contract::{
     CompiledCrate, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE,
@@ -73,25 +70,6 @@ const CASES: &[(&str, &str)] = &[
     ),
 ];
 
-fn rustc(directory: &Path, file: &str, source: &str, args: &[&str]) {
-    std::fs::write(directory.join(file), source).expect("the source is writable");
-
-    let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let output = Command::new(compiler)
-        .current_dir(directory)
-        .env(MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE)
-        .args([file, "--edition=2024", "--crate-type=lib", "-Awarnings"])
-        .args(args)
-        .output()
-        .expect("the compiler runs");
-
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
-
 #[test]
 fn the_compiler_names_types_by_their_public_path() {
     let directory = TempDir::new().expect("a temporary directory");
@@ -104,12 +82,14 @@ fn the_compiler_names_types_by_their_public_path() {
 
     let app = format!("{MARKER_SUPPORT}\n{APP}\nmod orders {{ {ORDERS} {markers} }}");
 
-    rustc(directory.path(), "http.rs", TYPES, &[]);
+    upwell_test_utils::compile_library(directory.path(), "http.rs", TYPES, |rustc| rustc);
 
-    let mut args = vec!["--extern", "http=libhttp.rlib", "-oapp.mir"];
-
-    args.extend(MARKER_COMPILER_ARGS);
-    rustc(directory.path(), "app.rs", &app, &args);
+    upwell_test_utils::compile_library(directory.path(), "app.rs", &app, |rustc| {
+        rustc
+            .args(["--extern", "http=libhttp.rlib", "-oapp.mir"])
+            .args(MARKER_COMPILER_ARGS)
+            .env(MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE)
+    });
 
     let output = std::fs::read_to_string(directory.path().join("app.mir")).expect("the output");
     let types = MarkerTypes::read(&output, &CompiledCrate::new("app"));

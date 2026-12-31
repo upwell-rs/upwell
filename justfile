@@ -18,6 +18,7 @@ critical_filter := '''
   | binary_id(=upwell-dirs)
   | binary_id(=upwell-hooks)
   | binary_id(=upwell-macros-core)
+  | binary_id(=upwell-macros-core::contract)
   | binary_id(=upwell-tooling-schema)
   | binary_id(=upwell-test-utils::process)
   | binary_id(=upwell-test-utils::temp)

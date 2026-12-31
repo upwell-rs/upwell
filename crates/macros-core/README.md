@@ -17,7 +17,7 @@ expansions share: attribute parsing (`attr`), the `scope = ..` argument with its
 `methods::ParseSpecImpl` for `impl Spec for T`, with `methods::ContextParam` and
 `methods::ContextResolution` for its context parameters), crate-path resolution (`paths::Paths`), field-injection
 (`inject`), hooks (`hook`), the DI assertions (`di`), provider wiring (`provide`), client generation
-(`client`), and the base impl-macro state machine (`methods`). These pieces are public so a plugin's
+(`client`), contract records (`contract`), and the base impl-macro state machine (`methods`). These pieces are public so a plugin's
 macro crate (e.g. `upwell-rpc-macros`) can reuse them to build its own macros without forking the
 codegen. The crate is deliberately protocol-agnostic — protocol macro crates own their protocol
 types via the extension seam.
