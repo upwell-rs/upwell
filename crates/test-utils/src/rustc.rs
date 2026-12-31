@@ -1,4 +1,7 @@
+//! Running the real compiler in tests.
+
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -13,7 +16,7 @@ pub fn compile_library(
     source: &str,
     configure: impl FnOnce(&mut Command) -> &mut Command,
 ) {
-    let compiler = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let compiler: OsString = env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let mut command = Command::new(compiler);
 
     fs::write(directory.join(file), source).expect("the source is writable");

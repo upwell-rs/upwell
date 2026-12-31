@@ -9,18 +9,19 @@ use std::mem;
 
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::quote;
-use syn::parse::{ParseStream, Parser};
+use syn::parse::ParseStream;
 use syn::punctuated::Punctuated;
 use syn::visit_mut::{self, VisitMut};
 use syn::{
-    Attribute, BoundLifetimes, ExprPath, GenericParam, Generics, Ident, ImplItemFn, ItemImpl,
-    Lifetime, Meta, Path, QSelf, Token, TraitBound, Type, TypeBareFn, TypeImplTrait, TypePath,
+    Attribute, BoundLifetimes, ExprPath, GenericParam, Generics, Ident, ImplItem, ImplItemFn,
+    ItemImpl, Lifetime, Meta, Path, QSelf, Token, TraitBound, Type, TypeBareFn, TypeImplTrait,
+    TypePath,
 };
 use upwell_contract::{
     CONTRACT_ENV, Contract, ContractError, MARKER_SUPPORT_MODULE, Marker, Operation, Protocol,
 };
 
-use crate::config::type_text;
+use crate::config;
 
 /// Whether the compiler runs for the contracts of the crate.
 #[must_use]
@@ -33,6 +34,7 @@ pub fn enabled() -> bool {
 pub struct ContractRecord<'a, P: Protocol> {
     block: &'a ItemImpl,
     self_name: String,
+    trait_name: String,
     name: String,
     attributes: P::Service,
     functions: TokenStream,
@@ -43,9 +45,12 @@ impl<'a, P: Protocol> ContractRecord<'a, P> {
     ///
     /// Every block of one service has the same `attributes`.
     pub fn new(block: &'a ItemImpl, name: &str, attributes: P::Service) -> Self {
+        let trait_name = trait_of(block).map(config::type_text);
+
         Self {
             block,
-            self_name: type_text(&block.self_ty),
+            trait_name: trait_name.unwrap_or_default(),
+            self_name: config::type_text(&block.self_ty),
             name: name.to_owned(),
             attributes,
             functions: TokenStream::new(),
@@ -62,6 +67,7 @@ impl<'a, P: Protocol> ContractRecord<'a, P> {
 
         MethodRecord {
             name: name.to_owned(),
+            method_name: method.sig.ident.to_string(),
             method,
             conditions: quote!(#(#[#conditions])*),
             markers: TokenStream::new(),
@@ -81,6 +87,7 @@ impl<'a, P: Protocol> ContractRecord<'a, P> {
 pub struct MethodRecord<'r, 'a, P: Protocol> {
     block: &'r mut ContractRecord<'a, P>,
     method: &'a ImplItemFn,
+    method_name: String,
     name: String,
     conditions: TokenStream,
     markers: TokenStream,
@@ -101,7 +108,7 @@ impl<P: Protocol> MethodRecord<'_, '_, P> {
         outside.visit_type_mut(&mut named);
 
         if outside.is_unnameable {
-            return Marker::unnameable(&type_text(ty));
+            return Marker::unnameable(&config::type_text(ty));
         }
 
         let marker = Marker::new(self.parts().into_iter().chain([place]));
@@ -149,9 +156,21 @@ impl<P: Protocol> MethodRecord<'_, '_, P> {
     }
 
     /// What makes the names of the method's functions unique in its module.
-    fn parts(&self) -> [&str; 4] {
-        [P::NAME, &self.block.name, &self.block.self_name, &self.name]
+    fn parts(&self) -> [&str; 6] {
+        [
+            P::NAME,
+            &self.block.name,
+            &self.block.self_name,
+            &self.block.trait_name,
+            &self.method_name,
+            &self.name,
+        ]
     }
+}
+
+/// The trait that the block implements.
+fn trait_of(block: &ItemImpl) -> Option<&Path> {
+    block.trait_.as_ref().map(|(_, path, _)| path)
 }
 
 /// The part of an attribute that decides whether its item exists: a `cfg`, or each one in a
@@ -173,7 +192,7 @@ fn condition_of(meta: &Meta) -> Option<TokenStream> {
         return None;
     }
 
-    let (predicate, attributes) = parse_cfg_attr.parse2(list.tokens.clone()).ok()?;
+    let (predicate, attributes) = list.parse_args_with(parse_cfg_attr).ok()?;
     let conditions: Vec<_> = attributes.iter().filter_map(condition_of).collect();
 
     (!conditions.is_empty()).then(|| quote!(cfg_attr(#predicate, #(#conditions),*)))
@@ -239,8 +258,18 @@ impl<'a> OutsideMethod<'a> {
         outer
     }
 
-    /// Turns `Self::Name` into `<Orders>::Name`, or into `<Orders as Trait>::Name` with a trait.
-    fn replace_self(&self, path: &mut Path, in_trait: Option<&Path>) -> Option<QSelf> {
+    /// Whether the block itself has the constant or type `name`.
+    fn declares(&self, name: &Ident) -> bool {
+        self.block.items.iter().any(|item| match item {
+            ImplItem::Const(item) => item.ident == *name,
+            ImplItem::Type(item) => item.ident == *name,
+            _ => false,
+        })
+    }
+
+    /// Turns `Self::Name` into `<Orders>::Name`, or into `<Orders as Trait>::Name` if the block
+    /// declares it for a trait.
+    fn replace_self(&self, path: &mut Path) -> Option<QSelf> {
         let starts_with_self = path.leading_colon.is_none()
             && path.segments.len() > 1
             && path.segments[0].ident == "Self";
@@ -249,6 +278,7 @@ impl<'a> OutsideMethod<'a> {
             return None;
         }
 
+        let in_trait = trait_of(self.block).filter(|_| self.declares(&path.segments[1].ident));
         let names = mem::take(&mut path.segments).into_iter().skip(1);
         let position = in_trait.map_or(0, |in_trait| in_trait.segments.len());
 
@@ -284,11 +314,12 @@ impl VisitMut for OutsideMethod<'_> {
         visit_mut::visit_type_mut(self, ty);
     }
 
+    /// Only the block's own trait is known here. A type of another one, such as a supertrait, cannot
+    /// be named.
     fn visit_type_path_mut(&mut self, ty: &mut TypePath) {
-        let in_trait = self.block.trait_.as_ref().map(|(_, path, _)| path);
-
         if ty.qself.is_none() {
-            ty.qself = self.replace_self(&mut ty.path, in_trait);
+            ty.qself = self.replace_self(&mut ty.path);
+            self.is_unnameable |= ty.qself.as_ref().is_some_and(|qself| qself.position == 0);
         }
 
         visit_mut::visit_type_path_mut(self, ty);
@@ -296,7 +327,7 @@ impl VisitMut for OutsideMethod<'_> {
 
     fn visit_expr_path_mut(&mut self, path: &mut ExprPath) {
         if path.qself.is_none() {
-            path.qself = self.replace_self(&mut path.path, None);
+            path.qself = self.replace_self(&mut path.path);
         }
 
         visit_mut::visit_expr_path_mut(self, path);

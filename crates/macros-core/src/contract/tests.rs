@@ -1,6 +1,22 @@
 use super::*;
 
+use semver::Version;
 use syn::parse_quote;
+
+/// A protocol for tests.
+#[derive(Clone, Debug, PartialEq)]
+struct Http;
+
+impl Protocol for Http {
+    type Service = ();
+    type Operation = ();
+    type Input = ();
+    type Output = ();
+    type Error = ();
+
+    const NAME: &'static str = "http";
+    const VERSION: Version = Version::new(1, 0, 0);
+}
 
 /// The type outside `block`, or nothing if it cannot be named there.
 fn outside_block(block: &ItemImpl, mut ty: Type) -> Option<String> {
@@ -27,7 +43,7 @@ fn tokens(ty: Type) -> String {
 
 #[test]
 fn a_type_can_stand_outside_its_block() {
-    let cases: [(Type, Type); 9] = [
+    let cases: [(Type, Type); 8] = [
         (parse_quote!(Vec<Order>), parse_quote!(Vec<Order>)),
         (
             parse_quote!(Result<Self, u8>),
@@ -41,7 +57,6 @@ fn a_type_can_stand_outside_its_block() {
             parse_quote!(Page<{ Self::SIZE }>),
             parse_quote!(Page<{ <shop::Orders>::SIZE }>),
         ),
-        (parse_quote!(Self::Body), parse_quote!(<shop::Orders>::Body)),
         (
             parse_quote!(<Self as Failure>::Body),
             parse_quote!(<shop::Orders as Failure>::Body),
@@ -67,14 +82,31 @@ fn a_type_can_stand_outside_its_block() {
 
 #[test]
 fn a_type_of_a_trait_is_named_through_it() {
-    let block = parse_quote!(impl shop::Failure<u8> for Orders {});
+    let block: ItemImpl = parse_quote! {
+        impl shop::Failure<u8> for Orders {
+            type Body = u16;
+            const SIZE: usize = 2;
+        }
+    };
+    let cases: [(Type, Option<Type>); 4] = [
+        (
+            parse_quote!(Option<Self::Body>),
+            Some(parse_quote!(Option<<Orders as shop::Failure<u8>>::Body>)),
+        ),
+        (
+            parse_quote!([u8; Self::SIZE]),
+            Some(parse_quote!([u8; <Orders as shop::Failure<u8>>::SIZE])),
+        ),
+        (
+            parse_quote!([u8; Self::OTHER]),
+            Some(parse_quote!([u8; <Orders>::OTHER])),
+        ),
+        (parse_quote!(Self::BodyOfSupertrait), None),
+    ];
 
-    assert_eq!(
-        outside_block(&block, parse_quote!(Option<Self::Body>)),
-        Some(tokens(parse_quote!(
-            Option<<Orders as shop::Failure<u8>>::Body>
-        )))
-    );
+    for (written, expected) in cases {
+        assert_eq!(outside_block(&block, written), expected.map(tokens));
+    }
 }
 
 #[test]
@@ -92,7 +124,7 @@ fn a_type_that_needs_its_method_has_no_name() {
     ];
 
     for ty in types {
-        let text = type_text(&ty);
+        let text = config::type_text(&ty);
 
         assert_eq!(outside_block(&block, ty), None, "for `{text}`");
     }
@@ -126,4 +158,30 @@ fn only_conditions_are_copied() {
         ]
         .map(|condition| condition.to_string())
     );
+}
+
+#[test]
+fn methods_with_one_operation_name_have_their_own_functions() {
+    let own: ItemImpl = parse_quote!(impl Orders {});
+    let in_trait: ItemImpl = parse_quote!(impl Read for Orders {});
+    let method: ImplItemFn = parse_quote!(
+        fn read() {}
+    );
+    let other: ImplItemFn = parse_quote!(
+        fn read_all() {}
+    );
+    let marker = |block: &ItemImpl, method: &ImplItemFn| {
+        let mut record: ContractRecord<'_, Http> = ContractRecord::new(block, "Orders", ());
+        let mut described = record.method("read", method);
+
+        described.marker("output", &parse_quote!(u8))
+    };
+    let markers = [
+        marker(&own, &method),
+        marker(&own, &other),
+        marker(&in_trait, &method),
+    ];
+
+    assert_ne!(markers[0], markers[1]);
+    assert_ne!(markers[0], markers[2]);
 }
