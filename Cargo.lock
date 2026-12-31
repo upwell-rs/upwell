@@ -3370,6 +3370,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "upwell-contract"
+version = "0.20.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "upwell-core"
 version = "0.20.0"
 dependencies = [
