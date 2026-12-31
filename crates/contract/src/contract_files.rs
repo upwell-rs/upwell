@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use crate::{RawContract, WriteError};
 
 /// The text of each contract, by the path of its file below any directory.
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ContractFiles(BTreeMap<PathBuf, String>);
 
 impl ContractFiles {
@@ -22,7 +22,7 @@ impl ContractFiles {
         self.0.insert(path, json);
     }
 
-    /// Makes `directory` hold exactly these contracts, and returns their paths.
+    /// Makes `directory` hold these contracts, and returns their paths.
     ///
     /// A file that is already right is not touched, so that nothing built from it is built again.
     /// `modified` is the time that a changed file gets instead of the current one. Files that are
@@ -30,10 +30,15 @@ impl ContractFiles {
     pub(crate) fn write(
         &self,
         directory: &Path,
+        others: OtherContracts,
         modified: Option<SystemTime>,
     ) -> Result<Vec<PathBuf>, WriteError> {
         let current = read_directory(directory)?;
         let mut paths = Vec::new();
+
+        if others == OtherContracts::Delete {
+            self.delete_others(directory, &current)?;
+        }
 
         for (path, json) in &self.0 {
             let path = directory.join(path);
@@ -45,13 +50,48 @@ impl ContractFiles {
             paths.push(path);
         }
 
-        let removed = current.keys().filter(|path| !paths.contains(path));
+        Ok(paths)
+    }
 
-        for path in removed {
-            fs::remove_file(path).map_err(|source| WriteError::file(path, source))?;
+    /// Deletes the contracts of services that are gone.
+    ///
+    /// This comes before the new files are written. On Windows and macOS a service that only
+    /// changes the case of its name keeps its file, which would be deleted afterwards.
+    fn delete_others(
+        &self,
+        directory: &Path,
+        current: &BTreeMap<PathBuf, String>,
+    ) -> Result<(), WriteError> {
+        for path in current.keys() {
+            let is_kept = path
+                .strip_prefix(directory)
+                .is_ok_and(|path| self.0.contains_key(path));
+
+            if is_kept {
+                continue;
+            }
+
+            unless_missing(fs::remove_file(path))
+                .map_err(|source| WriteError::file(path, source))?;
         }
 
-        Ok(paths)
+        Ok(())
+    }
+}
+
+/// What happens to a contract in the directory that is not one of the new ones.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum OtherContracts {
+    Delete,
+    Keep,
+}
+
+/// The value, or none if the file is missing. Another build can delete a file at any time.
+fn unless_missing<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -67,13 +107,17 @@ fn read_directory(directory: &Path) -> Result<BTreeMap<PathBuf, String>, WriteEr
         }
 
         for path in entries(&protocol)? {
-            if path.extension() != Some(OsStr::new("json")) {
+            if path.extension() != Some(OsStr::new("json")) || !path.is_file() {
                 continue;
             }
 
-            let json = fs::read_to_string(&path)
-                .map_err(|source| WriteError::file(&path, source))?
-                .replace("\r\n", "\n");
+            let bytes = unless_missing(fs::read(&path))
+                .map_err(|source| WriteError::file(&path, source))?;
+            let text = bytes.and_then(|bytes| String::from_utf8(bytes).ok());
+
+            let Some(json) = text.map(|text| text.replace("\r\n", "\n")) else {
+                continue;
+            };
 
             if RawContract::from_json(&json).is_ok() {
                 contracts.insert(path, json);
@@ -85,13 +129,16 @@ fn read_directory(directory: &Path) -> Result<BTreeMap<PathBuf, String>, WriteEr
 }
 
 fn entries(directory: &Path) -> Result<Vec<PathBuf>, WriteError> {
-    let entries = fs::read_dir(directory)
-        .and_then(|entries| entries.map(|entry| Ok(entry?.path())).collect());
+    let paths: io::Result<Option<Vec<_>>> =
+        unless_missing(fs::read_dir(directory)).and_then(|entries| {
+            let paths = entries.map(|entries| entries.map(|entry| Ok(entry?.path())).collect());
 
-    match entries {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        entries => entries.map_err(|source| WriteError::file(directory, source)),
-    }
+            paths.transpose()
+        });
+
+    paths
+        .map(Option::unwrap_or_default)
+        .map_err(|source| WriteError::file(directory, source))
 }
 
 /// Replaces the file in one step, so that a client that is built meanwhile reads a whole one.
@@ -102,16 +149,29 @@ fn replace(path: &Path, json: &str, modified: Option<SystemTime>) -> io::Result<
         fs::create_dir_all(directory)?;
     }
 
-    fs::write(&temporary, json)?;
+    let replaced =
+        write_file(&temporary, json, modified).and_then(|()| fs::rename(&temporary, path));
 
-    if let Some(modified) = modified {
-        File::options()
-            .write(true)
-            .open(&temporary)?
-            .set_modified(modified)?;
+    if replaced.is_err() {
+        // The first error says what is wrong. Deleting the rest of the file is a best effort.
+        let _ = fs::remove_file(&temporary);
     }
 
-    fs::rename(&temporary, path)
+    replaced
+}
+
+fn write_file(path: &Path, text: &str, modified: Option<SystemTime>) -> io::Result<()> {
+    use std::io::Write;
+
+    let mut file = File::create(path)?;
+
+    file.write_all(text.as_bytes())?;
+
+    if let Some(modified) = modified {
+        file.set_modified(modified)?;
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]

@@ -9,7 +9,6 @@ use semver::Version;
 use tempfile::TempDir;
 use upwell_contract::{
     Contract, ErrorBody, ErrorCase, Input, Marker, Operation, Output as OperationOutput, Protocol,
-    record_function,
 };
 
 const WORKSPACE: &str = r#"
@@ -19,6 +18,7 @@ const WORKSPACE: &str = r#"
     [profile.dev]
     debug = false
 "#;
+/// The dependency on the macros is added to it.
 const APP_MANIFEST: &str = r#"
     [package]
     name = "shop-app"
@@ -29,7 +29,6 @@ const APP_MANIFEST: &str = r#"
     [dependencies]
     api = { path = "../types", package = "shop-types" }
     mail = { path = "../mail" }
-    upwell-macros = { path = 'MACROS' }
 "#;
 /// The macro crate of a protocol. Its handler macro generates markers only for the contracts.
 const MAIL_MANIFEST: &str = r#"
@@ -57,25 +56,6 @@ const TYPES: &str = "
     mod model { pub struct Order; pub struct Receipt; pub struct Problem; }
     pub use model::*;
 ";
-/// `finish!` comes before the handlers. `RECORD`, `INPUT`, `OUTPUT` and `BODY` are generated names,
-/// as a handler macro would write them.
-const LIBRARY: &str = r#"
-    #![deny(warnings)]
-    upwell_macros::finish!(FOLDER);
-    pub mod orders {
-        #[cfg(not(feature = "receipts"))] pub use api::Order as Answer;
-        #[cfg(feature = "receipts")] pub use api::Receipt as Answer;
-        macro_rules! generated { () => { mail::described! {
-            fn INPUT(_: u64) -> [(); 0] { loop {} }
-            fn OUTPUT(_: Vec<Answer>) -> [();
-                crate::__upwell_contract::Paths::<Vec<Answer>>::LOCAL
-            ] { loop {} }
-            fn BODY(_: api::Problem) -> [(); 0] { loop {} }
-            fn RECORD() -> &'static str { TEXT }
-        } } }
-        generated!();
-    }
-"#;
 const FOLDER: &str = r#"contract = "../client/contract""#;
 
 /// A protocol that Upwell does not know.
@@ -104,10 +84,7 @@ impl Shop {
 
         shop.write("Cargo.toml", WORKSPACE);
         shop.write("Cargo.lock", &lock);
-        shop.write(
-            "app/Cargo.toml",
-            &APP_MANIFEST.replace("MACROS", &macros.display().to_string()),
-        );
+        shop.write("app/Cargo.toml", &manifest());
         shop.write("app/src/lib.rs", &library("Orders", ""));
         shop.write("mail/Cargo.toml", MAIL_MANIFEST);
         shop.write("mail/src/lib.rs", MAIL);
@@ -163,6 +140,15 @@ impl Shop {
     }
 }
 
+fn manifest() -> String {
+    let macros = PathBuf::from(variable("CARGO_MANIFEST_DIR"));
+
+    format!(
+        "{APP_MANIFEST}upwell-macros = {{ path = '{}' }}",
+        macros.display()
+    )
+}
+
 /// Reads what the test runner sets, because CI can run the tests in another place than it built
 /// them.
 fn variable(name: &str) -> OsString {
@@ -185,8 +171,14 @@ fn find_contracts(directory: &Path, contracts: &mut Vec<PathBuf>) {
     }
 }
 
-/// The source of the app, with one service and the arguments of `finish!`.
+/// The source of the app, with one service and the arguments of `finish!`, which comes before the
+/// handlers. The functions are what a handler macro would write.
 fn library(service: &str, arguments: &str) -> String {
+    source(service, arguments, "api")
+}
+
+/// The source of a crate whose handlers return a type of the crate `types`.
+fn source(service: &str, arguments: &str, types: &str) -> String {
     let marker = |place| Marker::new([service, "read", place]);
     let output = OperationOutput::new(marker("output"), ());
     let mut operation = Operation::new("read", "inbox".to_owned(), output);
@@ -194,16 +186,32 @@ fn library(service: &str, arguments: &str) -> String {
     operation.inputs = vec![Input::new("id", marker("id"), ())];
     operation.errors = vec![ErrorCase::new(ErrorBody::Type(marker("body")), 404)];
 
-    let record = Contract::<Mail, Marker>::new(service, (), vec![operation]);
+    let record: Contract<Mail, Marker> = Contract::new(service, (), vec![operation]);
     let record = record.to_json().expect("the record is serializable");
 
-    LIBRARY
-        .replace("FOLDER", arguments)
-        .replace("RECORD", &record_function([service]))
-        .replace("INPUT", marker("id").as_str())
-        .replace("OUTPUT", marker("output").as_str())
-        .replace("BODY", marker("body").as_str())
-        .replace("TEXT", &format!("{record:?}"))
+    format!(
+        r#"
+        #![deny(warnings)]
+        upwell_macros::finish!({arguments});
+        pub mod orders {{
+            #[cfg(not(feature = "receipts"))] pub use {types}::Order as Answer;
+            #[cfg(feature = "receipts")] pub use {types}::Receipt as Answer;
+            macro_rules! generated {{ () => {{ mail::described! {{
+                fn {input}(_: u64) -> [(); 0] {{ loop {{}} }}
+                fn {output}(_: Vec<Answer>) -> [();
+                    crate::__upwell_contract::Paths::<Vec<Answer>>::LOCAL
+                ] {{ loop {{}} }}
+                fn {body}(_: api::Problem) -> [(); 0] {{ loop {{}} }}
+                fn {function}() -> &'static str {{ {record:?} }}
+            }} }} }}
+            generated!();
+        }}
+        "#,
+        input = marker("id"),
+        output = marker("output"),
+        body = marker("body"),
+        function = upwell_contract::record_function([service]),
+    )
 }
 
 fn read(path: &Path) -> Contract<Mail> {
@@ -248,12 +256,24 @@ fn a_build_writes_the_contracts() {
     shop.build(&[]);
 
     assert!(path.exists(), "a deleted file is written again");
+}
 
+#[test]
+fn a_renamed_service_loses_its_old_file() {
+    let shop = Shop::new();
+
+    shop.build(&[]);
     shop.write("app/src/lib.rs", &library("Invoices", ""));
     shop.build(&[]);
 
     assert!(shop.contract().ends_with("mail/Invoices.json"));
+}
 
+#[test]
+fn a_crate_that_does_not_compile_keeps_its_contracts() {
+    let shop = Shop::new();
+
+    shop.build(&[]);
     shop.write(
         "app/src/lib.rs",
         "upwell_macros::finish!(); pub fn broken() -> Missing { loop {} }",
@@ -267,7 +287,7 @@ fn a_build_writes_the_contracts() {
         errors.contains("contracts of this crate were not updated"),
         "{errors}"
     );
-    assert!(shop.contract().ends_with("mail/Invoices.json"));
+    assert!(shop.contract().ends_with("mail/Orders.json"));
 }
 
 #[test]
@@ -308,10 +328,46 @@ fn a_client_crate_gets_its_own_copy() {
         read(&shop.contract()),
         "both files are the same"
     );
+    assert!(
+        !compiles_the_app(&shop.build(&[])),
+        "the copy does not cause another build"
+    );
+
+    fs::write(folder.join("Orders.json"), "{}").expect("the copy is writable");
+    shop.build(&[]);
+
+    assert_eq!(read(&folder.join("Orders.json")), read(&shop.contract()));
+
+    fs::remove_dir_all(&folder).expect("the copy is removable");
+    shop.build(&[]);
+
+    assert!(folder.join("Orders.json").exists());
 
     shop.write("app/src/lib.rs", &library("Invoices", FOLDER));
     shop.build(&[]);
 
     assert!(folder.join("Invoices.json").exists());
     assert!(!folder.join("Orders.json").exists());
+}
+
+#[test]
+fn a_binary_can_use_the_library_of_its_package() {
+    let shop = Shop::new();
+    let binary = source("Orders", "", "shop_app");
+
+    shop.write("app/src/lib.rs", "pub use api::*;\npub struct Order;");
+    shop.write("app/src/main.rs", &format!("{binary}\nfn main() {{}}"));
+    shop.write(
+        "app/Cargo.toml",
+        &format!(
+            "{}\n[[bin]]\nname = \"shop_app\"\npath = \"src/main.rs\"",
+            manifest()
+        ),
+    );
+    shop.build(&[]);
+
+    assert_eq!(
+        output(&shop.contract()),
+        "::std::vec::Vec<::shop_app::Order>"
+    );
 }

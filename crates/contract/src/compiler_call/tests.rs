@@ -1,5 +1,7 @@
 use super::*;
 
+use tempfile::TempDir;
+
 fn task(arguments: &[&str]) -> CompilerTask {
     CompilerTask::new(arguments.iter().map(ToString::to_string).collect())
 }
@@ -54,14 +56,13 @@ fn the_second_run_writes_only_markers() {
 
     assert_eq!(call.marker_arguments(Path::new("work")), expected);
     assert_eq!(call.unit_name(), "shop-1a2b");
-    assert!(!call.is_external());
 }
 
 #[test]
 fn only_builds_of_a_crate_are_described() {
     let build = ["--crate-name=shop", "--out-dir=deps", "--cap-lints=warn"];
 
-    assert!(call(&build).is_some_and(|call| call.is_external()));
+    assert!(call(&build).is_some());
     assert_eq!(call(&[&build[..], &["--test"]].concat()), None);
     assert_eq!(call(&["--crate-name=shop"]), None);
     assert_eq!(call(&["--out-dir=deps"]), None);
@@ -73,22 +74,81 @@ fn only_builds_of_a_crate_are_described() {
 
 #[test]
 fn a_long_command_line_is_read_from_its_file() {
-    let directory = tempfile::TempDir::new().expect("a temporary directory");
+    let directory = TempDir::new().expect("a temporary directory");
     let path = directory.path().join("arguments");
     let argument = format!("@{}", path.display());
 
     fs::write(&path, "--crate-name\nmy shop\n").expect("the file is writable");
 
     assert_eq!(
-        expand_files(vec!["rustc".to_owned(), argument.clone()]),
-        Some(vec![
-            "rustc".to_owned(),
-            "--crate-name".to_owned(),
-            "my shop".to_owned(),
-        ])
+        expand_files(vec!["rustc".to_owned(), argument.clone()]).expect("a readable file"),
+        ["rustc", "--crate-name", "my shop"]
     );
 
     fs::remove_file(&path).expect("the file is removable");
 
-    assert_eq!(expand_files(vec![argument]), None);
+    assert!(matches!(
+        expand_files(vec![argument]),
+        Err(WriteError::File { .. })
+    ));
+}
+
+#[test]
+fn only_a_crate_of_another_project_is_external() {
+    let is_external = |limit: &[&str], package: &str| {
+        let build = ["--crate-name=shop", "--out-dir=deps"];
+
+        call(&[&build, limit].concat())
+            .expect("a build of a crate")
+            .is_external(Path::new(package))
+    };
+
+    assert!(!is_external(&[], "/home/me/shop"));
+    assert!(is_external(
+        &["--cap-lints=allow"],
+        "/home/me/shop/vendor/api"
+    ));
+    assert!(
+        !is_external(&["--cap-lints", "warn"], "/home/me/shop"),
+        "a project can limit its own lints"
+    );
+    assert!(is_external(
+        &["--cap-lints", "warn"],
+        "/home/me/.cargo/registry/src/index/api-1.0.0"
+    ));
+    assert!(is_external(
+        &["--cap-lints", "warn"],
+        "/home/me/.cargo/git/checkouts/api-1a2b/3c4d"
+    ));
+}
+
+#[test]
+fn a_binary_knows_the_library_of_its_package() {
+    let compiled = |dependency: &str| {
+        call(&[
+            "--crate-name=shop",
+            "--out-dir=deps",
+            "--extern",
+            "api=deps/libapi.rlib",
+            "--extern",
+            dependency,
+        ])
+        .expect("a build of a crate")
+        .compiled_crate()
+    };
+    let shop = CompiledCrate::new("shop");
+
+    assert_eq!(compiled("shop_types=deps/libshop_types.rlib"), shop);
+    assert_eq!(
+        compiled("priv:shop=deps/libshop.rlib"),
+        shop.with_namesake()
+    );
+}
+
+#[test]
+fn contracts_have_an_absolute_directory() {
+    let call = call(&["--crate-name=shop", "--out-dir=deps"]).expect("a build of a crate");
+    let directory = call.contract_directory().expect("a directory");
+
+    assert!(directory.is_absolute(), "{}", directory.display());
 }

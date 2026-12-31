@@ -1,15 +1,17 @@
 //! Failures while reading or resolving a contract.
 
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use semver::{Version, VersionReq};
 use thiserror::Error;
 
-use crate::Marker;
+use crate::{Marker, TypePath};
 
 /// A contract file that cannot be used.
 #[derive(Debug, Error)]
+#[must_use]
 #[non_exhaustive]
 pub enum ContractError {
     /// The file is not a contract.
@@ -75,6 +77,8 @@ pub enum ContractError {
     /// One service cannot be described.
     #[error("the service `{service}` has no contract: {source}")]
     Service {
+        /// Protocol of the service.
+        protocol: String,
         /// Name of the service.
         service: String,
         /// What is wrong with it.
@@ -94,7 +98,8 @@ pub enum ContractError {
 }
 
 /// A record whose types cannot be read from the compiler's output.
-#[derive(Clone, Debug, Eq, Error, PartialEq)]
+#[derive(Clone, Debug, Error, PartialEq)]
+#[must_use]
 #[non_exhaustive]
 pub enum ResolveError {
     /// The compiler did not print the marker function. The record belongs to another build.
@@ -110,9 +115,9 @@ pub enum ResolveError {
         /// The shared marker.
         marker: Marker,
         /// The type found first.
-        first: String,
+        first: TypePath,
         /// The other type.
-        second: String,
+        second: TypePath,
     },
 
     /// The type has no name that can be written in source, such as `impl Trait` or a closure.
@@ -132,6 +137,7 @@ pub enum ResolveError {
 
 /// The contracts of a crate could not be written.
 #[derive(Debug, Error)]
+#[must_use]
 #[non_exhaustive]
 pub enum WriteError {
     /// The compiler rejected the crate, usually for a reason that its normal build reports too.
@@ -139,6 +145,27 @@ pub enum WriteError {
     Compiler {
         /// What the compiler reported.
         log: PathBuf,
+    },
+
+    /// The compiler that builds the crate could not be found, to run it again.
+    #[error("cannot find the compiler that builds the crate: {source}")]
+    CurrentCompiler {
+        /// What went wrong.
+        source: io::Error,
+    },
+
+    /// The build uses an argument that is not text, such as a path in another encoding.
+    #[error("the compiler's argument {argument:?} is not valid Unicode")]
+    Argument {
+        /// The argument.
+        argument: OsString,
+    },
+
+    /// A folder was given, but the build tool does not say where the package is.
+    #[error("`{}` is relative to the package, but `CARGO_MANIFEST_DIR` is not set", folder.display())]
+    UnknownPackage {
+        /// The folder.
+        folder: PathBuf,
     },
 
     /// A file or program could not be used.

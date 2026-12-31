@@ -1,21 +1,9 @@
 use super::*;
 use crate::Marker;
-use crate::test_protocol::contract;
+use crate::test_protocol::{printed_record, record};
 
-fn printed(module: &str, text: &str) -> String {
-    let function = record_function(["Orders"]);
-
-    format!(
-        "fn {module}::{function}() -> &str {{\n    let mut _0: &str;\n\n    bb0: {{\n        \
-         _0 = const {text:?};\n        return;\n    }}\n}}\n"
-    )
-}
-
-fn record(name: &str, marker: &Marker) -> String {
-    contract(name, &["read"])
-        .to_json()
-        .expect("serializable")
-        .replace("::shop::Order", marker.as_str())
+fn read(output: &str) -> Vec<Result<RawContract, ContractError>> {
+    read_contracts(output, &CompiledCrate::new("app")).collect()
 }
 
 #[test]
@@ -24,18 +12,21 @@ fn a_record_gets_the_types_of_its_own_module() {
     let output = format!(
         "{}fn a::{marker}(_1: shop::Order) -> [(); 0] {{\n}}\n\
          {}fn b::{marker}(_1: Order) -> [(); 1] {{\n}}\n",
-        printed("a", &record("Orders", &marker)),
-        printed("b", &record("Admin", &marker)),
+        printed_record("a", &record("Orders", &marker)),
+        printed_record("b", &record("Admin", &marker)),
     );
 
-    let json = read_contracts(&output, "app").into_iter().map(|contract| {
-        let contract = contract.expect("the record is readable");
+    let json: Vec<_> = read(&output)
+        .into_iter()
+        .map(|contract| {
+            let contract = contract.expect("the record is readable");
 
-        contract.to_json().expect("serializable")
-    });
+            contract.to_json().expect("serializable")
+        })
+        .collect();
 
     assert_eq!(
-        json.collect::<Vec<_>>(),
+        json,
         [
             record("Orders", &marker).replace(marker.as_str(), "::shop::Order"),
             record("Admin", &marker).replace(marker.as_str(), "::app::Order"),
@@ -48,12 +39,12 @@ fn a_service_that_cannot_be_described_does_not_affect_others() {
     let marker = Marker::new(["Orders", "read"]);
     let output = format!(
         "{}fn a::{marker}(_1: impl Sized) -> [(); 0] {{\n}}\n{}{}fn c::{marker}(_1: u8) -> [(); 0] {{\n}}\n",
-        printed("a", &record("Orders", &marker)),
-        printed("b", &record("Admin", &marker)),
-        printed("c", &record("Users", &marker)),
+        printed_record("a", &record("Orders", &marker)),
+        printed_record("b", &record("Admin", &marker)),
+        printed_record("c", &record("Users", &marker)),
     );
 
-    let contracts = read_contracts(&output, "app");
+    let contracts = read(&output);
     let problems: Vec<_> = contracts
         .iter()
         .filter_map(|contract| Some(contract.as_ref().err()?.to_string()))
@@ -76,14 +67,14 @@ fn a_service_that_cannot_be_described_does_not_affect_others() {
 #[test]
 fn an_unknown_record_is_an_error() {
     let function = record_function(["Orders"]);
-    let empty = format!("fn {function}() -> &str {{\n}}\n");
+    let empty = format!("fn {function}() -> &'static str {{\n}}\n");
 
     assert!(matches!(
-        read_contracts(&printed("a", "{}"), "app")[..],
+        read(&printed_record("a", "{}"))[..],
         [Err(ContractError::Json(_))]
     ));
     assert!(matches!(
-        read_contracts(&empty, "app")[..],
+        read(&empty)[..],
         [Err(ContractError::MissingRecord { .. })]
     ));
 }

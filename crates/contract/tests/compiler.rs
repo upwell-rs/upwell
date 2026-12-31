@@ -5,7 +5,8 @@ use std::process::Command;
 
 use tempfile::TempDir;
 use upwell_contract::{
-    MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_SUPPORT, Marker, MarkerTypes, TypePath,
+    CompiledCrate, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE,
+    MARKER_SUPPORT, Marker, MarkerTypes, TypePath,
 };
 
 /// Types in private modules, with public re-exports, in a crate named `http`.
@@ -19,11 +20,13 @@ const TYPES: &str = "
 /// The app has its own module `http`, and reaches the types through renamed, glob and re-exported
 /// imports, `cfg` and macros.
 const APP: &str = "
-    SUPPORT
     mod http { pub struct Local; }
     mod str { pub struct Slice; }
     mod shared { pub use ::http::Order as Bought; pub type Many<T> = Vec<Option<T>>; }
-    mod orders {
+";
+
+/// The start of the module that has the markers.
+const ORDERS: &str = "
         use crate::shared::*;
         #[cfg(any())] use std::fmt::Debug as Receipt;
         #[cfg(not(any()))] use ::http::Receipt;
@@ -34,8 +37,6 @@ const APP: &str = "
         macro_rules! marker { ($name:ident, $ty:ty) => {
             fn $name(_: $ty) -> [(); crate::__upwell_contract::Paths::<$ty>::LOCAL] { loop {} }
         } }
-        MARKERS
-    }
 ";
 
 /// Each type as a handler would write it, and the path a client needs.
@@ -76,10 +77,9 @@ fn rustc(directory: &Path, file: &str, source: &str, args: &[&str]) {
     std::fs::write(directory.join(file), source).expect("the source is writable");
 
     let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let (variable, value) = MARKER_COMPILER_ENV;
     let output = Command::new(compiler)
         .current_dir(directory)
-        .env(variable, value)
+        .env(MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE)
         .args([file, "--edition=2024", "--crate-type=lib", "-Awarnings"])
         .args(args)
         .output()
@@ -102,20 +102,17 @@ fn the_compiler_names_types_by_their_public_path() {
         .map(|(index, (ty, _))| format!("marker!({}, {ty});\n", marker(index)))
         .collect();
 
+    let app = format!("{MARKER_SUPPORT}\n{APP}\nmod orders {{ {ORDERS} {markers} }}");
+
     rustc(directory.path(), "http.rs", TYPES, &[]);
 
     let mut args = vec!["--extern", "http=libhttp.rlib", "-oapp.mir"];
+
     args.extend(MARKER_COMPILER_ARGS);
-    rustc(
-        directory.path(),
-        "app.rs",
-        &APP.replace("SUPPORT", MARKER_SUPPORT)
-            .replace("MARKERS", &markers),
-        &args,
-    );
+    rustc(directory.path(), "app.rs", &app, &args);
 
     let output = std::fs::read_to_string(directory.path().join("app.mir")).expect("the output");
-    let types = MarkerTypes::read(&output, "app");
+    let types = MarkerTypes::read(&output, &CompiledCrate::new("app"));
 
     for (index, (written, expected)) in CASES.iter().enumerate() {
         let ty = types.get("orders", &marker(index));

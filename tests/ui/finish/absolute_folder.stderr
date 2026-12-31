@@ -1,0 +1,5 @@
+error: expected a folder relative to the package, such as "../client/contract"
+ --> tests/ui/finish/absolute_folder.rs:1:28
+  |
+1 | upwell::finish!(contract = "/client/contract");
+  |                            ^^^^^^^^^^^^^^^^^^

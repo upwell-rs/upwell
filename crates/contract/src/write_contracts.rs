@@ -3,20 +3,21 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::process;
 use std::time::{Duration, SystemTime};
 
-use crate::compiler_call::CompilerTask;
-use crate::contract_files::ContractFiles;
-use crate::{ContractError, RawContract, WriteError, read_contracts};
+use crate::compiler_call::{CompilerCall, CompilerTask};
+use crate::contract_files::{ContractFiles, OtherContracts};
+use crate::{
+    CompiledCrate, ContractError, Joined, RawContract, WriteError, record, uncached_build,
+};
 
 /// The contracts of one crate, after they were written.
 #[derive(Debug, Default)]
+#[must_use]
 #[non_exhaustive]
 pub struct WrittenContracts {
-    /// The files that the crate must include, one for each service.
+    /// The files that the crate must include, so that it is built again when one changes.
     pub files: Vec<PathBuf>,
     /// Why other services have no file.
     pub problems: Vec<ContractError>,
@@ -36,36 +37,65 @@ pub struct WrittenContracts {
 /// Nothing is written in an editor, in documentation or in a test build. A build cache such as
 /// sccache always compiles the crate, because the cached result of a build has no contracts.
 pub fn write_contracts(folder: Option<&Path>) -> Result<WrittenContracts, WriteError> {
-    let call = match CompilerTask::current() {
+    let call = match CompilerTask::current()? {
         CompilerTask::Build(call) => call,
-        CompilerTask::ListFiles => return prevent_cached_build(),
+        CompilerTask::ListFiles => {
+            return Ok(WrittenContracts {
+                files: vec![uncached_build::changing_file()?],
+                problems: Vec::new(),
+            });
+        }
         CompilerTask::Other => return Ok(WrittenContracts::default()),
     };
-    let directory = call.contract_directory();
+    let directory = call.contract_directory()?;
     let output = call.print_markers(&directory.join("compiler"))?;
-    let (contracts, problems) = describe(&output, call.crate_name());
-    let files = contracts.write(&directory, Some(before_build()))?;
+    let Described {
+        contracts,
+        problems,
+    } = Described::read(&output, &call.compiled_crate());
+    let others = other_contracts(&problems);
+    let modified = Some(before_build());
+    let mut files = contracts.write(&directory, others, modified)?;
 
-    if let Some(folder) = folder.filter(|_| !call.is_external()) {
-        let package = env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default();
-
-        contracts.write(&Path::new(&package).join(folder), None)?;
+    if let Some(folder) = client_folder(&call, folder)? {
+        files.extend(contracts.write(&folder, others, modified)?);
     }
 
     Ok(WrittenContracts { files, problems })
 }
 
-/// Gives the crate a file that is never the same, so that a build cache finds no earlier build.
-fn prevent_cached_build() -> Result<WrittenContracts, WriteError> {
-    let path = env::temp_dir().join("upwell-uncached-build");
-    let text = format!("{:?} {}", SystemTime::now(), process::id());
+/// The folder in the package, if the crate can write there.
+fn client_folder(
+    call: &CompilerCall,
+    folder: Option<&Path>,
+) -> Result<Option<PathBuf>, WriteError> {
+    let Some(folder) = folder else {
+        return Ok(None);
+    };
+    let package = env::var_os("CARGO_MANIFEST_DIR").ok_or_else(|| WriteError::UnknownPackage {
+        folder: folder.to_path_buf(),
+    })?;
+    let package = Path::new(&package);
 
-    fs::write(&path, text).map_err(|source| WriteError::file(&path, source))?;
+    Ok((!call.is_external(package)).then(|| package.join(folder)))
+}
 
-    Ok(WrittenContracts {
-        files: vec![path],
-        problems: Vec::new(),
-    })
+/// Keeps the other files when a record cannot be read, because one can belong to that service.
+fn other_contracts(problems: &[ContractError]) -> OtherContracts {
+    let has_unknown_service = problems.iter().any(|problem| {
+        !matches!(
+            problem,
+            ContractError::Service { .. }
+                | ContractError::DuplicateService { .. }
+                | ContractError::DuplicateOperation { .. }
+        )
+    });
+
+    if has_unknown_service {
+        OtherContracts::Keep
+    } else {
+        OtherContracts::Delete
+    }
 }
 
 /// A time before the build started. Cargo builds a crate again if a file that it read is newer than
@@ -76,53 +106,90 @@ fn before_build() -> SystemTime {
     SystemTime::now() - DAY
 }
 
-/// Reads the contracts in the compiler's output and joins the parts of each service.
-fn describe(output: &str, crate_name: &str) -> (ContractFiles, Vec<ContractError>) {
-    let mut services: BTreeMap<_, Result<RawContract, ContractError>> = BTreeMap::new();
-    let mut files = ContractFiles::default();
-    let mut problems = Vec::new();
+/// The contracts in the compiler's output, with the parts of each service joined.
+#[derive(Debug, Default)]
+struct Described {
+    contracts: ContractFiles,
+    problems: Vec<ContractError>,
+}
 
-    for contract in read_contracts(output, crate_name) {
-        let contract = match contract {
-            Ok(contract) => contract,
-            Err(problem) => {
-                problems.push(problem);
+impl Described {
+    fn read(output: &str, compiled: &CompiledCrate) -> Self {
+        let mut services: BTreeMap<_, Result<RawContract, ContractError>> = BTreeMap::new();
+        let mut described = Self::default();
+
+        for contract in record::read_contracts(output, compiled) {
+            let Some(key) = ServiceKey::of(&contract) else {
+                described.problems.extend(contract.err());
 
                 continue;
-            }
-        };
-        let key = (contract.protocol().to_owned(), contract.name().to_owned());
+            };
 
-        match services.entry(key) {
-            Entry::Vacant(entry) => {
-                entry.insert(Ok(contract));
-            }
-            Entry::Occupied(mut entry) => {
-                if let Ok(first) = entry.get_mut()
-                    && let Err(problem) = join(first, contract)
-                {
-                    *entry.into_mut() = Err(problem);
+            match services.entry(key) {
+                Entry::Vacant(entry) => {
+                    entry.insert(contract);
+                }
+                Entry::Occupied(mut entry) => {
+                    if let Err(problem) = join(entry.get_mut(), contract) {
+                        *entry.get_mut() = Err(problem);
+                    }
                 }
             }
         }
-    }
 
-    for contract in services.into_values() {
-        let file = contract.and_then(|contract| Ok((contract.to_json()?, contract)));
+        for contract in services.into_values() {
+            let file = contract.and_then(|contract| Ok((contract.to_json()?, contract)));
 
-        match file {
-            Ok((json, contract)) => files.add(&contract, json),
-            Err(problem) => problems.push(problem),
+            match file {
+                Ok((json, contract)) => described.contracts.add(&contract, json),
+                Err(problem) => described.problems.push(problem),
+            }
         }
-    }
 
-    (files, problems)
+        described
+    }
 }
 
-fn join(first: &mut RawContract, part: RawContract) -> Result<(), ContractError> {
-    match first.join(part)? {
-        None => Ok(()),
-        Some(other) => Err(ContractError::DuplicateService {
+/// What two parts of one service share.
+///
+/// Names that differ only in case count as one, because they are one file on Windows and macOS.
+#[derive(Eq, Ord, PartialEq, PartialOrd)]
+struct ServiceKey {
+    protocol: String,
+    name: String,
+}
+
+impl ServiceKey {
+    /// The service of a contract, or of the problem that it has.
+    fn of(contract: &Result<RawContract, ContractError>) -> Option<Self> {
+        let (protocol, name) = match contract {
+            Ok(contract) => (contract.protocol(), contract.name()),
+            Err(ContractError::Service {
+                protocol, service, ..
+            }) => (protocol.as_str(), service.as_str()),
+            Err(_) => return None,
+        };
+
+        Some(Self {
+            protocol: protocol.to_ascii_lowercase(),
+            name: name.to_ascii_lowercase(),
+        })
+    }
+}
+
+/// Adds a part to a service. A service with a part that cannot be described has no contract,
+/// because a client would not notice what is missing.
+fn join(
+    service: &mut Result<RawContract, ContractError>,
+    part: Result<RawContract, ContractError>,
+) -> Result<(), ContractError> {
+    let Ok(service) = service else {
+        return Ok(());
+    };
+
+    match service.join(part?)? {
+        Joined::Added => Ok(()),
+        Joined::OtherService(other) => Err(ContractError::DuplicateService {
             protocol: other.protocol().to_owned(),
             service: other.name().to_owned(),
         }),

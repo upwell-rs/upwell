@@ -6,8 +6,9 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
-use crate::version::same_major;
-use crate::{CONTRACT_SCHEMA_VERSION, ContractError, Marker, MarkerTypes, ProtocolId};
+use crate::{
+    CONTRACT_SCHEMA_VERSION, ContractError, Marker, MarkerTypes, ProtocolId, json, version,
+};
 
 /// What a reader checks first, because another major version may not have the fields of this one.
 #[derive(Deserialize)]
@@ -24,7 +25,7 @@ impl Header {
         }
 
         let Schema { schema } = serde_json::from_str(json)?;
-        let required = same_major(&CONTRACT_SCHEMA_VERSION);
+        let required = version::same_major(&CONTRACT_SCHEMA_VERSION);
 
         if !required.matches(&schema) {
             return Err(ContractError::IncompatibleSchema {
@@ -35,6 +36,30 @@ impl Header {
 
         Ok(serde_json::from_str(json)?)
     }
+}
+
+/// What names the service of a record, even if the rest cannot be used.
+pub(crate) struct ServiceName {
+    pub(crate) protocol: String,
+    pub(crate) name: String,
+}
+
+impl ServiceName {
+    pub(crate) fn read(json: &str) -> Result<Self, ContractError> {
+        let Header { protocol } = Header::read(json)?;
+        let Named { name } = serde_json::from_str(json)?;
+
+        Ok(Self {
+            protocol: protocol.name,
+            name,
+        })
+    }
+}
+
+/// The name of a service or an operation.
+#[derive(Deserialize)]
+struct Named {
+    name: String,
 }
 
 /// A contract whose protocol-owned part is kept as it was written.
@@ -68,9 +93,10 @@ impl RawContract {
     /// own part, so a protocol can name a type there. Names that start with `__upwell_type_` are
     /// reserved for markers.
     pub fn resolve(record: &str, module: &str, types: &MarkerTypes) -> Result<Self, ContractError> {
+        let parts = record.split('"').enumerate();
         let mut json = String::with_capacity(record.len());
 
-        for (index, part) in record.split('"').enumerate() {
+        for (index, part) in parts {
             let is_whole_string = !json.ends_with('\\') && !part.ends_with('\\');
 
             if index > 0 {
@@ -91,11 +117,13 @@ impl RawContract {
     }
 
     /// Name of the protocol.
+    #[must_use]
     pub fn protocol(&self) -> &str {
         &self.protocol.name
     }
 
     /// Name of the service.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -103,9 +131,8 @@ impl RawContract {
     /// Adds the operations of another contract, if both describe parts of one service.
     ///
     /// An app can declare a service in several handler blocks. They agree on everything but their
-    /// operations. The other contract is returned if it does not. After an error, this contract is
-    /// as it was.
-    pub fn join(&mut self, other: Self) -> Result<Option<Self>, ContractError> {
+    /// operations. After an error, this contract is as it was.
+    pub fn join(&mut self, other: Self) -> Result<Joined, ContractError> {
         let own_operations = self.operations.len();
         let is_same_service = self.schema == other.schema
             && self.protocol == other.protocol
@@ -113,7 +140,7 @@ impl RawContract {
             && is_same_json(self.attributes.get(), other.attributes.get())?;
 
         if !is_same_service {
-            return Ok(Some(other));
+            return Ok(Joined::OtherService(other));
         }
 
         self.operations.extend(other.operations);
@@ -124,25 +151,15 @@ impl RawContract {
             return Err(error);
         }
 
-        Ok(None)
+        Ok(Joined::Added)
     }
 
     /// Writes the contract file.
     pub fn to_json(&self) -> Result<String, ContractError> {
-        let mut json = serde_json::to_string_pretty(self)?;
-
-        json.push('\n');
-
-        Ok(json)
+        json::write(self)
     }
 
     fn validate(&self) -> Result<(), ContractError> {
-        /// The part of an operation that must be unique.
-        #[derive(Deserialize)]
-        struct Named {
-            name: String,
-        }
-
         let mut names = BTreeSet::new();
 
         for name in [&self.protocol.name, &self.name] {
@@ -167,6 +184,17 @@ impl RawContract {
 
         Ok(())
     }
+}
+
+/// The result of [`RawContract::join`].
+#[derive(Clone, Debug)]
+#[must_use]
+#[non_exhaustive]
+pub enum Joined {
+    /// The contract has the operations of both.
+    Added,
+    /// The other contract describes another service, and is returned.
+    OtherService(RawContract),
 }
 
 /// Compares the values, because a protocol's map can be written in any order.
@@ -206,11 +234,22 @@ fn are_same_json<'a>(
     Ok(true)
 }
 
+/// Whether every system can have a file with the name.
 fn is_file_name(name: &str) -> bool {
     !name.is_empty()
+        && !is_windows_device(name)
         && name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+}
+
+/// Whether Windows opens a device instead of a file with the name, whatever its extension.
+fn is_windows_device(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let port = name.strip_prefix("com").or(name.strip_prefix("lpt"));
+
+    matches!(name.as_str(), "aux" | "con" | "nul" | "prn")
+        || port.is_some_and(|number| matches!(number.as_bytes(), [b'0'..=b'9']))
 }
 
 #[cfg(test)]

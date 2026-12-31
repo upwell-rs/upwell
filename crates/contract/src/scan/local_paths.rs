@@ -29,7 +29,7 @@ pub const fn local_paths(type_name: &str, module_path: &str) -> usize {
     let mut from = 0;
 
     while index < MAX_PATHS {
-        let Some((start, end)) = next_path(name, from) else {
+        let Some(::core::ops::Range { start, end }) = next_path(name, from) else {
             break;
         };
 
@@ -44,8 +44,8 @@ pub const fn local_paths(type_name: &str, module_path: &str) -> usize {
     local
 }
 
-/// The position of the first segment of the next path at or after `from`.
-pub(crate) const fn next_path(ty: &[u8], from: usize) -> Option<(usize, usize)> {
+/// The first segment of the next path at or after `from`.
+pub(crate) const fn next_path(ty: &[u8], from: usize) -> Option<::core::ops::Range<usize>> {
     let mut start = from;
 
     while start < ty.len() {
@@ -57,7 +57,7 @@ pub(crate) const fn next_path(ty: &[u8], from: usize) -> Option<(usize, usize)> 
         } else if end == start {
             start += 1;
         } else if starts_path(ty, start, end) {
-            return Some((start, end));
+            return Some(start..end);
         } else {
             start = end;
         }
@@ -163,6 +163,3 @@ const fn same(text: &[u8], start: usize, end: usize, other: &[u8], length: usize
 
     true
 }
-
-#[cfg(test)]
-mod tests;

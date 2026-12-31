@@ -7,7 +7,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
 use syn::{Ident, LitStr, Token};
-use upwell_contract::{CONTRACT_ENV, MARKER_SUPPORT, write_contracts};
+use upwell_contract::{CONTRACT_ENV, MARKER_SUPPORT, WrittenContracts};
 
 use crate::{NoExt, unknown_key_error};
 
@@ -33,11 +33,24 @@ impl Parse for Finish {
         }
 
         input.parse::<Token![=]>()?;
-        finish.contract = Some(PathBuf::from(input.parse::<LitStr>()?.value()));
+        finish.contract = Some(parse_folder(&input.parse()?)?);
         input.parse::<Option<Token![,]>>()?;
 
         Ok(finish)
     }
+}
+
+fn parse_folder(folder: &LitStr) -> syn::Result<PathBuf> {
+    let path = PathBuf::from(folder.value());
+
+    if path.as_os_str().is_empty() || path.has_root() {
+        return Err(syn::Error::new_spanned(
+            folder,
+            "expected a folder relative to the package, such as \"../client/contract\"",
+        ));
+    }
+
+    Ok(path)
 }
 
 /// Writes the contracts and makes the build depend on the files, so that Cargo restores one that is
@@ -46,10 +59,12 @@ impl Parse for Finish {
 /// Writing them compiles the crate again. That run gets the module that marker functions use.
 pub(crate) fn expand(finish: &Finish) -> TokenStream {
     if env::var_os(CONTRACT_ENV).is_some() {
-        return MARKER_SUPPORT.parse().expect("the module is valid Rust");
+        let support: TokenStream = MARKER_SUPPORT.parse().expect("the module is valid Rust");
+
+        return support;
     }
 
-    let contracts = match write_contracts(finish.contract.as_deref()) {
+    let contracts = match upwell_contract::write_contracts(finish.contract.as_deref()) {
         Ok(contracts) => contracts,
         Err(error) => {
             eprintln!("warning: the contracts of this crate were not updated: {error}");
@@ -57,10 +72,27 @@ pub(crate) fn expand(finish: &Finish) -> TokenStream {
             return TokenStream::new();
         }
     };
-    let files = contracts.files.iter().filter_map(|file| file.to_str());
 
     for problem in &contracts.problems {
         eprintln!("warning: {problem}");
+    }
+
+    include(&contracts)
+}
+
+/// Makes the crate depend on the files.
+fn include(contracts: &WrittenContracts) -> TokenStream {
+    let mut files = Vec::new();
+
+    for file in &contracts.files {
+        match file.to_str() {
+            Some(file) => files.push(file),
+            None => eprintln!(
+                "warning: a change to `{}` does not build the crate again, because the path is not \
+                 valid Unicode",
+                file.display()
+            ),
+        }
     }
 
     quote! {
