@@ -97,6 +97,10 @@ impl MarkerTypes {
     pub fn get(&self, module: &str, marker: &Marker) -> Result<&TypePath, ResolveError> {
         let ty = self.0.get(module).and_then(|types| types.get(marker));
 
+        if let Some(ty) = marker.unnameable_type() {
+            return Err(ResolveError::Unnameable { ty: ty.to_owned() });
+        }
+
         match ty {
             Some(ty) => ty.as_ref().map_err(Clone::clone),
             None => Err(ResolveError::MissingMarker {

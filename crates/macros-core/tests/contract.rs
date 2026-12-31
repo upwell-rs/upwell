@@ -1,16 +1,13 @@
 //! Compiles generated records with the real compiler and reads them back.
 
-use std::path::Path;
-use std::process::Command;
-
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use semver::Version;
-use syn::{Attribute, Ident, ImplItemFn, ReturnType, Type, parse_quote};
+use syn::{Attribute, Ident, ImplItemFn, ItemImpl, ReturnType, Type, parse_quote};
 use tempfile::TempDir;
 use upwell_contract::{
-    Contract, ErrorBody, ErrorCase, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV, MARKER_SUPPORT,
-    Operation, Output, Protocol, read_contracts,
+    CompiledCrate, Contract, ErrorBody, ErrorCase, MARKER_COMPILER_ARGS, MARKER_COMPILER_ENV,
+    MARKER_COMPILER_ENV_VALUE, MARKER_SUPPORT, Operation, Output, Protocol,
 };
 use upwell_macros_core::contract::ContractRecord;
 
@@ -26,6 +23,21 @@ impl Protocol for Http {
     type Error = ();
 
     const NAME: &'static str = "http";
+    const VERSION: Version = Version::new(1, 0, 0);
+}
+
+/// A second protocol that describes the same blocks.
+#[derive(Clone, Debug, PartialEq)]
+struct Mail;
+
+impl Protocol for Mail {
+    type Service = ();
+    type Operation = ();
+    type Input = ();
+    type Output = ();
+    type Error = ();
+
+    const NAME: &'static str = "mail";
     const VERSION: Version = Version::new(1, 0, 0);
 }
 
@@ -47,7 +59,10 @@ fn app() -> String {
     );
     let watch = block(
         "Watch",
-        &[method("read", &parse_quote!(impl Iterator<Item = u8>))],
+        &[method(
+            "read",
+            &parse_quote!(impl Iterator<Item = &u8> + '_),
+        )],
     );
 
     quote! {
@@ -82,18 +97,38 @@ fn method(name: &str, output: &Type) -> ImplItemFn {
 }
 
 fn block(name: &str, methods: &[ImplItemFn]) -> TokenStream {
-    let self_ty = parse_quote!(Orders);
-    let path = "/\"orders\"".to_owned();
-    let mut record = ContractRecord::<Http>::new(&self_ty, name, path);
+    let error = parse_quote!(<Self as crate::Failure>::Body);
+
+    [
+        record(Http, name, "/\"orders\"".to_owned(), methods, &error),
+        record(Mail, name, (), methods, &error),
+    ]
+    .into_iter()
+    .collect()
+}
+
+/// Describes a block as the macro of the protocol `P` does.
+fn record<P>(
+    _: P,
+    name: &str,
+    attributes: P::Service,
+    methods: &[ImplItemFn],
+    error: &Type,
+) -> TokenStream
+where
+    P: Protocol<Operation = (), Output = (), Error = ()>,
+{
+    let block: ItemImpl = parse_quote!(impl Orders {});
+    let mut record: ContractRecord<'_, P> = ContractRecord::new(&block, name, attributes);
 
     for method in methods {
         let name = method.sig.ident.to_string();
         let ReturnType::Type(_, output) = &method.sig.output else {
             panic!("the method returns a type");
         };
-        let mut described = record.method(&name, &method.attrs);
+        let mut described = record.method(&name, method);
         let output = described.marker("output", output);
-        let body = described.marker("error", &parse_quote!(<Self as crate::Failure>::Body));
+        let body = described.marker("error", error);
         let mut operation = Operation::new(name, (), Output::new(output, ()));
 
         operation.errors = vec![ErrorCase::new(ErrorBody::Type(body), ())];
@@ -103,28 +138,6 @@ fn block(name: &str, methods: &[ImplItemFn]) -> TokenStream {
     }
 
     record.into_tokens()
-}
-
-/// Compiles the app as the second run of `finish!` does.
-fn rustc(directory: &Path, source: &str) {
-    let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let (variable, value) = MARKER_COMPILER_ENV;
-
-    std::fs::write(directory.join("app.rs"), source).expect("the source is writable");
-
-    let output = Command::new(compiler)
-        .current_dir(directory)
-        .env(variable, value)
-        .args(["app.rs", "--edition=2024", "--crate-type=lib", "-oapp.mir"])
-        .args(MARKER_COMPILER_ARGS)
-        .output()
-        .expect("the compiler runs");
-
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 }
 
 /// The service, the operation, and the types of its output and error.
@@ -146,14 +159,23 @@ fn types(service: &Contract<Http>) -> [&str; 4] {
 fn generated_records_name_the_types_of_their_block() {
     let directory = TempDir::new().expect("a temporary directory");
     let mut services: Vec<Contract<Http>> = Vec::new();
+    let mut mail = Vec::new();
     let mut problems = Vec::new();
 
-    rustc(directory.path(), &app());
+    upwell_test_utils::compile_library(directory.path(), "app.rs", &app(), |rustc| {
+        rustc
+            .arg("-oapp.mir")
+            .args(MARKER_COMPILER_ARGS)
+            .env(MARKER_COMPILER_ENV, MARKER_COMPILER_ENV_VALUE)
+    });
 
     let output = std::fs::read_to_string(directory.path().join("app.mir")).expect("the output");
 
-    for contract in read_contracts(&output, "app") {
+    for contract in upwell_contract::read_contracts(&output, &CompiledCrate::new("app")) {
         match contract {
+            Ok(contract) if contract.protocol() == Mail::NAME => {
+                mail.push(contract.name().to_owned());
+            }
             Ok(contract) => {
                 let json = contract.to_json().expect("serializable");
 
@@ -185,12 +207,15 @@ fn generated_records_name_the_types_of_their_block() {
             ["Orders", "write", "::std::borrow::Cow<'_, str>", "u16"],
         ]
     );
+    assert_eq!(
+        mail,
+        ["Orders", "Orders", "AdminOrders"],
+        "both protocols describe a block"
+    );
     assert_eq!(services[0].attributes, "/\"orders\"");
     assert_eq!(
         problems,
-        [
-            "the service `Watch` has no contract: `impl Iterator<Item = u8>` has no name \
-             that a client could use"
-        ]
+        ["the service `Watch` has no contract: `impl Iterator<Item = &u8> + '_` has no name \
+             that a client could use"; 2]
     );
 }

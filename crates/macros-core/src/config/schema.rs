@@ -321,7 +321,7 @@ fn is_option(ty: &Type) -> bool {
 }
 
 /// `ty` as source-like text: `Option<Vec<String>>` rather than token-spaced output.
-fn type_text(ty: &Type) -> String {
+pub(crate) fn type_text(ty: &Type) -> String {
     let text = ty.to_token_stream().to_string();
 
     [

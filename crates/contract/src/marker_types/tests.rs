@@ -71,3 +71,15 @@ fn a_repeated_marker_without_a_type_is_an_error() {
 fn the_support_module_has_its_name() {
     assert!(MARKER_SUPPORT.contains(&format!("mod {MARKER_SUPPORT_MODULE} {{")));
 }
+
+#[test]
+fn a_marker_can_say_that_its_type_has_no_name() {
+    let marker = Marker::unnameable("impl Fn(extern \"C\" fn())");
+
+    assert_eq!(
+        MarkerTypes::default().get("", &marker),
+        Err(ResolveError::Unnameable {
+            ty: "impl Fn(extern 'C' fn())".to_owned()
+        })
+    );
+}

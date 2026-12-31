@@ -3378,6 +3378,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "upwell-test-utils",
 ]
 
 [[package]]
@@ -3505,6 +3506,7 @@ dependencies = [
  "tempfile",
  "upwell-build",
  "upwell-contract",
+ "upwell-test-utils",
 ]
 
 [[package]]

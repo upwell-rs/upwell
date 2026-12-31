@@ -24,6 +24,7 @@ use syn::{
 use crate::paths::Paths;
 
 use defaults::build_defaults;
+pub(crate) use schema::type_text;
 
 mod defaults;
 mod schema;

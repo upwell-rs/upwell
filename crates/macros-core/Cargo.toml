@@ -38,6 +38,7 @@ upwell-contract = { workspace = true }
 [dev-dependencies]
 semver = { workspace = true }
 tempfile = { workspace = true }
+upwell-test-utils = { workspace = true }
 proc-macro2 = { workspace = true, features = ["span-locations"] }
 
 [build-dependencies]
