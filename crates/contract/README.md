@@ -79,7 +79,8 @@ Printing the paths needs two unstable compiler options, so the extra compiler ru
 
 The shared part and each protocol's part have their own versions, independent of the package
 version. The minor rises for additions older readers can ignore and the major for breaking changes.
-A reader accepts its own major versions only.
+A reader accepts its own major versions only. Before 1.0, the patch and the minor take those roles.
+The shared part is at 0.1 until the first protocols use it.
 
 ## Limits
 

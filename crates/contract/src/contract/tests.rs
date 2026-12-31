@@ -10,7 +10,7 @@ fn a_contract_reads_back_what_it_wrote() {
     assert_eq!(
         json,
         r#"{
-  "schema": "1.0.0",
+  "schema": "0.1.0",
   "protocol": {
     "name": "http",
     "version": "2.1.0"
@@ -78,21 +78,21 @@ fn versions_are_checked_before_the_fields_are_read() {
         Err(ContractError::IncompatibleSchema { .. })
     ));
     assert!(matches!(
-        read(r#"{"schema": "1.0.0", "protocol": {"name": "rpc", "version": "2.0.0"}}"#),
+        read(r#"{"schema": "0.1.0", "protocol": {"name": "rpc", "version": "2.0.0"}}"#),
         Err(ContractError::OtherProtocol { .. })
     ));
     assert!(matches!(
-        read(r#"{"schema": "1.0.0", "protocol": {"name": "http", "version": "3.0.0"}}"#),
+        read(r#"{"schema": "0.1.0", "protocol": {"name": "http", "version": "3.0.0"}}"#),
         Err(ContractError::IncompatibleProtocol { .. })
     ));
 }
 
 #[test]
-fn a_later_minor_version_is_readable() {
+fn a_later_addition_is_readable() {
     let json = json("Orders", &["read"])
         .replace(
-            r#""schema": "1.0.0","#,
-            r#""schema": "1.4.0", "added": true,"#,
+            r#""schema": "0.1.0","#,
+            r#""schema": "0.1.4", "added": true,"#,
         )
         .replace(r#""version": "2.1.0""#, r#""version": "2.7.0""#);
 

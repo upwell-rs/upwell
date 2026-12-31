@@ -14,7 +14,7 @@ pub enum ContractError {
     #[error("the contract is not valid: {0}")]
     Json(#[from] serde_json::Error),
 
-    /// The file was written for another major version of the schema.
+    /// The file was written for an incompatible version of the schema.
     #[error("the contract has schema {actual}, but {required} is needed")]
     IncompatibleSchema {
         /// Schema of the file.
@@ -32,7 +32,7 @@ pub enum ContractError {
         expected: &'static str,
     },
 
-    /// The protocol's own part was written for another major version.
+    /// The protocol's own part was written for an incompatible version.
     #[error("the contract has version {actual} of `{protocol}`, but {required} is needed")]
     IncompatibleProtocol {
         /// Protocol of the file.

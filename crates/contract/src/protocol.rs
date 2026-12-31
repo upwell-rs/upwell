@@ -26,7 +26,7 @@ pub trait Protocol: Clone + Debug + PartialEq {
     /// digits, `_` and `-`.
     const NAME: &'static str;
     /// Version of the types above. Raise the minor for additions that older readers can ignore,
-    /// and the major for breaking changes.
+    /// and the major for breaking changes. Before 1.0, raise the patch and the minor instead.
     const VERSION: Version;
 }
 
