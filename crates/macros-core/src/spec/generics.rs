@@ -127,7 +127,7 @@ fn bounds_without_self(bounds: &mut Bounds) -> Bounds {
 }
 
 /// Whether `Self` is in `tokens`, also inside groups.
-pub(crate) fn names_self(tokens: TokenStream) -> bool {
+pub(super) fn names_self(tokens: TokenStream) -> bool {
     names(tokens, "Self")
 }
 

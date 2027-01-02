@@ -1,0 +1,21 @@
+# A crate that names the client of an implementation without declaring the `client` feature, for the
+# compile-fail tests of upwell-test-macros. Outside the workspace: it does not compile.
+[package]
+name = "spec-client-undeclared"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["server"]
+server = []
+
+[dependencies]
+# The spec of the implementation, from a crate that declares both features.
+spec-crate = { path = "../spec-crate" }
+upwell = { path = "../../..", default-features = false }
+upwell-test-macros = { path = "../../../crates/test-macros" }
+# The runtime half of the test protocol, which only the server items of an implementation name.
+upwell-test-utils = { path = "../../../crates/test-utils", features = ["app"] }
+
+[workspace]

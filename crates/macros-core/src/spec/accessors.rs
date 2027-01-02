@@ -172,35 +172,25 @@ impl ClientSurface {
 impl Accessor {
     /// The accessor of the client of the spec at `path`.
     fn new(path: &Path) -> syn::Result<Self> {
-        let mut client = path.clone();
-        let last = client
+        let spec = &path
             .segments
-            .last_mut()
-            .expect("a parsed path has a segment");
-        let ident = snake_case_ident(&last.ident).ok_or_else(|| {
+            .last()
+            .expect("a parsed path has a segment")
+            .ident;
+        let ident = snake_case_ident(spec).ok_or_else(|| {
             syn::Error::new(
-                last.ident.span(),
+                spec.span(),
                 format!(
-                    "`{}` gives no name for the accessor of its client; import it and its client \
-                     under other names",
-                    last.ident
+                    "`{spec}` gives no name for the accessor of its client; import it and its \
+                     client under other names"
                 ),
             )
         })?;
-        let client_name = client_ident(&last.ident);
-        let spec = mem::replace(&mut last.ident, client_name);
-        let arguments = client_arguments(mem::replace(&mut last.arguments, PathArguments::None));
-        let own = arguments
-            .iter()
-            .find(|argument| names_self(argument.to_token_stream()));
-
-        if let Some(argument) = own {
-            return Err(syn::Error::new_spanned(argument, SELF_ARGUMENT));
-        }
+        let (client, arguments) = client_path(path, client_ident, SELF_ARGUMENT)?;
 
         Ok(Self {
             ident,
-            spec,
+            spec: spec.clone(),
             client,
             arguments,
         })
@@ -231,10 +221,39 @@ impl Accessor {
     }
 }
 
+/// The path of a client type of the spec at `spec`, which `name` names from the last segment of the
+/// path, and the arguments of the spec, which come first among those of the client.
+///
+/// # Errors
+///
+/// With the diagnostic `self_argument`, when an argument of the spec names `Self`.
+pub(crate) fn client_path(
+    spec: &Path,
+    name: impl FnOnce(&Ident) -> Ident,
+    self_argument: &str,
+) -> syn::Result<(Path, Vec<GenericArgument>)> {
+    let mut client = spec.clone();
+    let last = client
+        .segments
+        .last_mut()
+        .expect("a parsed path has a segment");
+    let arguments = client_arguments(mem::replace(&mut last.arguments, PathArguments::None));
+
+    last.ident = name(&last.ident);
+
+    match arguments
+        .iter()
+        .find(|argument| names_self(argument.to_token_stream()))
+    {
+        Some(argument) => Err(syn::Error::new_spanned(argument, self_argument)),
+        None => Ok((client, arguments)),
+    }
+}
+
 /// The arguments of the path of a spec, as `extends(..)` or an `impl` header writes it, that the
 /// spec's client has too: all but the constraints on
 /// associated types, such as `Item = u8`.
-pub(crate) fn client_arguments(arguments: PathArguments) -> Vec<GenericArgument> {
+fn client_arguments(arguments: PathArguments) -> Vec<GenericArgument> {
     let PathArguments::AngleBracketed(arguments) = arguments else {
         return Vec::new();
     };

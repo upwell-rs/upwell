@@ -10,19 +10,15 @@
 //! runs, wherever it is written, and one that is false takes the client with it. A block without
 //! `client = ..` has no gate of these, and its crate needs neither feature.
 
-use std::mem;
-
 use proc_macro2::{Span, TokenStream};
-use quote::{ToTokens as _, format_ident, quote};
+use quote::{format_ident, quote};
 use syn::ext::IdentExt as _;
-use syn::{Attribute, Expr, GenericArgument, Ident, ItemImpl, Path, PathArguments, parse_quote};
+use syn::{Attribute, Expr, GenericArgument, Ident, ItemImpl, Path, parse_quote};
 
 use crate::client::{holder_param, spec_client_ident, transport_param};
 use crate::methods::args::ClientName;
 use crate::paths::Paths;
-use crate::spec::{
-    SpecFeature, client_arguments, declaration_check, names_self, path_text, without_arguments,
-};
+use crate::spec::{SpecFeature, client_path, declaration_check, path_text, without_arguments};
 
 use super::address_const_ident;
 
@@ -64,7 +60,7 @@ pub(super) fn client_alias(
     let Some(name) = name.filter(|_| item.generics.params.is_empty()) else {
         return Ok(None);
     };
-    let (client, arguments) = spec_client(spec)?;
+    let (client, arguments) = client_path(spec, spec_client_ident, SELF_ARGUMENT)?;
     let instance = instance_ident(&name.ident);
     let spec_instance = paths.core("spec::SpecInstance");
     let instance_items = instance_items(name, &instance, spec, address, paths);
@@ -75,27 +71,6 @@ pub(super) fn client_alias(
         server_gate: SpecFeature::Server.gate(name.ident.span()),
         items: quote!(#instance_items #alias),
     }))
-}
-
-/// The path of the client type `<Trait>ClientAt` of `spec`, and the arguments of the spec, which
-/// come first among those of the client.
-fn spec_client(spec: &Path) -> syn::Result<(Path, Vec<GenericArgument>)> {
-    let mut client = spec.clone();
-    let last = client
-        .segments
-        .last_mut()
-        .expect("a parsed path has a segment");
-    let arguments = client_arguments(mem::replace(&mut last.arguments, PathArguments::None));
-
-    last.ident = spec_client_ident(&last.ident);
-
-    match arguments
-        .iter()
-        .find(|argument| names_self(argument.to_token_stream()))
-    {
-        Some(argument) => Err(syn::Error::new_spanned(argument, SELF_ARGUMENT)),
-        None => Ok((client, arguments)),
-    }
 }
 
 /// The name of the hidden instance type behind the client `name`. A module holds one type `name`, so

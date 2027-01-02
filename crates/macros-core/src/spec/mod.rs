@@ -28,14 +28,13 @@ mod scope;
 mod supertraits;
 mod types;
 
-pub(crate) use accessors::client_arguments;
+pub(crate) use accessors::client_path;
 pub use args::SpecArgs;
 pub(crate) use bridge::{SERVER_CONST, SPEC_CONST, bridge_signature};
 pub use bridge::{bridge_ident, call_context_ident, registration_const_ident};
 pub use expand::expand;
 pub use extend::{OpTypes, ParseSpecMethod, SpecContext, SpecOp, SpecProtocol, SpecShape};
 pub(crate) use features::{SpecFeature, declaration_check};
-pub(crate) use generics::names_self;
 pub(crate) use lower::{reject_cfg_attr, reject_conditional};
 pub use names::marker_ident;
 pub(crate) use supertraits::{path_text, without_arguments};

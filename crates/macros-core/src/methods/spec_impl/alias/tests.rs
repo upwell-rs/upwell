@@ -1,3 +1,4 @@
+use quote::ToTokens as _;
 use syn::{Item, parse_quote};
 
 use super::*;
