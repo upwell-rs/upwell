@@ -6,7 +6,12 @@ members = [
     "crates/cargo-upwell/tests/fixtures/ledger",
     "tests/fixtures/descriptor-kind",
 ]
-exclude = ["benchmarks", "tests/fixtures/spec-crate"]
+exclude = [
+    "benchmarks",
+    "tests/fixtures/spec-client-undeclared",
+    "tests/fixtures/spec-crate",
+    "tests/fixtures/spec-server-undeclared",
+]
 resolver = "3"
 
 [workspace.package]

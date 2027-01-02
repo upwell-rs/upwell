@@ -1,0 +1,11 @@
+error[E0428]: the name `ServiceClient` is defined multiple times
+  --> tests/ui/spec_impl/client_name_taken.rs:16:1
+   |
+11 | struct ServiceClient;
+   | --------------------- previous definition of the type `ServiceClient` here
+...
+16 | #[test_handlers(client = ServiceClient)]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ServiceClient` redefined here
+   |
+   = note: `ServiceClient` must be defined only once in the type namespace of this module
+   = note: this error originates in the attribute macro `test_handlers` (in Nightly builds, run with -Z macro-backtrace for more info)

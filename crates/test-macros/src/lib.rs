@@ -18,8 +18,9 @@ use upwell_macros_core::methods::MethodArgs;
 use upwell_macros_core::paths::Paths;
 use upwell_macros_core::spec::{ParseSpecMethod, SpecArgs};
 
-/// Lowers a service trait for the test protocol. A method marked `#[op]`, `#[shape(..)]`,
-/// `#[audited]`, `#[tagged]` or `#[server_only]` is an operation.
+/// Lowers a service trait, which may be generic, for the test protocol. A method marked `#[op]`,
+/// `#[shape(..)]`, `#[audited]`, `#[tagged]` or `#[server_only]` is an operation, and every other
+/// one is left as it is written.
 #[proc_macro_attribute]
 pub fn test_spec(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand_spec::<spec::TestSpec>(attr, item)
@@ -33,7 +34,8 @@ pub fn protocol_less_spec(attr: TokenStream, item: TokenStream) -> TokenStream {
 
 /// Registers an `impl Spec for T` block with the test protocol, for a trait that `#[test_spec]`
 /// lowered. `id = ".."` gives the implementation an address of its own; without one it has the id of
-/// the spec. On an inherent block it does what `#[methods]` does.
+/// the spec. `client = <vis> Name`, an argument of the core, generates the client that calls that
+/// address. On an inherent block the macro does what `#[methods]` does.
 #[proc_macro_attribute]
 pub fn test_handlers(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::<MethodArgs<handlers::TestHandlers>, ItemImpl>(attr, item, |args, item| {

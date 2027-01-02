@@ -139,6 +139,28 @@ fn an_argument_of_an_extended_spec_cannot_name_self() {
 }
 
 #[test]
+fn a_client_path_renames_the_spec_and_moves_its_arguments_out() {
+    let spec = parse_quote!(specs::Crud<User, 4, Item = u8>);
+
+    let (client, moved) = client_path(&spec, client_ident, "no `Self`").expect("no `Self`");
+
+    assert_eq!(
+        quote!(#client<#(#moved),*>).to_string(),
+        quote!(specs::CrudClient<User, 4>).to_string()
+    );
+}
+
+#[test]
+fn a_client_path_rejects_self_with_the_diagnostic_of_the_caller() {
+    let spec = parse_quote!(Crud<Vec<Self>>);
+    let error = client_path(&spec, client_ident, "no `Self`")
+        .err()
+        .expect("the argument is rejected");
+
+    assert_eq!(error.to_string(), "no `Self`");
+}
+
+#[test]
 fn a_spec_whose_name_gives_no_accessor_is_rejected() {
     assert_eq!(
         rejection(&[parse_quote!(health::Super)]),

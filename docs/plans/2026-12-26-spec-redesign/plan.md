@@ -205,7 +205,7 @@ None
   reworded); done when: the same commands as T1 pass, and
   `cargo check --no-default-features --features client` and `--features server` pass in
   `tests/fixtures/spec-crate`
-- [ ] **T3 — An implementation has its own id** — tier: senior (moves where an address is formed,
+- [x] **T3 — An implementation has its own id** — tier: senior (moves where an address is formed,
   across the seam, the catalog and the test protocol); depends on: T2; files:
   `crates/macros-core/src/methods/args.rs`, `methods/spec_impl/extend.rs`, `expand.rs`,
   `register.rs`, `crates/di/src/descriptors/spec_impl.rs`, `catalog/extended.rs`, new
@@ -226,7 +226,7 @@ None
   reports with ids in play; UI cases `spec_impl/id_not_a_string`, `spec_impl/client_name_taken`; done when: the same commands as
   T2 pass, plus `cargo +1.101 test -p upwell-di --lib catalog` and
   `cargo +1.101 nextest run -p upwell-test-macros --features tooling`
-- [ ] **T4 — The fixture and the rustdoc show the model** — tier: standard; depends on: T3; files:
+- [x] **T4 — The fixture and the rustdoc show the model** — tier: standard; depends on: T3; files:
   `tests/fixtures/spec-crate/src/lib.rs`, `crates/macros-core/src/spec/expand.rs` (rustdoc of
   `expand`: the remaining rules of an operation, each with its reason), `crates/spec/src/lib.rs`
   crate docs, `crates/test-macros/src/lib.rs` macro docs; adds: a generic spec in the fixture used
@@ -308,3 +308,19 @@ None
   knows only the per-trait descriptor. An accessor (`admin.crud()`) calls the extended spec at
   its own id; an implementation at another address is reached with `over(admin.transport())`.
   The first commit of the branch fixes row F12 of the gate below it.
+
+### T3 and T4, second half: the client alias (branch `feat/spec/redesign/client-alias`)
+
+The alias was built on a fourth branch on top of `feat/spec/redesign/impl-identity`, together with
+T4, to keep the address pull request from growing further. Decisions of the implementer:
+
+- An impl block with `client = ..` is compiled only with its crate's `server` feature, and its alias
+  only with `client`. The crate must declare both features, checked the way a spec trait's are. The
+  macro adds the gate itself: rustc evaluates a `#[cfg]` written on the block before the macro runs,
+  so a gate written by the user would remove the client too. A block without `client` is unchanged.
+- The instance is a hidden type with the alias's visibility. The user's address expression is
+  emitted once, in the instance's `SpecInstance` impl, and the registration reads it from there.
+- `<Trait>ClientAt` is found beside the trait's path as written in the impl header, so a block that
+  imports the trait imports `<Trait>ClientAt` too.
+- `Self` in a trait argument together with `client` is an error, as in `extends(..)`.
+- `client` is a core key, matched before the protocol's keys: no protocol can use it as its own.

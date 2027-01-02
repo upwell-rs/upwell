@@ -6,9 +6,13 @@
 //! ambient invocation, an override of the call bridge resolves them from the call context, and
 //! both call the body, a method of a hidden trait.
 //!
+//! With `client = <vis> Name` the client of the implementation comes beside the block, in a build of
+//! the crate with the `client` feature alone too, where the block itself is compiled out.
+//!
 //! A protocol takes part through [`ParseSpecImpl`], the analogue of
 //! [`ParseMethod`](crate::ParseMethod) for a trait impl.
 
+mod alias;
 mod check;
 mod classify;
 mod expand;

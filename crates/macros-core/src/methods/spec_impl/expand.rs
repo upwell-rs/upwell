@@ -1,27 +1,28 @@
 //! The expansion of a trait impl.
 
 use proc_macro2::TokenStream;
-use quote::quote;
-use syn::{ItemImpl, Path};
+use quote::{ToTokens as _, quote};
+use syn::{Attribute, ItemImpl, Path};
 
 use crate::errors::combine_errors;
-use crate::gate::native_only;
+use crate::gate::{gate_items, native_only};
 use crate::methods::MethodArgs;
 use crate::paths::Paths;
 
 use super::classify::{Classified, classify};
 use super::split::{self, SplitTarget};
-use super::{ParseSpecImpl, markers, register};
+use super::{ParseSpecImpl, alias, markers, register};
 
 #[cfg(test)]
 pub(super) mod tests;
 
 /// Expands the impl `item` of the trait `spec` for the protocol `Ext`: the block itself, with every
-/// method that has context parameters split, and the registration of the implementation. A block
-/// without such a method is emitted unchanged.
+/// method that has context parameters split, the registration of the implementation, and its client
+/// if `client = ..` names one. A block without such a method is emitted unchanged.
 ///
 /// A rejected block is kept beside its diagnostics, without the methods that cannot be in it and
-/// with the spec's signatures, so that code which uses the implementation reports nothing on top.
+/// with the spec's signatures, so that code which uses the implementation reports nothing on top. Its client is
+/// kept for the same reason.
 pub(in crate::methods) fn expand<Ext>(
     mut args: MethodArgs<Ext>,
     spec: &Path,
@@ -33,17 +34,33 @@ where
 {
     let misplaced = markers::take_misplaced(&mut item);
     let protocol = args.ext.spec_impl(&item, paths);
-    let Classified { methods, errors } = match &protocol {
+    let Classified {
+        methods,
+        mut errors,
+    } = match &protocol {
         Ok(_) => classify(&mut args.ext, &item, paths),
         Err(_) => Classified::default(),
     };
+    let address = protocol
+        .as_ref()
+        .ok()
+        .and_then(|protocol| protocol.address.as_ref());
+    let client = alias::client_alias(args.client.as_ref(), spec, &item, address, paths)
+        .unwrap_or_else(|error| {
+            errors.push(error);
+
+            None
+        });
     let checked = protocol.and_then(|protocol| {
+        let address = client
+            .as_ref()
+            .map_or(protocol.address.as_ref(), |client| Some(&client.address));
         let registration = register::items(
             spec,
             &item,
             &methods,
             &protocol.name,
-            protocol.address.as_ref(),
+            address,
             protocol.register,
             paths,
         );
@@ -51,6 +68,9 @@ where
         combine_checks(&args, &item, errors, registration)
             .map(|registration| (protocol.call_context, registration))
     });
+    let (server_gate, client) = client
+        .map(|client| (client.server_gate, client.items))
+        .unzip();
 
     match (checked, misplaced) {
         (Ok((call_context, registration)), None) => {
@@ -61,7 +81,12 @@ where
             };
             let block = split::split(item, methods, &target);
 
-            native_only(quote!(#block #registration))
+            let server = native_only(on_server(
+                quote!(#block #registration),
+                server_gate.as_ref(),
+            ));
+
+            quote!(#server #client)
         }
         (checked, misplaced) => {
             let errors = combine_errors(checked.err().into_iter().chain(misplaced))
@@ -69,8 +94,18 @@ where
 
             split::restore_signatures(&mut item, methods);
 
-            quote!(#errors #item)
+            let block = on_server(item.into_token_stream(), server_gate.as_ref());
+
+            quote!(#errors #block #client)
         }
+    }
+}
+
+/// `tokens`, a sequence of items, with the attribute `gate` on each if there is one.
+fn on_server(tokens: TokenStream, gate: Option<&Attribute>) -> TokenStream {
+    match gate {
+        Some(gate) => gate_items(tokens, gate),
+        None => tokens,
     }
 }
 

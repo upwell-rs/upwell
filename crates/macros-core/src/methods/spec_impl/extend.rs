@@ -35,6 +35,32 @@ use crate::paths::Paths;
 /// the address of an operation from the constant [`address_const_ident`] where the implementation is
 /// registered, and its clients from
 /// [`SpecContext::instance_address`](crate::spec::SpecContext::instance_address).
+///
+/// The framework generates the client of an implementation, and a protocol does nothing for it. The
+/// argument `client = <vis> Name` works in the macro of every protocol:
+///
+/// ```ignore
+/// #[handlers(id = "users", client = pub UsersClient)]
+/// impl specs::Crud<User> for Users { .. }
+///
+/// let users = UsersClient::new(transport);
+/// ```
+///
+/// - `UsersClient<C, H = C>` is an alias of `specs::CrudClientAt<User, I, C, H>`, where `I` is a
+///   hidden `SpecInstance` with the address of the block. The registration reads the address from
+///   the same type. A spec without parameters is no different.
+/// - The client type and the hidden constant with the trait's name are found beside the path of the
+///   trait in the `impl` header, so a block that names the trait by an import imports its
+///   `<Trait>ClientAt` too, under the `client` feature.
+/// - The crate of the block declares the features `server` and `client`, as a crate that writes a
+///   spec does, and forwards them to the crate of the spec. The block and its registration are then
+///   compiled only with `server`, and the alias only with `client`, so a build of the client half
+///   has the alias without the type that implements the spec. What the address and the arguments of
+///   the trait name must exist in both.
+/// - The block needs no `#[cfg]` of its own. The compiler evaluates one before the macro runs, so it
+///   takes the client away together with the block.
+///
+/// Without `client` there is no alias, and the block depends on no feature of its crate.
 pub trait ParseSpecImpl: Default {
     /// Describes the protocol for the trait impl `item`, whose spec is a trait of that protocol.
     /// Asked before any parameter.

@@ -4,7 +4,7 @@ use crate::__private::message::same;
 use crate::Shape;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The static description of one operation of a spec.
 ///
@@ -33,12 +33,17 @@ impl OpDescriptor {
 /// The static description of a spec: its identity, the crate and protocol that define it, its
 /// operations and the specs it extends.
 ///
+/// A generic spec has one for all its uses, since it describes the shape: `Crud<User>` and
+/// `Crud<Order>` share it, and their implementations are told apart by their
+/// [address](crate::SpecInstance::ADDRESS).
+///
 /// A spec is identified by its [`id`](Self::id) and [`version`](Self::version), so two descriptors
 /// are equal when both are, whatever else they hold.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct SpecDescriptor {
-    /// The spec's identifier.
+    /// The spec's identifier, which is also the address of an implementation that has none of its
+    /// own.
     pub id: &'static str,
     /// The spec's version.
     pub version: &'static str,

@@ -1,14 +1,19 @@
 //! The runtime half of the test protocol's service specs.
 //!
-//! `#[test_spec]` in `upwell-test-macros` lowers a trait to these types: a [`TestSpecCall`] is
+//! `#[test_spec]` in `upwell-test-macros` lowers a trait and its marked operations to these types: a [`TestSpecCall`] is
 //! the context an operation is called with, and [`TestRoutes`] is what the trait registers, one
 //! [`TestOpRoute`] per operation. Values travel as [`TestMessage`]s, with no wire format.
 //! [`with_call`] sets up a test that calls them, and [`with_session`] one that calls them on a
-//! connection. `#[test_handlers]` adds an implementation to [`SPEC_IMPLS`]; its operations may take
-//! [`Inject`] and `#[context]` parameters, which the call provides. [`TestTransport`] is
-//! what a generated client calls over: to replies a test queued, or to a [`TestSpecServer`] with
-//! registered implementations. It
-//! gives the responses of a streaming call as [`TestResponses`], and [`streamed`] makes a stream of
+//! connection.
+//!
+//! `#[test_handlers]` adds an implementation to [`SPEC_IMPLS`] under its address, `id = ".."` or the
+//! spec's id; its operations may take [`Inject`] and `#[context]` parameters, which the call
+//! provides. An operation is called at `<address>.<operation>`, so one server serves several
+//! implementations of a generic spec.
+//!
+//! [`TestTransport`] is what a generated client calls over, such as the one `client = ..` names at
+//! the implementation: to replies a test queued, or to a [`TestSpecServer`] with registered
+//! implementations. It gives the responses of a streaming call as [`TestResponses`], and [`streamed`] makes a stream of
 //! requests.
 
 mod call;
